@@ -14,7 +14,7 @@
 ## 阶段门禁（基线阶段，只做一次）
 | 阶段 | 命令 | 状态 | 交付物 | 评审记录 | 通过日期 |
 |---|---|---|---|---|---|
-| P1 需求分析 | /sdlc-start | 已通过 | docs/01-requirements/PRD.md（V1.0） | docs/01-requirements/reviews/prd-review-v0.2.md | 2026-11-21 |
+| P1 需求分析 | /sdlc-start | 已通过 | docs/01-requirements/PRD.md（V1.1） | docs/01-requirements/reviews/prd-review-v0.2.md | 2026-11-21 |
 | P2 交互设计 | /sdlc-ux | 未开始 | docs/02-ux/ | | |
 | P3 技术设计 | /sdlc-design | 未开始 | docs/03-design/ | | |
 | P4 迭代计划 | /sdlc-plan | 未开始 | docs/04-plan/tasks.md、docs/06-test/test-cases.md | | |
@@ -29,10 +29,12 @@
 | 2026-11-20 | PRD 待确认问题 Q-01～Q-12 | 茶海 = 石茶盘 + 石雕摆件；孤品不支持七天无理由（下单须勾选确认）；先模拟支付、Sprint 4 接沙箱；首期只加文化知识浏览页；其余采纳推荐 | 用户 | docs/01-requirements/interview-notes.md 第 6 节 |
 | 2026-11-20 | 需求评审决策 | Sprint 1 拆为 1A / 1B；PC 客户端只做 Windows；待发货仅退款只允许全额 | 用户 | interview-notes.md 第 7 节 |
 | 2026-11-21 | PRD 终审 | 通过，定稿 V1.0（有据题答对率 ≥ 90%；冻结期暂停结算；不验收 macOS 浏览器） | 用户 | docs/01-requirements/reviews/prd-review-v0.2.md |
+| 2026-11-21 | CHG-001 变更评审 | 批准：手机浏览器验收改为仅设备模拟，不要求真机；PRD 升为 V1.1 | 用户 | docs/changes/CHG-001.md |
 
 ## 需求变更
 | 编号 | 标题 | 状态 | 纳入迭代 / 版本 |
 |---|---|---|---|
+| CHG-001 | 手机浏览器验收改为仅设备模拟 | 已实施 | PRD V1.1（基线阶段，不涉及迭代） |
 
 ## 风险与问题
 | 编号 | 描述 | 影响 | 应对措施 | 状态 |
