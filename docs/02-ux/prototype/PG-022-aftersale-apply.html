@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PG-022 申请售后 — 砚台文化电商平台</title>
-<!-- 分包 A · buyer-trade V0.1（2026-11-21）。说明见 docs/02-ux/pages/buyer-trade.md「PG-022 申请售后」。Sprint 2，需登录。
+<!-- 分包 A · buyer-trade V0.1（2026-11-21）；V1.1（2026-11-25，CHG-002）：发货前退款原因按 PRD V1.2 去标注、补服务端「该原因不适用于发货前退款」说明、重新申请时范围外原因不预选。说明见 docs/02-ux/pages/buyer-trade.md「PG-022 申请售后」。Sprint 2，需登录。
      售后类型、原因、退款金额按「订单状态 × 商品类型（以订单快照的七天无理由属性为准）」组合（REQ-034 规则 2–5）。
      地址参数：#state=场景；#order=订单号&item=商品；#from=原售后单号（修改后重新申请）；#sim=limit|expired|inprogress|neterr 预设提交结果 -->
 <link rel="stylesheet" href="assets/proto.css">
@@ -80,7 +80,7 @@
           <div class="small weak mt8" id="count-tip"></div></div></div>
       </div>
       <div class="anno anno-block sim-box">原型模拟下一次提交的结果：<select id="sim"><option value="ok">通过 → 售后详情</option><option value="limit">次数已达上限</option><option value="expired">页面停留期间已超过售后期</option><option value="inprogress">已有进行中的售后</option><option value="neterr">网络错误</option></select>
-        <br>服务端同样校验类型、原因、件数、金额和售后期（REQ-034 规则 3、5）：绕过页面以孤品不可用原因提交提示「该商品不支持七天无理由退货，请选择商品质量相关原因」，以发货前部分金额提交提示「发货前退款只能全额退款」，均不生成售后单、不计入 P-17。</div>
+        <br>服务端按当前订单状态 × 商品类型校验类型、原因、件数、金额和售后期（REQ-034 规则 3、5）：绕过页面时，孤品「已发货」「已完成」以不可用原因提交提示「该商品不支持七天无理由退货，请选择商品质量相关原因」；发货前退款以范围外原因提交（孤品选「其他」以外、标准品选「七天无理由」「其他」以外）提示「该原因不适用于发货前退款」（REQ-034-AC15）；以发货前部分金额提交提示「发货前退款只能全额退款」；均不生成售后单、不计入 P-17。</div>
     </div>
 
     <div data-state="loading"><div class="card"><div class="sk h40"></div></div><div class="card"><div class="sk w40"></div><div class="sk h40"></div><div class="sk h40"></div><div class="sk h120"></div></div></div>
@@ -100,14 +100,14 @@ var NEED_EVI = ['商品与描述不符', '商品破损或瑕疵', '少件或错�
 var G1 = { order: '2026112114351201', n: '端溪麻子坑 蝠寿双全随形砚', spec: '孤品 · 数量 1', u: true, paid: 6800, refunded: 0, q: 1, unit: 6800 };
 var SHIPPED_TIP = '订单已发货：可申请仅退款或退货退款。仅退款适用于未收到货等情况；需要寄回商品的请选择退货退款。';   /* PM-B15：已发货时仅退款不限原因（A-Q2） */
 function ext(a, b) { var o = {}; for (var k in a) o[k] = a[k]; for (k in b) o[k] = b[k]; return o; }
-/* 场景：订单状态 × 商品类型；示例订单按 ux-spec 6.13.5 / 6.13.7。chg: 该场景的原因范围待 CHG-002 */
+/* 场景：订单状态 × 商品类型；示例订单按 ux-spec 6.13.5 / 6.13.7。原因范围按 REQ-034 规则 3（PRD V1.2，CHG-002）：发货前退款孤品只有「其他」，标准品「七天无理由」「其他」 */
 var SC = {
   normal: ext(G1, { ost: '已完成', types: ['仅退款', '退货退款'], reasons: Q4, amt: 'edit', count: 0, period: '订单已完成 · 售后期至 2026-11-28 14:52:30（剩余 5 天 4 小时）' }),
-  'unique-paid': { order: '2026111211084520', n: '端溪坑仔岩 · 青花荷叶砚', spec: '孤品 · 数量 1', u: true, paid: 12800, refunded: 0, q: 1, unit: 12800, ost: '待发货', types: ['仅退款'], reasons: ['其他'], amt: 'full', count: 0, chg: 1,
+  'unique-paid': { order: '2026111211084520', n: '端溪坑仔岩 · 青花荷叶砚', spec: '孤品 · 数量 1', u: true, paid: 12800, refunded: 0, q: 1, unit: 12800, ost: '待发货', types: ['仅退款'], reasons: ['其他'], amt: 'full', count: 0,
     period: '订单待发货：可申请仅退款（发货前退款，只能全额退款）。商家逾期未处理将自动同意。' },
   'unique-shipped': { order: '2026112418201145', n: '端石 · 卧牛镇纸', spec: '孤品 · 数量 1', u: true, paid: 1680, refunded: 0, q: 1, unit: 1680, ost: '已发货', types: ['仅退款', '退货退款'], reasons: Q4, amt: 'edit', count: 0, period: SHIPPED_TIP },
   'std-done': { order: '2026111816520710', n: '歙石 · 金星罗纹门字砚', spec: '尺寸：4 寸（133×90×20 毫米）；石种：歙石 · 数量 2', u: false, paid: 560, refunded: 0, q: 2, unit: 280, ost: '已完成', types: ['仅退款', '退货退款'], reasons: Q6, amt: 'edit', count: 0, period: '订单已完成 · 售后期至 2026-11-27 10:05:12（剩余 11 小时 55 分）' },
-  'std-paid': { order: '2026112516402719', n: '乌金石 · 荷塘清趣储水茶盘 600×400', spec: '底座：无底座 · 数量 1', u: false, paid: 1280, refunded: 0, q: 1, unit: 1280, ost: '待发货', types: ['仅退款'], reasons: ['七天无理由', '其他'], amt: 'qty', count: 0, chg: 1,
+  'std-paid': { order: '2026112516402719', n: '乌金石 · 荷塘清趣储水茶盘 600×400', spec: '底座：无底座 · 数量 1', u: false, paid: 1280, refunded: 0, q: 1, unit: 1280, ost: '待发货', types: ['仅退款'], reasons: ['七天无理由', '其他'], amt: 'qty', count: 0,
     period: '订单待发货：可申请仅退款（发货前退款，按件全额退款）。商家逾期未处理将自动同意。' },
   reapply: ext(G1, { ost: '已完成', types: ['仅退款', '退货退款'], reasons: Q4, amt: 'edit', count: 1, period: '订单已完成 · 售后期至 2026-11-28 14:52:30（剩余 3 天 5 小时）',
     pre: { type: '仅退款', reason: '商品破损或瑕疵', amt: '500.00', desc: '砚边靠近砚额处有一处磕损，约 3 毫米，收到时包装完好。', evi: ['凭证 1 · 磕损处', '凭证 2 · 包装'] } })
@@ -123,7 +123,8 @@ function setup(st) {
   cur = SC[st]; if (!cur) return;
   if (BY_ORDER[Proto.param('order')] && st === 'std-done') cur = BY_ORDER[Proto.param('order')];
   var pre = cur.pre || {};
-  form = { type: pre.type || (cur.types.length === 1 ? cur.types[0] : ''), reason: pre.reason || '', qty: 1, evi: (pre.evi || []).map(function (x) { return { n: x }; }) };
+  /* 修改后重新申请：带入的原因不在当前订单状态的可选范围内时不预选，买家重新选择；服务端始终按当前订单状态校验（CHG-002 附带决策 2） */
+  form = { type: pre.type || (cur.types.length === 1 ? cur.types[0] : ''), reason: pre.reason && cur.reasons.indexOf(pre.reason) >= 0 ? pre.reason : '', preOut: pre.reason && cur.reasons.indexOf(pre.reason) < 0 ? pre.reason : '', qty: 1, evi: (pre.evi || []).map(function (x) { return { n: x }; }) };
   nextSim = Proto.param('sim') || 'ok'; $('#sim').value = nextSim;
   $('#g-name').textContent = cur.n; $('#g-spec').textContent = cur.spec; $('#g-paid').textContent = money(cur.paid);
   $('#g-refunded').textContent = cur.refunded ? '已退款 ' + money(cur.refunded) : '已退款 ¥0.00';
@@ -142,9 +143,10 @@ function setup(st) {
 function draw() {
   $('#types').innerHTML = cur.types.map(function (t) { return opt('type', t, form.type === t); }).join('');
   $('#type-tip').textContent = cur.ost === '已发货' ? '仅退款适用于未收到货等情况；需要寄回商品的请选择退货退款' : cur.ost === '待发货' ? '订单待发货时只能申请仅退款' : '';
-  /* 发货前退款的原因范围按用户决策收窄（孤品只有「其他」，标准品「七天无理由」「其他」），与 REQ-034 规则 3 字面不同，待 CHG-002（ux-spec 5.2 第 7 条） */
-  $('#reasons').innerHTML = cur.reasons.map(function (r) { return opt('reason', r, form.reason === r); }).join('') + (cur.chg ? ' <span class="anno">待 CHG-002</span>' : '');
-  $('#reason-tip').textContent = cur.u && cur.ost !== '待发货' ? '孤品只能因质量问题或未收到货申请售后，不提供「七天无理由」和「其他」' : cur.u ? '发货前退款不属于七天无理由退货' : cur.ost === '待发货' ? '发货前退款可选「七天无理由」或「其他」' : '';
+  /* 发货前退款的原因范围（REQ-034 规则 3）：孤品只有「其他」，标准品「七天无理由」「其他」 */
+  $('#reasons').innerHTML = cur.reasons.map(function (r) { return opt('reason', r, form.reason === r); }).join('');
+  $('#reason-tip').textContent = (form.preOut && !form.reason ? '原申请的原因「' + form.preOut + '」不适用于当前订单状态，请重新选择。' : '') +
+    (cur.u && cur.ost !== '待发货' ? '孤品只能因质量问题或未收到货申请售后，不提供「七天无理由」和「其他」' : cur.u ? '发货前退款不属于七天无理由退货，原因只能选「其他」' : cur.ost === '待发货' ? '发货前退款可选「七天无理由」或「其他」' : '');
   /* 退款金额：发货前退款只能全额（系统计算，不可修改）；发货后默认「实付 − 已退款」，可调低（REQ-034 规则 5） */
   $('#row-qty').style.display = cur.amt === 'qty' ? '' : 'none';
   var max = cur.amt === 'qty' ? cur.q : 0;

@@ -100,12 +100,12 @@
   <!-- 手机底部固定操作栏：去支付 / 确认收货（NFR-016），内容随状态生成 -->
   <div class="b-bottombar" id="bbar"></div>
 
-  <!-- PG-021-L1 取消订单（PG-020 列表共用）：原因单选必选 + 二次确认（REQ-029 规则 1；必选待 CHG-002） -->
+  <!-- PG-021-L1 取消订单（PG-020 列表共用）：原因单选必选 + 二次确认（REQ-029 规则 1，PRD V1.2 / CHG-002；未选提示 REQ-029-AC6，服务端校验 REQ-029-AC7） -->
   <div class="ov" id="ov-cancel"><div class="mask"></div><div class="modal">
     <div class="modal-hd"><span>确认取消订单？</span><button class="x-btn" data-close>×</button></div>
     <div class="modal-bd form-v">
       <p>取消后订单不可恢复，商品库存立即释放（孤品将重新开放购买）。</p>
-      <div class="form-row" id="cancel-row" style="margin:0"><div class="lbl req">取消原因 <span class="anno">待 CHG-002</span></div><div class="ctl">
+      <div class="form-row" id="cancel-row" style="margin:0"><div class="lbl req">取消原因</div><div class="ctl">
         <div class="radio-group"><label class="check"><input type="radio" name="cr" value="不想买了"><span>不想买了</span></label><label class="check"><input type="radio" name="cr" value="信息填错了"><span>信息填错了</span></label><label class="check"><input type="radio" name="cr" value="其他"><span>其他</span></label></div>
         <div class="form-err">请选择取消原因</div></div></div>
       <div class="anno mt16">取消前先向支付通道确认未付款（REQ-028 规则 13）。<a id="sim-paid">模拟：确认时发现已付款</a>（提示「订单已支付」，订单按支付成功处理）</div>
