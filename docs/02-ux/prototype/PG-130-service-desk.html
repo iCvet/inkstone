@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PG-130 客服工作台 — 商家后台原型</title>
+<!-- 分包 C · merchant  V0.1（2026-11-21）。说明见 docs/02-ux/pages/merchant.md「PG-130」。Sprint 3。与买家端 PG-042 共同定义消息口径（B 先出稿）。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<style>
+  .desk { display: grid; grid-template-columns: 280px minmax(0, 1fr) 300px; gap: 0; border: 1px solid var(--c-line); background: #fff; height: calc(100vh - var(--pa-h) - var(--a-top-h) - 110px); min-height: 560px; }
+  .col-l, .col-r { overflow-y: auto; }
+  .col-l { border-right: 1px solid var(--c-line); display: flex; flex-direction: column; }
+  .col-r { border-left: 1px solid var(--c-line); padding: 12px; background: #fafafa; }
+  .col-c { display: flex; flex-direction: column; min-width: 0; }
+  .online { padding: 10px 12px; border-bottom: 1px solid var(--c-line); }
+  .seg { display: inline-flex; border: 1px solid #555; border-radius: var(--radius); overflow: hidden; }
+  .seg button { border: 0; background: #fff; padding: 4px 14px; font: 13px var(--font); cursor: pointer; }
+  .seg button.on { background: var(--c-dark); color: #fff; font-weight: bold; }
+  .ltabs { display: flex; border-bottom: 1px solid var(--c-line); }
+  .ltabs a { flex: 1; text-align: center; padding: 8px 0; text-decoration: none; border-bottom: 3px solid transparent; }
+  .ltabs a.on { border-bottom-color: #000; font-weight: bold; }
+  .sess { display: block; padding: 10px 12px; border-bottom: 1px solid var(--c-line2); text-decoration: none; cursor: pointer; }
+  .sess.on { background: var(--c-fill); }
+  .sess .t { font-size: 12px; color: var(--c-weak); }
+  .sess .pv { font-size: 12px; color: var(--c-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chat-hd { padding: 10px 14px; border-bottom: 1px solid var(--c-line); display: flex; align-items: center; gap: 8px; }
+  .chat-bd { flex: 1; overflow-y: auto; padding: 8px 16px; background: var(--c-fill2); }
+  .chat-ft { border-top: 1px solid var(--c-line); padding: 8px 12px; }
+  .chat-ft textarea { width: 100%; max-width: none; min-height: 64px; }
+  .tools { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; flex-wrap: wrap; }
+  .who { font-size: 11px; color: var(--c-weak); margin-bottom: 2px; }
+  .ai-rec { border: 1px solid #999; background: #fff; font-size: 12px; }
+  .ai-rec .hd { background: #333; color: #fff; padding: 4px 8px; font-weight: bold; }
+  .ai-rec .q, .ai-rec .a { padding: 5px 8px; border-bottom: 1px dashed var(--c-line2); }
+  .ai-rec .a { background: #f6f6f6; }
+  .ai-rec .a::before { content: "AI 导购："; font-weight: bold; }
+  .ai-rec .q::before { content: "买家："; font-weight: bold; }
+  .ai-rec .src { color: var(--c-sub); display: block; margin-top: 2px; }
+  .ai-rec .hide { font-weight: bold; }
+  .side-t { font-weight: bold; margin: 10px 0 6px; font-size: 13px; }
+  .ord { font-size: 12px; border-bottom: 1px dashed var(--c-line2); padding: 4px 0; display: block; text-decoration: none; }
+  .off-tip { background: #fff; border: 1px dashed #000; padding: 8px 10px; font-size: 13px; }
+  .pick { display: flex; gap: 8px; align-items: center; border: 1px solid var(--c-line); padding: 6px 8px; margin-bottom: 6px; cursor: pointer; }
+  .pick .img-ph { width: 40px; height: 40px; font-size: 10px; flex: none; }
+</style>
+</head>
+<body>
+<div id="shell-top"></div>
+<nav id="shell-side"></nav>
+
+<main class="a-main">
+  <div class="a-head"><h1>客服工作台<span class="sprint">S3</span></h1><span class="small weak">一个买家与本店只有一个持续会话（REQ-024 规则 2）；商家只能看到买家昵称和脱敏手机号（规则 9）</span></div>
+  <div class="notice" id="fz-tip" style="display:none">店铺已冻结：仍可回复已有会话和留言，处理存量订单问题（REQ-024 规则 10）；买家无法从商品页、店铺页发起新的咨询。</div>
+
+  <div data-state="loading"><div class="desk"><div class="col-l" style="padding:12px"><div class="sk h40"></div><div class="sk h40"></div><div class="sk h40"></div></div><div class="col-c" style="padding:12px"><div class="sk h120"></div></div><div class="col-r"><div class="sk h120"></div></div></div></div>
+  <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">工作台连接失败，请重试；重新连接前在线状态视为离线</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+  <div class="ps" data-state="noauth"><div class="ps-ico">锁</div><div class="ps-title">入驻申请审核通过后开通</div><div class="ps-desc">审核通过前，您只能查看和编辑入驻申请</div><div class="ps-actions"><a class="btn btn-primary" href="PG-103-settle-apply.html">查看入驻申请</a></div></div>
+
+  <div class="desk" data-state="normal offline ended empty notfound">
+    <!-- 左：在线状态 + 会话 / 留言列表 -->
+    <div class="col-l">
+      <div class="online"><div class="row-between"><span class="seg"><button id="b-on" onclick="setOnline(1)">在线</button><button id="b-off" onclick="setOnline(0)">离线</button></span><span class="small" id="on-txt"></span></div>
+        <div class="small weak mt8">设为「在线」且本页面保持打开时为在线；关闭工作台或退出登录后 2 分钟内变为离线（REQ-024 规则 5）</div></div>
+      <div class="ltabs"><a id="t-s" onclick="tab='s';renderList()">会话 <span class="badge">1</span></a><a id="t-m" onclick="tab='m';renderList()">留言 <span class="badge">1</span></a></div>
+      <div id="list" style="flex:1;overflow-y:auto"></div>
+    </div>
+    <!-- 中：聊天区 -->
+    <div class="col-c">
+      <div class="chat-hd" id="chat-hd"></div>
+      <div class="chat-bd" id="chat-bd"></div>
+      <div class="chat-ft" id="chat-ft">
+        <div class="tools">
+          <button class="btn btn-sm" onclick="Proto.toast('原型：选择图片（jpg / png，单张 ≤ 5MB，每次最多 3 张）')">图片</button>
+          <button class="btn btn-sm" onclick="openPick('p')">商品卡片</button>
+          <button class="btn btn-sm" onclick="openPick('o')">订单卡片</button>
+          <span class="small weak">模拟：<a onclick="Proto.toast('每次最多发送 3 张图片','err')">选 4 张图</a>｜<a onclick="Proto.toast('图片超过 5MB，请重新选择','err')">图片 6MB</a>｜<a onclick="Proto.toast('仅支持 jpg、png 格式的图片','err')">gif 图片</a>（文案同买家端 PG-042，ux-spec 5.7.7）</span>
+        </div>
+        <textarea class="ipt" id="ipt" maxlength="500" data-counter placeholder="输入回复，Enter 发送，Shift + Enter 换行（最多 500 字）"></textarea>
+        <div class="row-between"><span class="small weak" id="ft-tip">在两个浏览器同时打开工作台时两处同步显示，任一处回复买家都能收到</span><button class="btn btn-primary" id="b-send" onclick="send()">发送</button></div>
+      </div>
+    </div>
+    <!-- 右：会话侧栏 -->
+    <div class="col-r" id="side"></div>
+  </div>
+</main>
+
+<!-- PG-130-L1 选择卡片（商品卡片：本店商品；订单卡片：该买家在本店的订单） -->
+<div class="ov" id="pick-ov"><div class="mask"></div><div class="modal" role="dialog"><div class="modal-hd"><span id="pk-t">发送商品卡片</span><button class="x-btn" data-close>×</button></div><div class="modal-bd" id="pk-bd"></div><div class="modal-ft"><button class="btn" data-close>取消</button></div></div></div>
+
+<script src="assets/proto.js"></script>
+<script>
+var MS = Proto.mstate(), online = 1, tab = 's', cur = 'a';
+/* AI 对话记录：按 ux-spec 5.7.7 完整显示最近 P-15（20）轮的提问与回答全文（含商品卡片、来源），默认折叠 */
+var AIREC = [
+  ['雕刻题材有什么寓意？', '本件砚额雕五只蝙蝠环绕寿桃，题材为「五福捧寿」。蝠与「福」谐音，寓意福寿双全。', '[商品文化档案] 端溪麻子坑 蝠寿双全随形砚'],
+  ['石品有什么讲究？', '本件石种为端石，产自广东肇庆，坑口为麻子坑；砚堂中部有一片鱼脑冻，四周环绕蕉叶白，砚额近边处可见火捺。', '[商品文化档案] 端溪麻子坑 蝠寿双全随形砚；[平台知识库] 坑口 · 麻子坑'],
+  ['我上个月在青石居买的那方砚发货了吗？', null, ''],
+  ['这方砚多重？', '商品参数显示：重量 1350 克，尺寸长 220 × 宽 160 × 高 35 毫米。', '', ['端溪麻子坑 蝠寿双全随形砚', '¥6,800.00 · 在售（实时数据）']],
+  ['能刻字吗？', '暂无相关记载。是否提供刻字等服务，建议直接咨询商家。', '', null, '转商家客服']
+];
+var aiOpen = false;
+var S = {
+  a: { nick: '砚友0001', ph: '13800000001', st: '进行中', last: '好的，今天拍下什么时候能发货？', t: '14:21:30', un: 1, ai: 1, prod: ['端溪麻子坑 蝠寿双全随形砚', '¥6,800.00', '在售'],
+    msgs: [['sys', '2026-11-21 14:20:05 · 买家由 AI 导购转人工 · 已附带 AI 对话记录（最近 5 轮）与商品卡片，见右侧'], ['card', '端溪麻子坑 蝠寿双全随形砚', '¥6,800.00 · 在售'], ['buyer', '这方砚能刻字吗？', '14:20:40'], ['me', '您好，本店暂不提供刻字服务。这方砚配有酸枝木砚盒，可以放心选购。', '14:21:02'], ['buyer', '好的，今天拍下什么时候能发货？', '14:21:30'], ['fail', '今天 17:00 前付款，当天发顺丰。', '14:21:50']],
+    orders: [['2026111520113006', '端溪老坑 · 蕉叶白随形砚', '已取消', '¥3,680.00'], ['2026111211084520', '端溪坑仔岩 · 青花荷叶砚', '已关闭', '¥12,800.00'], ['2026103115204001', '端溪麻子坑 · 荷鱼随形砚', '已完成', '¥3,800.00']] },
+  b: { nick: '砚友0002', ph: '13800000002', st: '已结束', last: '谢谢，收到了', t: '2026-11-20 16:42:10', un: 0,
+    msgs: [['buyer', '蕉叶白那方砚是老坑的吗？', '2026-11-20 16:05:12'], ['me', '是的，坑口写在这方砚的文化档案里，可以在商品详情的「文化故事」中查看。', '2026-11-20 16:08:40'], ['buyer', '谢谢，收到了', '2026-11-20 16:42:10'], ['sys', '会话已结束（30 分钟内无新消息）· 历史消息保留；任一方再次发消息时重新开始']],
+    orders: [['2026112016201801', '端石 · 素面淌池砚（习字款）6 寸 等 2 件', '待发货', '¥3,484.00'], ['2026111711403001', '端石 · 太平有象镇纸', '已取消', '¥1,860.00'], ['2026111611052001', '端溪宋坑 · 云纹抄手砚', '已取消', '¥3,200.00'], ['2026111014102201', '端溪宋坑 · 古琴式砚', '已完成', '¥4,200.00'], ['2026110714205001', '端溪梅花坑 · 竹节随形砚', '已关闭', '¥2,400.00'], ['2026110614250801', '端溪梅花坑 · 石眼云月砚', '已完成', '¥5,600.00'], ['2026110418221501', '端石 · 螭龙纹长方砚', '已完成', '¥2,700.00']] }
+};
+var MSGS = [
+  { nick: '砚友0002', ph: '13800000002', t: '2026-11-20 22:15:08', txt: '请问能配木盒吗', rep: 0, ai: 1, prod: ['端石 · 松鹤延年山子', '¥2,980.00', '在售'] },
+  { nick: '砚友0001', ph: '13800000001', t: '2026-11-20 21:40:33', txt: '远山笔山有没有配木座？', rep: 1 }
+];
+function setOnline(v) {
+  online = v; document.getElementById('b-on').classList.toggle('on', !!v); document.getElementById('b-off').classList.toggle('on', !v);
+  document.getElementById('on-txt').innerHTML = v ? '<b>在线</b> · 买家端显示「客服在线」' : '<b>离线</b> · 买家消息转为留言';
+  if (Proto.state() === 'normal' || Proto.state() === 'offline') { if (!v && Proto.state() !== 'offline') { Proto.setState('offline'); return; } if (v && Proto.state() === 'offline') { Proto.setState('normal'); return; } }
+  renderChat();
+}
+function renderList() {
+  document.getElementById('t-s').classList.toggle('on', tab === 's'); document.getElementById('t-m').classList.toggle('on', tab === 'm');
+  var h = '';
+  if (Proto.state() === 'empty') h = '<div class="ps ps-inline"><div class="ps-title">暂无' + (tab === 's' ? '会话' : '留言') + '</div><div class="ps-desc">买家从商品页、店铺页、订单页「联系商家」或导购转人工后出现在这里</div></div>';
+  else if (tab === 's') h = ['a', 'b'].map(function (k) { var s = S[k]; return '<a class="sess' + (cur === k ? ' on' : '') + '" onclick="cur=\'' + k + '\';tab=\'s\';renderAll()"><div class="row-between"><b>' + s.nick + '</b><span class="t">' + s.t + '</span></div><div class="row-between"><span class="pv">' + s.last + '</span>' + (s.un ? '<span class="badge">' + s.un + '</span>' : '') + '</div><div class="small">' + (s.st === '进行中' ? '<span class="tag">进行中</span>' : '<span class="tag tag-weak">已结束</span>') + (s.ai ? ' <span class="tag tag-dash">转人工</span>' : '') + '</div></a>'; }).join('');
+  else h = MSGS.map(function (mm, i) { return '<a class="sess' + (cur === 'm' + i ? ' on' : '') + '" onclick="cur=\'m' + i + '\';renderAll()"><div class="row-between"><b>' + mm.nick + '</b><span class="t">' + mm.t + '</span></div><div class="pv">' + mm.txt + '</div><div class="small">' + (mm.rep ? '<span class="tag tag-weak">已回复</span>' : '<span class="tag tag-dark">未回复</span>') + (mm.ai ? ' <span class="tag tag-dash">转人工</span>' : '') + '</div></a>'; }).join('');
+  document.getElementById('list').innerHTML = h;
+}
+function bubble(m) {
+  if (m[0] === 'sys') return '<div class="msg msg-sys"><span>' + m[1] + '</span></div>';
+  if (m[0] === 'card') return '<div class="msg"><div><div class="who">买家发送的商品卡片</div><a class="mini-card" href="PG-004-product-detail.html"><div class="img-ph"><span>主图</span></div><div><div class="nm">' + m[1] + '</div><div class="small">' + m[2] + '</div></div></a></div></div>';
+  if (m[0] === 'buyer') return '<div class="msg"><div><div class="who">' + (S[cur] ? S[cur].nick : '买家') + ' · ' + m[2] + '</div><div class="bubble">' + Proto.esc(m[1]) + '</div></div></div>';
+  if (m[0] === 'mcard') return '<div class="msg msg-me"><div><div class="who" style="text-align:right">墨石斋 · ' + m[3] + '</div><a class="mini-card" href="#"><div class="img-ph"><span>' + m[1] + '</span></div><div><div class="nm">' + m[2] + '</div></div></a></div></div>';
+  return '<div class="msg msg-me">' + (m[0] === 'fail' ? '<span class="fail"><b>发送失败</b> <a onclick="resend(this)">重发</a></span>' : '') + '<div><div class="who" style="text-align:right">墨石斋 · ' + m[2] + '</div><div class="bubble">' + Proto.esc(m[1]) + '</div></div></div>';
+}
+function aiBlock() {
+  return '<div class="ai-rec"><div class="hd row-between"><span>AI 对话记录（内容由 AI 生成）· 共 5 轮</span><a style="color:#fff" onclick="aiOpen=!aiOpen;renderChat()">' + (aiOpen ? '收起' : '展开') + '</a></div>' +
+    (aiOpen ? AIREC.map(function (r) { return '<div class="q">' + r[0] + '</div><div class="a">' + (r[1] ? r[1] +
+        (r[3] ? '<a class="mini-card mt8" href="PG-004-product-detail.html"><div class="img-ph"><span>主图</span></div><div><div class="nm">' + r[3][0] + '</div><div class="small">' + r[3][1] + '</div></div></a>' : '') +
+        (r[2] ? '<span class="src">来源：' + r[2] + '</span>' : '') + (r[4] ? '<span class="src">[按钮]「' + r[4] + '」</span>' : '') : '<span class="hide">[其他店铺订单信息已隐藏]</span>') + '</div>'; }).join('')
+      : '<div class="small" style="padding:6px 8px">默认折叠，点「展开」逐条显示全部提问与回答全文（含商品卡片、来源），不做摘要</div>') +
+    '<div class="small weak" style="padding:5px 8px">转接时附带最近 20 轮（P-15），不足 20 轮时全部显示；调用过其他店铺订单 / 售后数据的那条 AI 回答整条替换为「[其他店铺订单信息已隐藏]」，买家提问保留（REQ-022 规则 4、5）</div></div>';
+}
+function renderChat() {
+  var hd = document.getElementById('chat-hd'), bd = document.getElementById('chat-bd'), sd = document.getElementById('side'), ft = document.getElementById('chat-ft'), st = Proto.state();
+  if (st === 'empty') { hd.innerHTML = ''; bd.innerHTML = '<div class="ps ps-inline" style="margin-top:60px"><div class="ps-title">暂无会话</div><div class="ps-desc">保持在线，买家咨询会实时出现</div></div>'; sd.innerHTML = ''; ft.style.display = 'none'; return; }
+  if (st === 'notfound') { hd.innerHTML = ''; bd.innerHTML = '<div class="ps ps-inline" style="margin-top:60px"><div class="ps-ico">?</div><div class="ps-title">会话不存在</div><div class="ps-desc">会话标识有误或不属于本店</div></div>'; sd.innerHTML = ''; ft.style.display = 'none'; return; }
+  ft.style.display = '';
+  var isMsg = cur.charAt(0) === 'm', s = isMsg ? MSGS[+cur.slice(1)] : S[cur];
+  hd.innerHTML = '<b>' + s.nick + '</b><span class="weak small">' + Proto.maskPhone(s.ph) + '</span>' + (isMsg ? '<span class="tag tag-dark">留言</span>' : s.st === '进行中' ? '<span class="tag">进行中</span>' : '<span class="tag tag-weak">已结束</span>') + '<span class="grow"></span><span class="small weak">会话无新消息 30 分钟后自动结束（P-16）</span>';
+  var msgs = isMsg ? (s.ai ? [['sys', s.t.slice(0, 16) + ' · 买家由 AI 导购转人工，商家离线，转为留言'], ['card', s.prod[0], s.prod[1] + ' · ' + s.prod[2]]] : []).concat([['buyer', s.txt, s.t]]).concat(s.rep ? [['me', '远山笔山不配木座，底面已磨平，可以直接放在书案上使用。', '2026-11-21 09:05:11']] : []) : s.msgs;
+  bd.innerHTML = msgs.map(bubble).join('') + (s.extra || []).map(bubble).join('');
+  bd.scrollTop = bd.scrollHeight;
+  var ipt = document.getElementById('ipt'), bs = document.getElementById('b-send');
+  if (!online) { ipt.disabled = true; bs.disabled = true; document.getElementById('ft-tip').innerHTML = '<span class="off-tip">当前为离线状态，买家的消息作为留言保存。<a onclick="setOnline(1)">切换为在线</a>后回复（REQ-024 规则 6）</span>'; }
+  else { ipt.disabled = false; bs.disabled = false; document.getElementById('ft-tip').textContent = isMsg ? '回复留言后，买家收到站内消息「墨石斋回复了您的留言」（REQ-043），PC 客户端弹出桌面通知' : (s.st === '已结束' ? '会话已结束，发送消息后重新开始' : '在两个浏览器同时打开工作台时两处同步显示，任一处回复买家都能收到'); }
+  var ords = (isMsg ? (S[s.nick === '砚友0001' ? 'a' : 'b'].orders) : s.orders) || [];
+  sd.innerHTML = '<div class="side-t" style="margin-top:0">买家</div><div>' + s.nick + '　<span class="weak">' + Proto.maskPhone(s.ph) + '</span></div><div class="small weak">商家只能看到昵称和脱敏手机号</div>' +
+    (s.prod ? '<div class="side-t">当前咨询的商品</div><a class="mini-card" href="PG-004-product-detail.html"><div class="img-ph"><span>主图</span></div><div><div class="nm">' + s.prod[0] + '</div><div class="small">' + s.prod[1] + ' · ' + s.prod[2] + '</div></div></a>' : '') +
+    (s.ai ? '<div class="side-t">AI 对话记录</div>' + aiBlock() : '<div class="side-t">AI 对话记录</div><div class="small weak">非转人工发起的会话，没有 AI 对话记录</div>') +
+    '<div class="side-t">该买家在本店最近订单（最多 10 笔）</div>' + (ords.length ? ords.map(function (o) { return '<a class="ord" href="PG-121-order-detail.html#no=' + o[0] + '"><span class="mono">' + o[0] + '</span><br>' + o[1] + ' · ' + o[2] + ' · ' + o[3] + '</a>'; }).join('') : '<div class="small weak">暂无订单</div>') +
+    '<div class="small weak mt8">看不到买家在其他店铺的订单（REQ-024 规则 9）</div>';
+}
+function renderAll() { renderList(); renderChat(); }
+function nowT() { return '14:22:' + ('0' + (new Date().getSeconds())).slice(-2); }
+function push(m) { var isMsg = cur.charAt(0) === 'm', s = isMsg ? MSGS[+cur.slice(1)] : S[cur]; if (isMsg) { s.extra = s.extra || []; s.extra.push(m); s.rep = 1; } else { s.msgs.push(m); s.st = '进行中'; s.un = 0; } renderAll(); }
+function send() {
+  var ipt = document.getElementById('ipt'), v = ipt.value.trim(); if (!v) return Proto.toast('请输入回复内容', 'err');
+  push(['me', v, nowT()]); ipt.value = ''; ipt.dispatchEvent(new Event('input'));
+  if (cur.charAt(0) === 'm') Proto.toast('已回复，买家将收到站内消息', 'ok');
+}
+function resend(a) { var row = a.closest('.msg'); a.parentNode.remove(); Proto.toast('已重新发送', 'ok'); S.a.msgs.forEach(function (m) { if (m[0] === 'fail') m[0] = 'me'; }); }
+function openPick(k) {
+  var isMsg = cur.charAt(0) === 'm', s = isMsg ? MSGS[+cur.slice(1)] : S[cur];
+  document.getElementById('pk-t').textContent = k === 'p' ? '发送商品卡片（本店商品）' : '发送订单卡片（该买家在本店的订单）';
+  var items = k === 'p' ? [['端溪麻子坑 蝠寿双全随形砚', '¥6,800.00 · 在售'], ['端石 · 松鹤延年山子', '¥2,980.00 · 在售'], ['端石 · 素面淌池砚（习字款）', '¥168.00 起 · 在售']]
+    : (isMsg ? S[s.nick === '砚友0001' ? 'a' : 'b'].orders : s.orders).map(function (o) { return ['订单 ' + o[0], o[1] + ' · ' + o[2] + ' · ' + o[3]]; });
+  document.getElementById('pk-bd').innerHTML = items.map(function (it, i) { return '<div class="pick" onclick="Proto.close(\'pick-ov\');push([\'mcard\',\'' + (k === 'p' ? '主图' : '订单') + '\',\'' + it[0] + ' · ' + it[1] + '\',nowT()])"><div class="img-ph"><span>' + (k === 'p' ? '主图' : '订单') + '</span></div><div><b>' + it[0] + '</b><div class="small">' + it[1] + '</div></div></div>'; }).join('') +
+    '<div class="small weak">' + (k === 'p' ? '只能选择本店商品；卡片中的价格与状态为实时数据' : '只列出该买家在本店的订单，不包含其他店铺订单') + '</div>';
+  Proto.open('pick-ov');
+}
+document.getElementById('ipt').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+Proto.init({
+  end: 'merchant',
+  id: 'PG-130', name: '客服工作台', reqs: 'REQ-024（商家端）、REQ-022（规则 4–5）', sprint: 'S3',
+  nav: 'PG-130',
+  states: [['normal', '在线 · 转人工会话'], ['offline', '离线 · 留言'], ['ended', '会话已结束'], 'loading', ['empty', '空数据'], 'error', ['notfound', '会话不存在'], ['noauth', '无权限（入驻申请人）']],
+  onReady: function () { if (MS === 'applicant') Proto.setState('noauth'); if (MS === 'frozen') document.getElementById('fz-tip').style.display = ''; },
+  onState: function (s) {
+    if (s === 'offline') { online = 0; tab = 'm'; cur = 'm0'; } else if (s === 'ended') { online = 1; tab = 's'; cur = 'b'; } else if (s === 'normal') { online = 1; tab = 's'; cur = 'a'; }
+    document.getElementById('b-on').classList.toggle('on', !!online); document.getElementById('b-off').classList.toggle('on', !online);
+    document.getElementById('on-txt').innerHTML = online ? '<b>在线</b> · 买家端显示「客服在线」' : '<b>离线</b> · 买家消息转为留言';
+    if (['normal', 'offline', 'ended', 'empty', 'notfound'].indexOf(s) >= 0) renderAll();
+  }
+});
+</script>
+</body>
+</html>

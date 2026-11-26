@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PG-061 客户端窗口与系统提示</title>
+<!-- 分包 B · buyer-service V0.1（2026-11-21）。Sprint 4。演示 PC 客户端与网页的差异（REQ-044）：窗口、断网、新版本、外链用系统浏览器打开。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<link rel="stylesheet" href="assets/buyer-widgets.css">
+<style>
+  .net-off { position: relative; min-height: 360px; }
+  .win-demo { border: 2px solid #333; background: #fff; width: 100%; max-width: 640px; aspect-ratio: 1024 / 700; position: relative; margin: 8px 0 16px; }
+  .win-demo .bar { height: 24px; background: #444; color: #fff; font-size: 12px; padding: 3px 8px; }
+  .win-demo .lbl { position: absolute; inset: 24px 0 0 0; display: flex; align-items: center; justify-content: center; font-size: 13px; color: var(--c-sub); text-align: center; padding: 12px; }
+  .ext-list li { margin-bottom: 8px; }
+</style>
+</head>
+<body>
+<div class="device"><div class="device-scroll">
+  <div id="shell-header"></div>
+
+  <main class="b-main">
+    <div class="b-breadcrumb"><a href="PG-001-home.html">首页</a> &gt; PC 客户端 &gt; 窗口与系统提示</div>
+    <div class="notice-warn web-only">当前为「运行：网页」。本页演示 Windows 客户端，请在标注条切换为「PC 客户端」，或 <a onclick="toClient()">点此切换</a>。</div>
+
+    <!-- 断网 -->
+    <div class="ps net-off" data-state="offline"><div class="ps-ico">!</div><div class="ps-title">网络连接已断开</div><div class="ps-desc">请检查网络设置；网络恢复后将自动刷新当前页面</div>
+      <div class="ps-actions"><button class="btn btn-primary" data-submit="600" data-after-toast="仍未连接网络，请检查网络设置" data-after-toast-type="err">重试</button><button class="btn" onclick="netBack()">模拟：网络已恢复</button></div>
+      <div class="anno mt16">断网时替换当前页面内容区，保留标题栏与页头；页面已填写的内容不丢失（REQ-044 规则 5、REQ-044-AC3）</div></div>
+
+    <div data-state="normal update checkfail ext">
+      <div class="card">
+        <div class="card-title">客户端运行态（与网页的差异，REQ-044 / REQ-045）</div>
+        <dl class="kv">
+          <dt>标题栏</dt><dd>顶部显示「砚台文化电商平台 · Windows 客户端」与最小化 / 最大化 / 关闭按钮（网页无）</dd>
+          <dt>窗口</dt><dd>最小 1024 × 700，可最大化；关闭时记住窗口大小，下次启动恢复（REQ-044 规则 7）</dd>
+          <dt>登录</dt><dd>登录弹窗中「7 天内免登录」替换为「保持登录（30 天内免登录）」；退出登录清除本地登录态</dd>
+          <dt>页脚</dt><dd>不显示「下载 Windows 客户端」</dd>
+          <dt>个人中心</dt><dd>增加「客户端设置」（PG-062）</dd>
+          <dt>新版本</dt><dd>启动时检测到新版本弹窗提示；检测失败不弹窗、不影响使用</dd>
+          <dt>外部链接</dt><dd>商家入驻、商家后台和外部网址用系统默认浏览器打开，客户端页面不变</dd>
+          <dt>桌面通知</dt><dd>见 PG-063</dd>
+        </dl>
+      </div>
+      <div class="win-demo"><div class="bar">砚台文化电商平台 · Windows 客户端</div><div class="lbl">窗口最小 1024 × 700（缩小到该尺寸后不能再缩小）<br>上次关闭时大小：1440 × 900 · 启动时按此恢复</div></div>
+
+      <div class="card" data-state="ext normal">
+        <div class="card-title">外部链接与后台入口（点击查看客户端中的处理）</div>
+        <ul class="ext-list">
+          <li><a href="PG-102-merchant-register.html" data-ext>申请入驻</a>（页脚入口，REQ-044-AC2）</li>
+          <li><a href="PG-101-merchant-login.html" data-ext>商家后台登录</a></li>
+          <li>知识条目出处网址：<a href="https://example.org/duanyan" data-ext target="_blank">https://example.org/duanyan</a></li>
+        </ul>
+        <div class="anno">客户端中点击后 Toast「已在系统默认浏览器中打开…」，客户端停留在当前页面；网页中按普通链接打开</div>
+      </div>
+      <div class="notice" data-state="checkfail">版本检测失败：不弹窗，不提示，客户端照常使用（REQ-044 异常与边界）。</div>
+    </div>
+  </main>
+
+  <div id="shell-footer"></div>
+
+  <!-- 新版本提示（REQ-044 规则 6） -->
+  <div class="ov" id="upd"><div class="mask"></div><div class="modal"><div class="modal-hd"><span>发现新版本 v1.1.0</span><button class="x-btn" data-close>×</button></div>
+    <div class="modal-bd"><p>当前版本 v1.0.0。新版本优化了桌面通知并修复了若干问题。</p><p class="small weak">首期不做自动更新，请下载安装包后覆盖安装。</p></div>
+    <div class="modal-ft"><button class="btn" data-close onclick="Proto.toast('将在下次启动时再次提醒')">稍后提醒</button><a class="btn btn-primary" href="PG-060-client-download.html" data-ext onclick="Proto.close('upd')">下载</a></div></div></div>
+</div></div>
+
+<script src="assets/proto.js"></script>
+<script src="assets/buyer-widgets.js"></script>
+<script>
+function toClient() { Proto.store('env', 'client'); location.reload(); }
+function netBack() { Proto.toast('网络已恢复，正在刷新当前页面', 'ok'); setTimeout(function () { Proto.setState('normal'); }, 800); }
+Proto.init({
+  end: 'buyer',
+  id: 'PG-061', name: '客户端窗口与系统提示', reqs: 'REQ-044（窗口、断网、新版本、外链）', sprint: 'S4',
+  nav: '',
+  states: [['normal', '客户端运行'], ['update', '发现新版本'], ['offline', '网络连接已断开'], ['ext', '外部链接'], ['checkfail', '版本检测失败']],
+  guide: null,
+  onState: function (s) { if (s === 'update') setTimeout(function () { Proto.open('upd'); }, 0); else { var u = document.getElementById('upd'); if (u) Proto.close(u); } }
+});
+</script>
+</body>
+</html>

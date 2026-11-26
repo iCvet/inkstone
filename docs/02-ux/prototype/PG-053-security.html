@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PG-053 账号安全（设置 / 修改 / 重置密码）</title>
+<!-- 分包 B · buyer-service V0.1（2026-11-21）。Sprint 2。说明见 docs/02-ux/pages/buyer-service.md PG-053。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<link rel="stylesheet" href="assets/buyer-widgets.css">
+<style>
+  .sec-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--c-line2); }
+  .sec-row:last-child { border-bottom: 0; }
+  .code-row { display: flex; gap: 8px; max-width: 420px; }
+  .code-row .ipt { flex: 1; }
+  .flow .steps { max-width: 420px; }
+</style>
+</head>
+<body>
+<div class="device"><div class="device-scroll">
+  <div id="shell-header"></div>
+
+  <main class="b-main" style="max-width:860px">
+    <div class="b-breadcrumb"><a href="PG-001-home.html">首页</a> &gt; <a href="PG-051-account.html" data-state="normal haspwd loading error">个人中心</a><span data-state="reset">登录</span> &gt; <span id="bc">账号安全</span></div>
+    <h1 class="mb16"><span data-state="normal haspwd loading error">账号安全</span><span data-state="reset">重置密码</span><span class="sprint">S2</span></h1>
+
+    <div data-state="loading"><div class="card"><div class="sk h40"></div><div class="sk h40"></div></div></div>
+    <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">网络或服务异常，请稍后重试</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+
+    <!-- 概览 -->
+    <div class="card" data-state="normal haspwd" id="overview">
+      <div class="sec-row"><div class="grow"><b>登录手机号</b><div class="small weak">138****0001（即登录账号，首期不支持更换）</div></div></div>
+      <div class="sec-row"><div class="grow"><b>登录密码</b>
+        <div class="small weak" data-state="normal">未设置。设置后可以用「手机号 + 密码」登录</div><div class="small weak" data-state="haspwd">已设置</div></div>
+        <button class="btn btn-primary btn-sm" data-state="normal" onclick="startFlow('set')">设置密码</button><button class="btn btn-sm" data-state="haspwd" onclick="startFlow('change')">修改密码</button></div>
+    </div>
+
+    <!-- 设置 / 修改 / 重置：两步流程（先通过验证码校验，REQ-001 规则 3） -->
+    <div class="card flow" id="flow" style="display:none">
+      <div class="card-title"><span id="flow-title">设置密码</span><a class="small" id="flow-cancel" onclick="cancelFlow()">取消</a></div>
+      <div class="steps"><div class="st cur" id="st1">1 验证身份</div><div class="st" id="st2">2 设置新密码</div></div>
+      <div class="form" id="step1">
+        <div class="form-row"><div class="lbl req">手机号</div><div class="ctl"><input class="ipt" id="ph" maxlength="11" inputmode="numeric" placeholder="请输入 11 位手机号"><div class="form-err"></div></div></div>
+        <div class="form-row"><div class="lbl req">验证码</div><div class="ctl"><div class="code-row"><input class="ipt" id="code" maxlength="6" inputmode="numeric" placeholder="6 位数字"><button class="btn" id="getc" onclick="getCode()">获取验证码</button></div><div id="demo"></div><div class="form-err"></div></div></div>
+        <div class="form-row"><div class="lbl"></div><div class="ctl"><button class="btn btn-primary" onclick="next(this)">下一步</button><span class="anno">演示验证码 482913；输入 000000 演示「验证码已过期」</span></div></div>
+      </div>
+      <div class="form" id="step2" style="display:none">
+        <div class="form-row"><div class="lbl req">新密码</div><div class="ctl"><input class="ipt" id="pw1" type="password" maxlength="20" placeholder="8–20 位，同时包含字母和数字"><div class="form-tip">8–20 位，必须同时包含字母和数字</div><div class="form-err"></div></div></div>
+        <div class="form-row"><div class="lbl req">确认新密码</div><div class="ctl"><input class="ipt" id="pw2" type="password" maxlength="20" placeholder="再次输入新密码"><div class="form-err"></div></div></div>
+        <div class="form-row"><div class="lbl"></div><div class="ctl"><button class="btn btn-primary" onclick="savePwd(this)">保存</button><span class="anno">试试输入「abc123」（REQ-001-AC7）</span></div></div>
+      </div>
+    </div>
+
+    <div class="card" id="done" style="display:none"><div class="ps ps-inline"><div class="ps-ico">✓</div><div class="ps-title" id="done-t">密码设置成功</div><div class="ps-desc" id="done-d">之后可以用「手机号 + 密码」登录</div>
+      <div class="ps-actions"><a class="btn btn-primary" id="done-btn" href="PG-051-account.html">返回个人中心</a></div></div></div>
+
+    <div class="anno anno-block">设置和修改密码都需要先用当前账号手机号通过验证码校验；忘记密码时从登录弹窗「忘记密码？通过验证码重置」进入本页的重置流程（游客可访问）。密码只以加盐不可逆哈希保存，页面不回显（NFR-006）。</div>
+  </main>
+
+  <div id="shell-footer"></div>
+</div></div>
+
+<script src="assets/proto.js"></script>
+<script src="assets/buyer-widgets.js"></script>
+<script>
+var mode = 'set', $ = function (id) { return document.getElementById(id); };
+var TITLE = { set: '设置密码', change: '修改密码', reset: '重置密码' };
+function startFlow(m) {
+  mode = m; $('overview').style.display = 'none'; $('done').style.display = 'none'; $('flow').style.display = '';
+  $('flow-title').textContent = TITLE[m]; $('bc').textContent = TITLE[m];
+  $('step1').style.display = ''; $('step2').style.display = 'none'; $('st1').className = 'st cur'; $('st2').className = 'st';
+  var ph = $('ph'); ph.value = m === 'reset' ? '' : '138****0001'; ph.readOnly = m !== 'reset';
+  $('code').value = ''; $('demo').innerHTML = ''; $('pw1').value = ''; $('pw2').value = ''; Proto.clearErrors($('flow'));
+  $('flow-cancel').style.display = m === 'reset' ? 'none' : '';
+}
+function cancelFlow() { $('flow').style.display = 'none'; $('overview').style.display = ''; $('bc').textContent = '账号安全'; }
+function phoneOk() { return mode !== 'reset' || /^1\d{10}$/.test($('ph').value); }
+function getCode() {
+  Proto.clearErrors($('step1'));
+  if (!phoneOk()) return Proto.fieldError($('ph'), '请输入正确的手机号');
+  $('demo').innerHTML = '<span class="lg-demo-code">演示验证码：482913</span>';
+  var b = $('getc'), n = 60; b.disabled = true; b.textContent = n + ' 秒后重新获取';
+  var t = setInterval(function () { n--; b.textContent = n + ' 秒后重新获取'; if (n <= 0) { clearInterval(t); b.disabled = false; b.textContent = '获取验证码'; } }, 1000);
+}
+function next(btn) {
+  Proto.clearErrors($('step1')); var c = $('code').value;
+  if (!phoneOk()) return Proto.fieldError($('ph'), '请输入正确的手机号');
+  if (!c) return Proto.fieldError($('code'), '请输入验证码');
+  Proto.submit(btn, function () {
+    if (c === '000000') return Proto.fieldError($('code'), '验证码已过期，请重新获取');
+    if (c !== '482913') return Proto.fieldError($('code'), '验证码错误');
+    $('step1').style.display = 'none'; $('step2').style.display = ''; $('st1').className = 'st done'; $('st2').className = 'st cur'; $('pw1').focus();
+  }, 600, '校验中…');
+}
+function savePwd(btn) {
+  Proto.clearErrors($('step2')); var a = $('pw1').value, b = $('pw2').value;
+  if (!a) return Proto.fieldError($('pw1'), '请输入新密码');
+  if (a.length < 8 || a.length > 20 || !/[A-Za-z]/.test(a) || !/\d/.test(a)) return Proto.fieldError($('pw1'), '密码需 8–20 位，且同时包含字母和数字');
+  if (a !== b) return Proto.fieldError($('pw2'), '两次输入的密码不一致');
+  Proto.submit(btn, function () {
+    $('flow').style.display = 'none'; $('done').style.display = '';
+    $('done-t').textContent = mode === 'reset' ? '密码已重置' : mode === 'change' ? '密码已修改' : '密码设置成功';
+    $('done-d').textContent = mode === 'reset' ? '请使用新密码登录' : '之后可以用「手机号 + 密码」登录';
+    var db = $('done-btn');
+    if (mode === 'reset') { db.textContent = '去登录'; db.removeAttribute('href'); db.onclick = function () { BuyerWidgets.login.open({ onSuccess: function () { location.href = 'PG-001-home.html'; } }); }; }
+    Proto.toast($('done-t').textContent, 'ok');
+  }, 700, '保存中…');
+}
+Proto.init({
+  end: 'buyer',
+  id: 'PG-053', name: '账号安全（设置 / 修改 / 重置密码）', reqs: 'REQ-001（规则 3）', sprint: 'S2',
+  nav: '',
+  states: [['normal', '未设置密码'], ['haspwd', '已设置密码'], ['reset', '忘记密码 · 重置（游客）'], 'loading', 'error'],
+  guide: null,
+  onState: function (s) {
+    if (!$('flow')) return;
+    $('done').style.display = 'none';
+    if (s === 'reset') startFlow('reset'); else { $('flow').style.display = 'none'; $('overview').style.display = ''; $('bc').textContent = '账号安全'; }
+  },
+  onReady: function () {
+    if (Proto.param('view') === 'reset') return Proto.setState('reset');
+    BuyerWidgets.guardPage();
+  }
+});
+</script>
+</body>
+</html>

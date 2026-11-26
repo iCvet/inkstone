@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PG-042 商家客服会话</title>
+<!-- 分包 B · buyer-service V0.2（2026-11-24：AI 对话记录改为完整内容默认折叠，示例订单按 ux-spec 6.13.7）。Sprint 3。说明见 docs/02-ux/pages/buyer-service.md PG-042；商家端对应 PG-130 客服工作台。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<link rel="stylesheet" href="assets/buyer-widgets.css">
+<style>
+  .chat { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 0; background: #fff; border: 1px solid var(--c-line); border-radius: var(--radius); min-height: 560px; }
+  .c-list { border-right: 1px solid var(--c-line); }
+  .c-list .hd { padding: 10px 12px; font-weight: bold; border-bottom: 1px solid var(--c-line2); }
+  .c-item { display: flex; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--c-line2); cursor: pointer; text-decoration: none; }
+  .c-item.on { background: var(--c-fill); border-left: 4px solid #000; padding-left: 8px; }
+  .c-item .nm { font-weight: bold; font-size: 13px; }
+  .c-item .last { font-size: 12px; color: var(--c-sub); }
+  .c-main { display: flex; flex-direction: column; min-width: 0; }
+  .c-hd { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid var(--c-line2); }
+  .c-body { flex: 1; overflow-y: auto; padding: 8px 14px; background: #fafafa; max-height: 460px; }
+  .c-body .bubble { max-width: 72%; }
+  .from { font-size: 12px; color: var(--c-sub); margin: 0 0 2px 2px; }
+  .msg-shop { flex-direction: column; align-items: flex-start; }
+  .t { font-size: 11px; color: var(--c-weak); margin: 2px 4px 0; }
+  .msg-me .t { text-align: right; }
+  .msg-me { flex-wrap: wrap; }
+  .ai-rec { border: 1px dashed #777; background: #fff; padding: 8px 10px; margin: 8px 0; font-size: 12px; }
+  .ai-rec summary { cursor: pointer; font-weight: bold; }
+  .ai-rec .rd { margin-top: 8px; padding-top: 6px; border-top: 1px dotted #ccc; }
+  .ai-rec .q { font-weight: bold; } .ai-rec .a { color: #333; padding-left: 10px; border-left: 2px solid #bbb; margin-top: 2px; white-space: normal; }
+  .ai-rec .src { color: #555; margin-top: 2px; } .ai-rec .mk { display: inline-block; border: 1px solid #555; padding: 0 4px; font-size: 11px; margin-top: 2px; }
+  .c-tools { display: flex; gap: 6px; padding: 8px 14px 0; border-top: 1px solid var(--c-line2); flex-wrap: wrap; }
+  .c-input { padding: 6px 14px 12px; }
+  .c-input textarea { width: 100%; height: 64px; border: 1px solid #888; border-radius: 4px; padding: 6px 8px; font: 14px var(--font); resize: none; }
+  .img-row { display: flex; gap: 6px; }
+  .img-row .img-ph { width: 88px; height: 88px; }
+  .back-list { display: none; }
+  @container device (max-width: 767px) {
+    .chat { grid-template-columns: 1fr; min-height: 0; border: 0; }
+    .chat.view-list .c-main { display: none; }
+    .chat:not(.view-list) .c-list { display: none; }
+    .c-list { border-right: 0; }
+    .back-list { display: inline-flex; }
+    .c-body { max-height: none; min-height: 50vh; }
+    .c-body .bubble { max-width: 84%; }
+  }
+</style>
+</head>
+<body>
+<div class="device"><div class="device-scroll">
+  <div id="shell-header"></div>
+
+  <main class="b-main">
+    <div class="b-breadcrumb"><a href="PG-001-home.html">首页</a> &gt; <a href="PG-051-account.html">个人中心</a> &gt; 客服会话</div>
+
+    <div data-state="loading"><div class="chat"><div class="c-list"><div class="sk h40"></div><div class="sk h40"></div></div><div style="padding:16px"><div class="sk w40"></div><div class="sk h40 w60"></div><div class="sk h40 w60" style="margin-left:auto"></div><div class="sk h120"></div></div></div></div>
+    <div class="ps" data-state="empty"><div class="ps-ico">空</div><div class="ps-title">暂无客服会话</div><div class="ps-desc">在商品详情、店铺主页或订单详情中点击「联系商家」即可发起咨询</div><div class="ps-actions"><a class="btn btn-primary" href="PG-001-home.html">去逛逛</a><a class="btn" href="PG-020-orders.html">我的订单</a></div></div>
+    <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">网络或服务异常，请稍后重试</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+    <div class="ps" data-state="noauth"><div class="ps-ico">?</div><div class="ps-title">会话不存在</div><div class="ps-desc">&nbsp;</div><div class="ps-actions"><a class="btn" href="PG-042-chat.html">返回客服会话</a></div>
+      <div class="anno mt16">篡改会话标识打开他人会话：只显示此提示，看不到任何消息（REQ-024-AC5、NFR-007）</div></div>
+
+    <div class="chat" id="chat" data-state="normal offline busy ended frozen">
+      <!-- 左：本人与各店铺的会话列表（UQ-02） -->
+      <div class="c-list">
+        <div class="hd">我的客服会话</div>
+        <a class="c-item" id="it-ms" onclick="pickShop('ms')"><div class="img-ph avatar"><span>Logo</span></div><div class="grow"><div class="row-between"><span class="nm">墨石斋</span><span class="badge" data-state="normal offline busy">1</span></div>
+          <div class="last clamp2">您好，这方砚配酸枝木砚盒，随砚一起发货。</div><div class="row"><span class="tag" data-state="normal offline busy">进行中</span><span class="t">2026-11-20 20:19:02</span></div></div></a>
+        <a class="c-item" id="it-qs" onclick="pickShop('qs')"><div class="img-ph avatar"><span>Logo</span></div><div class="grow"><div class="row-between"><span class="nm">青石居</span></div>
+          <div class="last clamp2">退款由平台处理中，到账后会有消息通知您。</div><div class="row"><span class="tag tag-dark" data-state="frozen">店铺暂停营业</span><span class="t">2026-11-19 09:31:05</span></div></div></a>
+        <div class="anno anno-block" style="margin:8px">一个买家与一个店铺只有一个持续会话，按最新消息时间倒序；店铺冻结后会话仍保留、可继续沟通（REQ-024 规则 2、REQ-042 规则 2e）。</div>
+      </div>
+
+      <!-- 右：聊天区 -->
+      <div class="c-main">
+        <div class="c-hd">
+          <button class="btn btn-sm back-list" onclick="showList()">‹ 会话</button>
+          <b id="shop-name">墨石斋</b>
+          <span class="tag" data-state="normal busy ended">客服在线</span><span class="tag tag-weak" data-state="offline">客服离线</span><span class="tag tag-dark" data-state="frozen">店铺暂停营业</span>
+          <span class="small weak" data-state="normal offline busy ended">客服时间：每日 9:00–21:00</span>
+          <span class="grow"></span>
+          <a class="btn btn-sm" href="PG-005-shop.html" data-state="normal offline busy ended">进店逛逛</a>
+          <button class="btn btn-sm" onclick="BuyerWidgets.guide.backFromHuman()">返回 AI 导购</button>
+        </div>
+        <div class="notice-warn" style="margin:8px 14px 0" data-state="frozen">店铺暂停营业：您仍可以在本会话中继续沟通已有订单的问题；商品页和店铺页暂不提供联系入口。</div>
+
+        <div class="c-body" id="c-body">
+          <!-- 墨石斋会话（由转人工发起） -->
+          <div data-state="normal offline busy ended">
+            <!-- AI 对话记录：默认折叠，展开后逐条完整显示最近 20 轮（不做摘要；PG-130 同样完整显示，ux-spec 5.7.7） -->
+            <details class="ai-rec" id="ai-rec"><summary>AI 对话记录（内容由 AI 生成）· 最近 <span id="rec-n">4</span> 轮 · 点击展开完整内容</summary>
+              <div class="rd"><div class="q">买家 · 2026-11-20 20:16:41：雕刻题材有什么寓意？</div>
+                <div class="a">AI 导购：这方砚的题材是「五福捧寿」：砚额雕了五只蝙蝠环绕寿桃，「蝠」与「福」谐音，五只蝙蝠寓意五福，与寿桃合在一起表达福寿双全的祝愿。
+                  <div class="src">来源：[商品文化档案] 端溪麻子坑 蝠寿双全随形砚；[平台知识库] 雕刻题材与寓意 · 蝙蝠纹</div><span class="mk">内容由 AI 生成，仅供参考</span></div></div>
+              <div class="rd"><div class="q">买家 · 2026-11-20 20:17:05：石品有什么讲究？</div>
+                <div class="a">AI 导购：据商家档案，这方砚为端石，产自广东肇庆，坑口为麻子坑；本件石品有鱼脑冻、蕉叶白和火捺。平台知识库记载：鱼脑冻是端石中的一种石品，颜色白中略带青黄，形状像鱼脑。
+                  <div class="src">来源：[商品文化档案] 端溪麻子坑 蝠寿双全随形砚；[平台知识库] 坑口 · 麻子坑；[平台知识库] 石品花纹 · 鱼脑冻</div><span class="mk">内容由 AI 生成，仅供参考</span></div></div>
+              <div class="rd"><div class="q">买家 · 2026-11-20 20:17:30：查一下我在青石居买的门字砚</div>
+                <div class="a">[其他店铺订单信息已隐藏]</div></div>
+              <div class="rd"><div class="q">买家 · 2026-11-20 20:17:55：我要找人工客服</div>
+                <div class="a">AI 导购：可以为您转接商家人工客服。转接时会附带最近 20 轮对话记录，商家不用您重复描述。<div class="src">［按钮］转商家客服</div><span class="mk">内容由 AI 生成，仅供参考</span></div></div>
+              <div class="small bold mt8">当前咨询的商品</div>
+              <a class="mini-card" href="PG-004-product-detail.html"><div class="img-ph"><span>主图</span></div><div class="grow"><div class="nm">端溪麻子坑 蝠寿双全随形砚</div><div class="row"><span class="price" style="font-size:14px">¥6,800.00</span><span class="tag">在售 · 孤品</span></div><div class="small weak">价格与状态为实时数据</div></div></a>
+              <div class="small weak mt8">逐条完整显示最近 20 轮（P-15）的提问与回答全文（含商品 / 订单卡片、来源），不做摘要；调用过其他店铺订单或售后数据的那条 AI 回答整条显示「[其他店铺订单信息已隐藏]」，对应提问保留（REQ-022 规则 4、5，AC1、AC3、AC5）</div>
+            </details>
+            <div class="msg msg-sys"><span>已转接 墨石斋 客服 · 2026-11-20 20:18:02</span></div>
+            <div class="msg msg-me"><div class="bubble">请问能配木盒吗</div><div class="t" style="width:100%">2026-11-20 20:18:10</div></div>
+            <div class="msg msg-sys" data-state="offline"><span>商家暂不在线，您的消息将作为留言，商家上线后回复</span></div>
+            <div class="msg msg-sys" data-state="busy"><span>商家可能正忙，您可以继续留言，商家会尽快回复</span></div>
+            <div class="msg msg-shop" data-state="normal ended"><div class="from">墨石斋</div><div class="bubble">您好，这方砚配酸枝木砚盒，随砚一起发货。</div><div class="t">2026-11-20 20:19:02</div></div>
+            <div class="msg msg-me" data-state="normal ended"><div class="bubble"><a class="mini-card" href="PG-004-product-detail.html"><div class="img-ph"><span>主图</span></div><div class="grow"><div class="nm">端溪麻子坑 蝠寿双全随形砚</div><div class="row"><span class="price" style="font-size:14px">¥6,800.00</span><span class="tag">在售 · 孤品</span></div></div></a></div><div class="t" style="width:100%">2026-11-20 20:19:30</div></div>
+            <div class="msg msg-me" data-state="normal ended"><div class="bubble"><div class="img-row"><div class="img-ph"><span>图片 1</span></div><div class="img-ph"><span>图片 2</span></div></div></div><div class="t" style="width:100%">2026-11-20 20:19:41</div></div>
+            <div class="msg msg-me" data-state="normal"><span class="fail">发送失败 <a onclick="resend(this)">重发</a></span><div class="bubble">砚盒可以刻字吗？</div></div>
+            <div class="msg msg-sys" data-state="ended"><span>会话已结束（30 分钟内无新消息）。发送新消息将重新开始会话，历史消息保留</span></div>
+          </div>
+          <!-- 青石居会话（店铺已冻结） -->
+          <div data-state="frozen">
+            <div class="msg msg-me"><div class="bubble"><a class="mini-card gp-order" href="PG-021-order-detail.html#order=2026110515302201"><div class="img-ph"><span>缩略图</span></div><div class="grow"><div class="small">订单 <span class="mono">2026110515302201</span></div><div class="nm">歙石 · 金星罗纹门字砚 4 寸 / 歙石 × 1</div><span class="tag">已完成</span></div></a></div><div class="t" style="width:100%">2026-11-19 09:20:12</div></div>
+            <div class="msg msg-me"><div class="bubble">售后显示退款异常，请问钱什么时候能退回来？</div><div class="t" style="width:100%">2026-11-19 09:20:20</div></div>
+            <div class="msg msg-shop"><div class="from">青石居</div><div class="bubble">退款由平台处理中，到账后会有消息通知您。</div><div class="t">2026-11-19 09:31:05</div></div>
+          </div>
+          <div id="new-msgs"></div>
+        </div>
+
+        <div class="c-tools">
+          <button class="btn btn-sm" data-open="pg042-img">图片</button>
+          <button class="btn btn-sm" onclick="sendProduct()" data-state="normal offline busy ended">商品</button>
+          <button class="btn btn-sm" data-open="pg042-order">订单</button>
+          <span class="small weak">文字 ≤ 500 字；图片 jpg / png，单张 ≤ 5MB，每次最多 3 张</span>
+        </div>
+        <div class="c-input">
+          <textarea id="c-ta" maxlength="500" placeholder="输入消息，Enter 发送，Shift+Enter 换行"></textarea>
+          <div class="row-between"><span class="small weak" id="c-cnt">0 / 500</span><button class="btn btn-primary btn-sm" id="c-send" disabled onclick="sendText()">发送</button></div>
+        </div>
+      </div>
+    </div>
+    <div class="anno anno-block mt8" data-state="normal offline busy ended frozen">商家消息显示店铺名、不带 AI 标识；商家在线判定：工作台设为「在线」且页面打开，关闭后 2 分钟内变为离线（REQ-024 规则 5）；在线但首条消息 3 分钟未回复时提示「商家可能正忙」（规则 7）；30 分钟无新消息自动结束（P-16）。商家回复后买家收到站内消息，PC 客户端弹出桌面通知（PG-043 / PG-063）。</div>
+  </main>
+
+  <div id="shell-footer"></div>
+
+  <!-- PG-042-L1 选择订单：只列本人在该店铺的订单（REQ-024 规则 3） -->
+  <div class="ov" id="pg042-order"><div class="mask"></div><div class="modal"><div class="modal-hd"><span>选择订单（PG-042-L1）</span><button class="x-btn" data-close>×</button></div>
+    <div class="modal-bd col" id="order-opts"></div>
+    <div class="modal-ft"><span class="small weak grow">只显示您在本店的订单</span><button class="btn" data-close>取消</button></div></div></div>
+  <!-- PG-042-L2 选择图片（原型模拟系统文件选择结果） -->
+  <div class="ov" id="pg042-img"><div class="mask"></div><div class="modal"><div class="modal-hd"><span>选择图片（PG-042-L2 · 原型模拟）</span><button class="x-btn" data-close>×</button></div>
+    <div class="modal-bd col">
+      <button class="btn" onclick="pickImg('ok')">选择 2 张 jpg（各 2.1MB）→ 发送</button>
+      <button class="btn" onclick="pickImg('big')">选择 1 张 6.8MB 的 png</button>
+      <button class="btn" onclick="pickImg('fmt')">选择 1 张 gif</button>
+      <button class="btn" onclick="pickImg('many')">一次选择 4 张</button>
+    </div></div></div>
+</div></div>
+
+<script src="assets/proto.js"></script>
+<script src="assets/buyer-widgets.js"></script>
+<script>
+var ORDERS = {
+  /* 只列本人在该店铺的订单（ux-spec 6.13.7，S-B 快照） */
+  ms: [['2026112621553018', '端石 · 远山笔山 × 1', '待支付'], ['2026112418201145', '端石 · 卧牛镇纸 × 1', '已发货'], ['2026112114351201', '端溪麻子坑 蝠寿双全随形砚 × 1', '已完成'],
+    ['2026111520113006', '端溪老坑 · 蕉叶白随形砚 × 1', '已取消'], ['2026111211084520', '端溪坑仔岩 · 青花荷叶砚 × 1', '已关闭'], ['2026103115204001', '端溪麻子坑 · 荷鱼随形砚 × 1', '已完成']],
+  qs: [['2026112621480601', '歙石 · 金星罗纹门字砚 6 寸 / 歙石 × 1', '待支付'], ['2026112516402719', '乌金石 · 荷塘清趣储水茶盘 600×400（无底座）× 1', '待发货'],
+    ['2026111816520710', '歙石 · 金星罗纹门字砚 4 寸 / 歙石 × 2', '已完成'], ['2026110515302201', '歙石 · 金星罗纹门字砚 4 寸 / 歙石 × 1', '已完成']]
+};
+var shop = 'ms', ta = document.getElementById('c-ta'), sb = document.getElementById('c-send'), leftNote = false;
+function now() { var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; }; return '2026-11-21 ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()); }
+function add(html) { var box = document.getElementById('new-msgs'); box.insertAdjacentHTML('beforeend', html); var b = document.getElementById('c-body'); b.scrollTop = b.scrollHeight; }
+function me(inner) {
+  var st = Proto.state();
+  if (st === 'ended') { add('<div class="msg msg-sys"><span>已重新开始会话</span></div>'); Proto.setState('normal'); }
+  add('<div class="msg msg-me"><div class="bubble">' + inner + '</div><div class="t" style="width:100%">' + now() + (st === 'offline' ? ' · 留言' : '') + '</div></div>');
+  if (st === 'offline' && !leftNote) { leftNote = true; add('<div class="msg msg-sys"><span>商家暂不在线，您的消息将作为留言，商家上线后回复</span></div>'); }
+}
+function sendText() { var v = ta.value.trim(); if (!v) return; me(Proto.esc(v)); ta.value = ''; ta.dispatchEvent(new Event('input')); }
+function sendProduct() { me('<a class="mini-card" href="PG-004-product-detail.html"><div class="img-ph"><span>主图</span></div><div class="grow"><div class="nm">端溪麻子坑 蝠寿双全随形砚</div><div class="row"><span class="price" style="font-size:14px">¥6,800.00</span><span class="tag">在售 · 孤品</span></div></div></a>'); }
+function sendOrder(i) {
+  var o = ORDERS[shop][i]; Proto.close('pg042-order');
+  me('<a class="mini-card gp-order" href="PG-021-order-detail.html#order=' + o[0] + '"><div class="img-ph"><span>缩略图</span></div><div class="grow"><div class="small">订单 <span class="mono">' + o[0] + '</span></div><div class="nm">' + Proto.esc(o[1]) + '</div><span class="tag">' + o[2] + '</span></div></a>');
+}
+function pickImg(k) {
+  Proto.close('pg042-img');
+  if (k === 'big') return Proto.toast('图片超过 5MB，请重新选择', 'err');
+  if (k === 'fmt') return Proto.toast('仅支持 jpg、png 格式的图片', 'err');
+  if (k === 'many') return Proto.toast('每次最多发送 3 张图片', 'err');
+  me('<div class="img-row"><div class="img-ph"><span>图片 1</span></div><div class="img-ph"><span>图片 2</span></div></div>');
+}
+function resend(a) { var m = a.closest('.msg'); a.parentNode.remove(); Proto.toast('已重新发送', 'ok'); m.querySelector('.bubble').insertAdjacentHTML('afterend', '<div class="t" style="width:100%">' + now() + '</div>'); }
+function pickShop(k) {
+  shop = k; document.getElementById('chat').classList.remove('view-list');
+  if (k === 'qs') Proto.setState('frozen'); else if (Proto.state() === 'frozen') Proto.setState('normal');
+  syncShop();
+}
+function syncShop() {
+  document.getElementById('shop-name').textContent = shop === 'qs' ? '青石居' : '墨石斋';
+  document.getElementById('it-ms').classList.toggle('on', shop === 'ms'); document.getElementById('it-qs').classList.toggle('on', shop === 'qs');
+  document.getElementById('order-opts').innerHTML = ORDERS[shop].map(function (o, i) {
+    return '<a class="mini-card gp-order" onclick="sendOrder(' + i + ')"><div class="img-ph"><span>缩略图</span></div><div class="grow"><div class="small">订单 <span class="mono">' + o[0] + '</span></div><div class="nm">' + Proto.esc(o[1]) + '</div><span class="tag">' + o[2] + '</span></div></a>'; }).join('');
+  document.getElementById('new-msgs').innerHTML = ''; leftNote = false;
+}
+function showList() { document.getElementById('chat').classList.add('view-list'); }
+ta.addEventListener('input', function () { document.getElementById('c-cnt').textContent = ta.value.length + ' / 500'; sb.disabled = !ta.value.trim(); });
+ta.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendText(); } });
+Proto.init({
+  end: 'buyer',
+  id: 'PG-042', name: '商家客服会话', reqs: 'REQ-024、REQ-022、REQ-042（规则 2e）', sprint: 'S3',
+  nav: '',
+  states: [['normal', '在线（转人工进入）'], ['offline', '商家离线 · 留言'], ['busy', '商家可能正忙'], ['ended', '会话已结束'], ['frozen', '店铺已冻结 · 已有会话'], 'loading', ['empty', '暂无会话'], 'error', ['noauth', '会话不存在']],
+  guide: null,
+  onState: function (s) { if (s === 'frozen' && shop !== 'qs') { shop = 'qs'; syncShop(); } else if (s !== 'frozen' && shop === 'qs' && ['normal', 'offline', 'busy', 'ended'].indexOf(s) >= 0) { shop = 'ms'; syncShop(); } },
+  onReady: function () {
+    var p = Proto.params(); if (p.shop === 'qingshiju') { shop = 'qs'; Proto.setState('frozen'); }
+    if (p.view === 'list') showList();
+    syncShop();
+    var tr = Proto.store('guideTransfer'); if (p.from === 'guide' && tr) { document.getElementById('rec-n').textContent = tr.rounds || 1; document.getElementById('ai-rec').open = true; }
+    BuyerWidgets.guardPage({ state: Proto.state() === 'loading' ? 'normal' : Proto.state() });
+  },
+  onUser: function (u) { if (!u) location.href = 'PG-001-home.html'; }
+});
+</script>
+</body>
+</html>

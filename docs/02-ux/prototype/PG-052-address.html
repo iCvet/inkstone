@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PG-052 收货地址管理</title>
+<!-- 分包 B · buyer-service V0.1（2026-11-21）。Sprint 1A。说明见 docs/02-ux/pages/buyer-service.md PG-052；
+     PG-052-L1 地址编辑弹层的字段、校验与文案由 PG-011-L2（确认订单页新增地址）完全复用。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<link rel="stylesheet" href="assets/buyer-widgets.css">
+<style>
+  .addr { display: flex; gap: 12px; align-items: flex-start; padding: 14px 0; border-bottom: 1px solid var(--c-line2); }
+  .addr:last-child { border-bottom: 0; }
+  .addr .who { font-weight: bold; }
+  .addr .ops { display: flex; gap: 12px; white-space: nowrap; font-size: 13px; }
+  .region { display: flex; gap: 8px; max-width: 420px; }
+  .region select { flex: 1; min-width: 0; }
+  @container device (max-width: 767px) {
+    .addr { flex-wrap: wrap; }
+    .addr .ops { width: 100%; justify-content: flex-end; }
+    .region { flex-direction: column; max-width: none; }
+  }
+</style>
+</head>
+<body>
+<div class="device"><div class="device-scroll">
+  <div id="shell-header"></div>
+
+  <main class="b-main" style="max-width:860px">
+    <div class="b-breadcrumb"><a href="PG-001-home.html">首页</a> &gt; <a href="PG-051-account.html">个人中心</a> &gt; 收货地址</div>
+    <div class="row-between mb16"><h1>收货地址</h1>
+      <div class="row" data-state="normal full nodefault"><span class="small weak" id="addr-count">已保存 2 / 20 个</span><button class="btn btn-primary" onclick="openForm()">新增收货地址</button></div></div>
+
+    <div data-state="loading"><div class="card"><div class="sk h40"></div><div class="sk h40"></div></div></div>
+    <div class="ps" data-state="empty"><div class="ps-ico">空</div><div class="ps-title">暂无收货地址</div><div class="ps-desc">新增的第一个地址将自动设为默认地址</div><div class="ps-actions"><button class="btn btn-primary" onclick="openForm()">新增收货地址</button></div></div>
+    <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">网络或服务异常，请稍后重试</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+    <div class="ps" data-state="noauth"><div class="ps-ico">?</div><div class="ps-title">地址不存在</div><div class="ps-desc">&nbsp;</div><div class="ps-actions"><a class="btn" href="PG-052-address.html">返回收货地址</a></div>
+      <div class="anno mt16">篡改地址标识访问或编辑他人地址：只显示此提示，不返回任何地址内容（REQ-003 异常与边界、NFR-007）</div></div>
+
+    <div data-state="normal full nodefault">
+      <div class="notice-warn" id="no-default" style="display:none">当前没有默认地址，下单时需要手动选择收货地址。</div>
+      <div class="card" id="addr-list"></div>
+      <div class="anno anno-block">本人地址簿显示完整手机号和详细地址（UQ-06）；AI 导购回答中仍脱敏。最多 20 个；同一时刻只有 1 个默认地址；删除默认地址后不自动指定新的默认地址（REQ-003 规则 1–2）。修改或删除地址不影响已提交的订单（订单保存提交时的地址快照，REQ-003-AC3）。</div>
+    </div>
+  </main>
+
+  <div id="shell-footer"></div>
+
+  <!-- PG-052-L1 地址编辑弹层（新增 / 编辑共用；PG-011-L2 复用） -->
+  <div class="ov" id="addr-form" data-static><div class="mask"></div><div class="modal"><div class="modal-hd"><span id="form-title">新增收货地址</span><button class="x-btn" data-close>×</button></div>
+    <div class="modal-bd form-v" id="form-bd">
+      <div class="form-row"><div class="lbl req">收货人</div><div class="ctl"><input class="ipt" name="name" maxlength="20" placeholder="2–20 个字" data-required="请填写收货人" data-minlen="2" data-maxlen="20" data-len-msg="收货人需 2–20 字"><div class="form-err"></div></div></div>
+      <div class="form-row"><div class="lbl req">手机号</div><div class="ctl"><input class="ipt" name="phone" maxlength="11" inputmode="numeric" placeholder="11 位手机号" data-required="请填写手机号" data-pattern="^1\d{10}$" data-pattern-msg="请输入正确的手机号"><div class="form-err"></div></div></div>
+      <div class="form-row"><div class="lbl req">所在地区</div><div class="ctl"><div class="region">
+        <select class="ipt" name="prov" onchange="fillCity()"><option value="">省</option></select>
+        <select class="ipt" name="city" onchange="fillDist()"><option value="">市</option></select>
+        <select class="ipt" name="dist" data-required="请选择所在地区"><option value="">区县</option></select></div><div class="form-err"></div></div></div>
+      <div class="form-row"><div class="lbl req">详细地址</div><div class="ctl"><textarea class="ipt" name="detail" maxlength="100" data-counter placeholder="街道、门牌号等，5–100 字" data-required="请填写详细地址" data-minlen="5" data-maxlen="100" data-len-msg="详细地址需 5–100 字"></textarea><div class="form-err"></div></div></div>
+      <div class="form-row"><div class="ctl"><label class="check"><input type="checkbox" name="def">设为默认地址</label><div class="form-tip" id="def-tip"></div></div></div>
+    </div>
+    <div class="modal-ft"><button class="btn" data-close>取消</button><button class="btn btn-primary" id="form-save" onclick="save(this)">保存</button></div></div></div>
+</div></div>
+
+<script src="assets/proto.js"></script>
+<script src="assets/buyer-widgets.js"></script>
+<script>
+var REG = { '广东省': { '肇庆市': ['端州区', '鼎湖区', '高要区'], '广州市': ['越秀区', '天河区'] }, '江西省': { '上饶市': ['婺源县', '信州区'] }, '北京市': { '北京市': ['东城区', '海淀区'] } };
+var BASE = [
+  { name: '林小砚', phone: '13800000001', prov: '广东省', city: '肇庆市', dist: '端州区', detail: '端州三路 88 号 2 栋 301', def: true },
+  { name: '林小砚', phone: '13800000001', prov: '江西省', city: '上饶市', dist: '婺源县', detail: '紫阳镇文公北路 16 号', def: false }
+];
+var list = [], editIdx = -1, f = function (n) { return document.querySelector('#form-bd [name=' + n + ']'); };
+function load(st) {
+  list = JSON.parse(JSON.stringify(BASE));
+  if (st === 'full') for (var i = 3; i <= 20; i++) list.push({ name: '林小砚', phone: '13800000001', prov: '北京市', city: '北京市', dist: '海淀区', detail: '示例路 ' + i + ' 号院 ' + i + ' 号楼', def: false });
+  if (st === 'nodefault') list[0].def = false;
+  if (st === 'empty') list = [];
+  render();
+}
+function render() {
+  document.getElementById('addr-list').innerHTML = list.map(function (a, i) {
+    return '<div class="addr"><div class="grow"><div class="who">' + Proto.esc(a.name) + '　' + a.phone + (a.def ? ' <span class="tag tag-dark">默认</span>' : '') + '</div>' +
+      '<div>' + a.prov + ' ' + a.city + ' ' + a.dist + ' ' + Proto.esc(a.detail) + '</div></div><div class="ops">' +
+      (a.def ? '' : '<a onclick="setDef(' + i + ')">设为默认</a>') + '<a onclick="openForm(' + i + ')">编辑</a><a onclick="del(' + i + ')">删除</a></div></div>';
+  }).join('');
+  document.getElementById('addr-count').textContent = '已保存 ' + list.length + ' / 20 个';
+  document.getElementById('no-default').style.display = list.length && !list.some(function (a) { return a.def; }) ? '' : 'none';
+}
+function opts(sel, arr, ph) { sel.innerHTML = '<option value="">' + ph + '</option>' + arr.map(function (x) { return '<option>' + x + '</option>'; }).join(''); }
+function fillCity() { opts(f('city'), f('prov').value ? Object.keys(REG[f('prov').value]) : [], '市'); opts(f('dist'), [], '区县'); }
+function fillDist() { opts(f('dist'), f('city').value ? REG[f('prov').value][f('city').value] : [], '区县'); }
+function openForm(i) {
+  if (i === undefined && list.length >= 20) return Proto.toast('最多保存 20 个地址', 'err');   /* REQ-003-AC2 */
+  editIdx = i === undefined ? -1 : i; var a = editIdx >= 0 ? list[editIdx] : null;
+  Proto.clearErrors(document.getElementById('form-bd'));
+  document.getElementById('form-title').textContent = a ? '编辑收货地址' : '新增收货地址';
+  opts(f('prov'), Object.keys(REG), '省');
+  f('name').value = a ? a.name : ''; f('phone').value = a ? a.phone : ''; f('detail').value = a ? a.detail : '';
+  f('prov').value = a ? a.prov : ''; fillCity(); f('city').value = a ? a.city : ''; fillDist(); f('dist').value = a ? a.dist : '';
+  f('detail').dispatchEvent(new Event('input'));
+  var first = !list.length; f('def').checked = first || (a && a.def); f('def').disabled = first;
+  document.getElementById('def-tip').textContent = first ? '第一个地址自动设为默认' : '';
+  Proto.open('addr-form');
+}
+function save(btn) {
+  f('phone').value = f('phone').value.replace(/\D/g, '');
+  if (Proto.validate('#form-bd', { summary: false }).length) return;   /* 短表单：只显示字段级错误 */
+  Proto.submit(btn, function () {
+    var a = { name: f('name').value.trim(), phone: f('phone').value, prov: f('prov').value, city: f('city').value, dist: f('dist').value, detail: f('detail').value.trim(), def: f('def').checked || !list.length };
+    if (a.def) list.forEach(function (x) { x.def = false; });
+    if (editIdx >= 0) list[editIdx] = a; else list.push(a);
+    Proto.close('addr-form'); if (Proto.state() === 'empty') Proto.setState('normal'); render(); Proto.toast('地址已保存', 'ok');
+  }, 600, '保存中…');
+}
+function setDef(i) { list.forEach(function (x, j) { x.def = j === i; }); render(); Proto.toast('已设为默认地址', 'ok'); }
+function del(i) {
+  Proto.confirm({ title: '确认删除该地址？', content: '删除后不可恢复；已提交的订单不受影响。' + (list[i].def ? '这是默认地址，删除后不会自动指定新的默认地址。' : ''), okText: '删除', danger: true,
+    onOk: function () { list.splice(i, 1); if (!list.length) Proto.setState('empty'); render(); Proto.toast('地址已删除', 'ok'); } });
+}
+document.addEventListener('input', function (e) { if (e.target === f('phone')) e.target.value = e.target.value.replace(/\D/g, ''); });
+Proto.init({
+  end: 'buyer',
+  id: 'PG-052', name: '收货地址管理', reqs: 'REQ-003', sprint: '1A',
+  nav: '',
+  states: [['normal', '2 个地址'], ['empty', '暂无地址'], ['full', '已满 20 个'], ['nodefault', '无默认地址'], 'loading', 'error', ['noauth', '地址不存在']],
+  guide: null,
+  onState: function (s) { if (['normal', 'empty', 'full', 'nodefault'].indexOf(s) >= 0) load(s); },
+  onReady: function () { BuyerWidgets.guardPage(); },
+  onUser: function (u) { if (!u) location.href = 'PG-001-home.html'; }
+});
+</script>
+</body>
+</html>

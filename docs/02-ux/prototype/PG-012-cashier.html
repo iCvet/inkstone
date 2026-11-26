@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PG-012 收银台 — 砚台文化电商平台</title>
+<!-- 分包 A · buyer-trade V0.1（2026-11-21）。说明见 docs/02-ux/pages/buyer-trade.md「PG-012 收银台」。需登录。
+     G-1 第 6–7 步：点击支付方式「模拟支付」即发起支付并弹出 L1（页面地址不变），L1 中直接点「模拟支付成功」。
+     地址参数：#order=订单号（单笔）、#state=merge（合并支付，&src=orders 为从我的订单勾选合并）、#amt=价格变化后的金额 -->
+<link rel="stylesheet" href="assets/proto.css">
+<link rel="stylesheet" href="assets/buyer-widgets.css">
+<style>
+  .cs-wrap { max-width: 760px; margin: 0 auto; }
+  .cs-amt { text-align: center; padding: 8px 0 4px; }
+  .cs-amt .lb { color: var(--c-sub); font-size: 13px; }
+  .cs-amt .price-lg { font-size: 34px; display: block; }
+  .cs-left { text-align: center; font-size: 14px; margin-top: 4px; }
+  .cs-orders { font-size: 13px; }
+  .cs-orders .row-between { padding: 6px 0; border-bottom: 1px dashed var(--c-line2); }
+  .cs-orders .mono { word-break: break-all; }
+  .pay-methods { display: flex; gap: 12px; flex-wrap: wrap; }
+  .pay-method { min-width: 220px; flex: 1; max-width: 320px; height: 76px; border: 2px solid #333; background: #fff; border-radius: 6px; font: bold 17px var(--font); cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--c-text); }
+  .pay-method small { font-weight: normal; font-size: 12px; color: #666; }
+  .pay-method:hover { background: var(--c-fill2); }
+  .pay-method.is-loading { opacity: .6; pointer-events: none; }
+  .pay-method[disabled] { opacity: .4; cursor: not-allowed; pointer-events: none; }
+  .mock-amt { text-align: center; font-size: 30px; font-weight: bold; margin: 4px 0 8px; }
+  .mock-btns { display: flex; gap: 12px; }
+  .mock-btns .btn { flex: 1; }
+  @container device (max-width: 767px) {
+    .cs-amt .price-lg { font-size: 28px; }
+    .b-bottombar .btn { flex: 1; padding: 0 8px; font-size: 15px; }
+    .mock-btns { flex-direction: column; }
+  }
+</style>
+</head>
+<body>
+<div class="device"><div class="device-scroll">
+  <div id="shell-header"></div>
+
+  <main class="b-main"><div class="cs-wrap">
+    <h1 class="mb8">收银台</h1>
+
+    <!-- 演示环境显著提示（REQ-028 规则 1、REQ-028-AC5；启用沙箱时改为 REQ-046 规则 2 的文案） -->
+    <div class="notice-demo" data-state="normal merge fail urgent channel confirming timeout">模拟支付，不会产生真实扣款</div>
+    <div class="notice-demo" data-state="sandbox sandbox-down">模拟支付和支付沙箱均不会产生真实扣款</div>
+
+    <div data-state="normal merge fail urgent channel sandbox sandbox-down confirming timeout">
+      <div class="card">
+        <div class="cs-amt"><span class="lb">应付金额</span><span class="price-lg money" id="amt">¥6,800.00</span></div>
+        <div class="cs-left" data-state="normal merge fail urgent channel sandbox sandbox-down">支付剩余 <span class="countdown" id="cd">29 分 59 秒</span>（<span id="deadline-tip">请在 2026-11-21 15:05:12 前完成支付</span>）</div>
+        <!-- 倒计时归零：先向支付通道确认是否已付款（REQ-028 规则 13、REQ-029-AC4，PM-B07），再分支为「订单已超时取消」或「订单已支付」 -->
+        <div class="cs-left" data-state="confirming"><span class="countdown" style="border:2px solid #000;border-right-color:transparent;border-radius:50%;width:14px;height:14px;display:inline-block;animation:spin 1s linear infinite;vertical-align:-2px"></span>
+          <b>支付时间已到，正在确认支付结果…</b><div class="small sub">请勿重复支付；确认后本页自动更新</div>
+          <div class="anno mt8">原型 3 秒后默认进入「订单已超时取消」；<a data-goto-state="timeout">模拟：确认未付款</a> ｜ <a data-goto-state="paid">模拟：确认已付款</a></div></div>
+        <div class="cs-left" data-state="timeout"><b>订单已超时取消</b>，支付按钮不可用。已为您释放商品库存。</div>
+        <hr>
+        <!-- 单笔订单 -->
+        <div class="cs-orders" id="single-info">
+          <div class="row-between"><span>订单号 <span class="mono" id="o-no">2026112114351201</span> <a class="small" data-toast="已复制">复制</a></span><span id="o-shop">墨石斋</span></div>
+          <div class="row-between"><span id="o-goods">端溪麻子坑 蝠寿双全随形砚 × 1</span><a class="small" id="o-link" href="PG-021-order-detail.html#state=pending">订单详情</a></div>
+        </div>
+        <!-- 合并支付（S2，REQ-027 规则 2、REQ-028 规则 1）：显示订单数和各订单号 -->
+        <div class="cs-orders" id="merge-info">
+          <div class="bold mb8" id="m-title">共 2 笔订单，一次支付<span class="sprint">S2</span></div>
+          <div id="m-list"></div>
+        </div>
+      </div>
+
+      <!-- 页内提示：支付失败 / 通道不可用（REQ-028 规则 5、9；REQ-046 异常与边界） -->
+      <div id="pay-msg"></div>
+      <div class="notice-warn" data-state="fail">支付失败，请重试</div>
+
+      <div class="card" data-state="normal merge fail urgent channel sandbox sandbox-down confirming timeout">
+        <div class="card-title">选择支付方式 <span class="small weak">点击即发起支付</span></div>
+        <div class="pay-methods d-only">
+          <button class="pay-method" data-pay="mock" data-state="normal merge fail urgent channel sandbox sandbox-down">模拟支付<small>演示用，弹层内选择支付结果</small></button>
+          <button class="pay-method" data-pay="sandbox" data-state="sandbox sandbox-down">{机构名}（沙箱）<span class="sprint">S4</span><small>跳转到沙箱收银页</small></button>
+          <button class="pay-method" disabled data-state="confirming">模拟支付<small>正在确认支付结果</small></button>
+          <button class="pay-method" disabled data-state="timeout">模拟支付<small>订单已超时取消</small></button>
+        </div>
+        <div class="m-only small sub">请在页面底部选择支付方式</div>
+        <div class="anno anno-block mt8">支付方式以可点击的大按钮呈现，<b>点击支付方式即发起支付</b>，不另设「立即支付」按钮（G-1 第 6 步）。每次点击都生成新的支付单，之前未完成的支付单随即失效（REQ-028 规则 12、AC9）。Sprint 1–3 只有「模拟支付」；Sprint 4 启用沙箱时增加「{机构名}（沙箱）」（机构 P3 选定，未启用时不显示，REQ-046-AC3）。</div>
+      </div>
+      <div class="row" data-state="timeout"><a class="btn btn-primary" id="to-link" href="PG-021-order-detail.html#state=timeout">查看订单</a><a class="btn" href="PG-004-product-detail.html">返回商品页</a></div>
+    </div>
+
+    <!-- 已支付订单再次进入收银台；或倒计时归零后确认已付款（PM-B07） -->
+    <div class="ps" data-state="paid"><div class="ps-ico">✓</div><div class="ps-title">订单已支付</div><div class="ps-desc">正在跳转到订单详情…</div><div class="ps-actions"><a class="btn btn-primary" href="PG-021-order-detail.html#state=paid">查看订单</a></div>
+      <div class="anno mt8">两种来源：已支付订单再次进入收银台（REQ-028 异常与边界）；倒计时归零后向支付通道确认已付款（REQ-029-AC4）。实际为显示后自动跳转到订单详情（待发货）；原型不自动跳转，便于查看。</div></div>
+    <!-- 合并支付单已失效（其中一笔已取消，REQ-027 规则 7） -->
+    <div class="ps" data-state="merge-invalid"><div class="ps-ico">!</div><div class="ps-title">本次合并支付已失效</div><div class="ps-desc">订单 2026112115100102（青石居）已取消。其余待支付订单可以在「我的订单」中单独支付，或重新勾选合并支付。</div>
+      <div class="ps-actions"><a class="btn btn-primary" href="PG-020-orders.html#tab=pending">去我的订单</a></div></div>
+    <div data-state="loading"><div class="card"><div class="sk w40 h40" style="margin:0 auto"></div><div class="sk w60"></div><div class="sk h40"></div></div><div class="card"><div class="sk h40"></div></div></div>
+    <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">网络或服务异常，请稍后重试</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button><a class="btn" href="PG-020-orders.html#tab=pending">我的订单</a></div></div>
+    <!-- 访问他人订单的收银台（NFR-007） -->
+    <div class="ps" data-state="noauth"><div class="ps-ico">?</div><div class="ps-title">订单不存在</div><div class="ps-desc">&nbsp;</div><div class="ps-actions"><a class="btn btn-primary" href="PG-020-orders.html">我的订单</a></div></div>
+  </div></main>
+
+  <div id="shell-footer"></div>
+
+  <!-- 手机底部固定操作栏：支付方式即按钮（NFR-016） -->
+  <div class="b-bottombar" data-state="normal merge fail urgent channel"><button class="btn btn-primary btn-lg" data-pay="mock">模拟支付 <span id="m-amt">¥6,800.00</span></button></div>
+  <div class="b-bottombar" data-state="sandbox sandbox-down"><button class="btn btn-primary btn-lg" data-pay="mock">模拟支付</button><button class="btn btn-lg" data-pay="sandbox">{机构名}（沙箱）</button></div>
+  <div class="b-bottombar" data-state="confirming"><button class="btn btn-primary btn-lg" disabled>正在确认支付结果…</button></div>
+  <div class="b-bottombar" data-state="timeout"><button class="btn btn-primary btn-lg" disabled>订单已超时取消</button></div>
+
+  <!-- PG-012-L1 模拟支付弹层（REQ-028 规则 3）：在收银台内弹出，不跳转页面 -->
+  <div class="ov" id="ov-mock"><div class="mask"></div><div class="modal">
+    <div class="modal-hd"><span>模拟支付</span><button class="x-btn" data-close title="关闭后订单保持待支付">×</button></div>
+    <div class="modal-bd">
+      <div class="notice-demo">不会产生真实扣款</div>
+      <div class="center small sub">本次支付金额</div>
+      <div class="mock-amt money" id="mock-amt">¥6,800.00</div>
+      <div class="center small sub mb16">支付单号 <span class="mono" id="pay-no">ZF2026112114353901</span></div>
+      <div class="mock-btns"><button class="btn btn-primary btn-lg" id="mock-ok">模拟支付成功</button><button class="btn btn-lg" id="mock-fail">模拟支付失败</button></div>
+      <div class="small weak mt16">关闭弹层后订单保持待支付；再次点击支付方式将生成新的支付单，本支付单随即失效（REQ-028 规则 12）。</div>
+    </div>
+  </div></div>
+</div></div>
+
+<script src="assets/proto.js"></script>
+<script src="assets/buyer-widgets.js"></script>
+<script>
+var $ = Proto.$, $$ = Proto.$$, money = Proto.money;
+/* 单笔订单示例（订单号 → 信息）；默认为 G-1 订单 */
+var ORDERS = {
+  '2026112114351201': { shop: '墨石斋', goods: '端溪麻子坑 蝠寿双全随形砚 × 1', amt: 6800, left: 1799, end: '2026-11-21 15:05:12' },
+  '2026112116020601': { shop: '青石居', goods: '歙石 · 金星罗纹门字砚（6 寸 / 歙石）× 1', amt: 360, left: 1799, end: '2026-11-21 16:32:06' },
+  '2026112621480601': { shop: '青石居', goods: '歙石 · 金星罗纹门字砚（6 寸 / 歙石）× 1', amt: 360, left: 486, end: '2026-11-26 22:18:06' },
+  '2026112621553018': { shop: '墨石斋', goods: '端石 · 远山笔山 × 1', amt: 580, left: 930, end: '2026-11-26 22:25:30' },
+  /* 合并支付单失效后单独支付（PG-021「支付单已失效后到账」状态的「去支付」） */
+  '2026112115100101': { shop: '墨石斋', goods: '端石 · 云蝠纹门字砚 × 1', amt: 2180, left: 1310, end: '2026-11-21 15:40:10' }
+};
+/* 合并支付示例：购物车结算（默认，ux-spec 6.13.7：墨石斋商品为云蝠纹门字砚）/ 我的订单勾选多笔待支付（src=orders） */
+var MERGE = {
+  cart: { list: [['2026112115100101', '墨石斋', '端石 · 云蝠纹门字砚 × 1', 2180, '2026-11-21 15:40:10'], ['2026112115100102', '青石居', '歙石 · 金星罗纹门字砚 × 2 等 2 件', 2000, '2026-11-21 15:40:10']], left: 1799 },
+  orders: { list: [['2026112621480601', '青石居', '歙石 · 金星罗纹门字砚 × 1', 360, '2026-11-26 22:18:06'], ['2026112621553018', '墨石斋', '端石 · 远山笔山 × 1', 580, '2026-11-26 22:25:30']], left: 486 }
+};
+var payN = 0, isMerge = false, amount = 6800;
+function setup(st) {
+  isMerge = st === 'merge';
+  $('#single-info').style.display = isMerge ? 'none' : '';
+  $('#merge-info').style.display = isMerge ? '' : 'none';
+  $('#pay-msg').innerHTML = '';
+  var left;
+  if (isMerge) {
+    var m = MERGE[Proto.param('src') === 'orders' ? 'orders' : 'cart'];
+    amount = m.list.reduce(function (s, o) { return s + o[3]; }, 0); left = m.left;
+    $('#m-title').innerHTML = '共 ' + m.list.length + ' 笔订单，一次支付<span class="sprint">S2</span>';
+    $('#m-list').innerHTML = m.list.map(function (o) { return '<div class="row-between"><span>' + o[1] + ' · 订单号 <span class="mono">' + o[0] + '</span><br><span class="small sub">' + o[2] + ' · 支付截止 ' + o[4] + '</span></span><b class="money">' + money(o[3]) + '</b></div>'; }).join('');
+    $('#deadline-tip').textContent = '最早一笔须在 ' + m.list.map(function (o) { return o[4]; }).sort()[0] + ' 前完成支付';
+  } else {
+    var no = ORDERS[Proto.param('order')] ? Proto.param('order') : '2026112114351201', o = ORDERS[no];
+    amount = +Proto.param('amt') || o.amt; left = o.left;
+    $('#o-no').textContent = no; $('#o-shop').textContent = o.shop; $('#o-goods').textContent = o.goods;
+    $('#o-link').href = 'PG-021-order-detail.html#order=' + no + '&state=pending';
+    $('#to-link').href = 'PG-021-order-detail.html#order=' + no + '&state=timeout';
+    $('#deadline-tip').textContent = '请在 ' + o.end + ' 前完成支付';
+  }
+  if (st === 'urgent') left = 290;   /* 剩余 ≤ 5 分钟强调显示（ux-spec 6.4） */
+  $('#amt').textContent = $('#m-amt').textContent = $('#mock-amt').textContent = money(amount);
+  /* 倒计时归零 → 「支付时间已到，正在确认支付结果…」（PM-B07） */
+  if (['normal', 'merge', 'fail', 'urgent', 'channel', 'sandbox', 'sandbox-down'].indexOf(st) >= 0) Proto.countdown($('#cd'), left, { endState: 'confirming' });
+  else clearInterval($('#cd')._cd);
+  clearTimeout(window._confirmT);
+  if (st === 'confirming') window._confirmT = setTimeout(function () { if (Proto.state() === 'confirming') Proto.setState('timeout'); }, 3000);   /* 原型默认：确认未付款 → 已超时取消 */
+}
+function payNo() { payN++; return 'ZF20261121143' + (539 + payN * 7) + '0' + payN; }
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-pay]');
+  if (b) {
+    var st = Proto.state(); $('#pay-msg').innerHTML = '';
+    if (b.getAttribute('data-pay') === 'sandbox') {
+      if (st === 'sandbox-down') return $('#pay-msg').innerHTML = '<div class="notice-warn">该支付方式暂不可用，请选择其他支付方式</div>';
+      return Proto.submit(b, function () { location.href = 'PG-014-sandbox-pay.html'; }, 600, '处理中…');
+    }
+    if (st === 'channel') return Proto.submit(b, function () { $('#pay-msg').innerHTML = '<div class="notice-warn">支付通道暂不可用，请稍后重试</div>'; }, 600, '处理中…');
+    return Proto.submit(b, function () { $('#pay-no').textContent = payNo(); Proto.open('ov-mock'); }, 500, '处理中…');   /* 生成新的支付单并弹出 L1 */
+  }
+  if (e.target.closest('#mock-ok')) {
+    var ok = e.target.closest('#mock-ok');
+    return Proto.submit(ok, function () { location.href = 'PG-013-pay-result.html' + (isMerge ? '#state=merge' : ''); }, 800, '处理中…');
+  }
+  if (e.target.closest('#mock-fail')) {
+    var f = e.target.closest('#mock-fail');
+    return Proto.submit(f, function () { Proto.close('ov-mock'); $('#pay-msg').innerHTML = '<div class="notice-warn">支付失败，请重试</div>'; Proto.toast('支付失败，请重试', 'err'); }, 600, '处理中…');   /* 订单保持待支付，倒计时继续 */
+  }
+});
+function guard() {
+  if (Proto.user()) return;
+  var want = Proto.state(); Proto.setState('loading', true);
+  BuyerWidgets.login.open({ onSuccess: function () { Proto.setState(want === 'loading' ? 'normal' : want); } });
+  var x = document.querySelector('#login-ov [data-close]');
+  if (x) x.onclick = function () { if (history.length > 1) history.back(); else location.href = 'PG-001-home.html'; };
+}
+Proto.init({
+  end: 'buyer',
+  id: 'PG-012', name: '收银台', reqs: 'REQ-028、REQ-010（倒计时）；REQ-027（合并支付 S2）；REQ-046（沙箱 S4）', sprint: '1A',
+  nav: '',
+  states: [['normal', '待支付（G-1）'], ['merge', '合并支付（S2）'], ['fail', '支付失败'], ['urgent', '剩余 ≤ 5 分钟'], ['channel', '通道不可用'], ['sandbox', '启用沙箱（S4）'], ['sandbox-down', '沙箱不可用（S4）'],
+    ['confirming', '归零·确认支付结果中'], ['timeout', '已超时取消'], ['paid', '订单已支付'], ['merge-invalid', '合并支付已失效（S2）'], 'loading', 'error', ['noauth', '订单不存在']],
+  guide: null,
+  onState: setup,
+  onReady: guard,
+  onUser: function (u) { if (!u) guard(); }
+});
+</script>
+</body>
+</html>

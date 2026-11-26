@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PG-0xx 页面名称 — 买家端原型模板</title>
+<!--
+  ============================ 买家端页面模板 V0.1 ============================
+  用法（第二部分各分包复制本文件后改名为 PG-0xx-英文短名.html）：
+  1. 改 <title> 和底部 Proto.init 中的 id / name / reqs / sprint / nav / states / guide。
+     · nav：页头高亮项，取 home / yan / tea / desk / culture，非导航页留空。
+     · states：页面状态切换按钮，标准四态 + 正常，可追加自定义状态，如 ['locked','已锁定']。
+     · guide：本页的导购上下文（商品 / 店铺 / 订单 / 知识条目页才填），如
+       { type:'product', name:'端溪麻子坑 蝠寿双全随形砚', category:'砚台' }。
+  2. 页面内容全部写在 <main class="b-main"> 中；元素加 data-state="normal empty" 表示只在这些状态下显示，
+     不加 data-state 的元素始终显示。
+  3. 页头、页脚、「AI 导购」悬浮按钮、原型标注条由 assets/proto.js 自动生成，不要手写。
+  4. 手机布局一律写在 @container device (max-width: 767px) { … } 中（不要用 @media）；
+     需要固定在底部的关键按钮放进 <div class="b-bottombar">（只在手机宽度显示），导购按钮会自动上移避让。
+  5. 弹层写成 <div class="ov" id="xxx"><div class="mask"></div><div class="modal">…</div></div>，
+     用 data-open="xxx" 打开、data-close 关闭；编号写成 PG-0xx-L1 并在标注中说明。
+  6. 常用声明式属性（详见 proto.js 第 10 节）：
+     data-login-required（未登录先弹登录，登录后继续原操作）、data-confirm（二次确认）、
+     data-submit（按钮防重复）、data-toast、data-goto-state、data-after-state / -toast / -go、data-ext（PC 客户端用系统浏览器打开）。
+  7. 不引用任何外部资源；图片一律用 <div class="img-ph"><span>说明</span></div> 占位；示例数据一律取 ux-spec 6.13（V0.3 起为唯一来源），
+     跨分包文案取 ux-spec 5.7.1～5.7.9，操作人写法取 6.17。
+  8. 受 CHG-002 影响的控件（ux-spec 5.2 第 7 条）旁加 <span class="anno">待 CHG-002</span>。
+  ===========================================================================
+-->
+<link rel="stylesheet" href="assets/proto.css">
+<link rel="stylesheet" href="assets/buyer-widgets.css">
+<style>
+  /* 页面私有样式写在这里 */
+  .demo-list .item { display: flex; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--c-line2); }
+  .demo-list .item .img-ph { width: 72px; height: 72px; flex: none; }
+  @container device (max-width: 767px) {
+    .demo-list .item .img-ph { width: 56px; height: 56px; }
+  }
+</style>
+</head>
+<body>
+<div class="device"><div class="device-scroll">
+  <div id="shell-header"></div>
+
+  <main class="b-main">
+    <div class="b-breadcrumb"><a href="PG-001-home.html">首页</a> &gt; <a href="PG-051-account.html">个人中心</a> &gt; 模板示例</div>
+    <div class="row-between mb16"><h1>模板示例：我的收藏夹（示意，非 PRD 功能）</h1><span class="anno">本页仅演示模板用法，第二部分请替换为实际页面内容</span></div>
+
+    <!-- 正常态 -->
+    <div class="card demo-list" data-state="normal">
+      <div class="card-title">示例列表 <span class="small weak">共 3 条</span></div>
+      <div class="item"><div class="img-ph"><span>主图</span></div><div class="grow"><div class="clamp2">端溪老坑 · 蕉叶白随形砚</div><div class="price">¥3,680.00</div></div>
+        <button class="btn btn-sm" data-confirm-title="确认删除？" data-confirm="删除后不可恢复。" data-confirm-ok="删除" data-danger data-after-toast="已删除">删除</button></div>
+      <div class="item"><div class="img-ph"><span>主图</span></div><div class="grow"><div class="clamp2">乌金石 · 荷塘清趣储水茶盘 600×400</div><div class="price">¥1,280.00 起</div></div>
+        <button class="btn btn-sm" data-login-required data-toast="已登录，继续执行原操作">需登录的操作</button></div>
+      <div class="item"><div class="img-ph"><span>主图</span></div><div class="grow"><div class="clamp2">歙石 · 金星罗纹门字砚（6 寸）</div><div class="price">¥560.00</div></div>
+        <button class="btn btn-sm btn-primary" data-submit="1000" data-after-toast="提交成功">防重复提交</button></div>
+      <div class="pager"><span class="weak">共 3 条</span><a class="is-disabled">上一页</a><a class="on">1</a><a class="is-disabled">下一页</a></div>
+    </div>
+
+    <!-- 表单校验错误示例：字段下方提示 + 提交时顶部汇总 -->
+    <div class="card" data-state="normal">
+      <div class="card-title">表单校验示例</div>
+      <div class="form" id="demo-form">
+        <div class="form-row"><div class="lbl req">收货人</div><div class="ctl"><input class="ipt" maxlength="20" data-required="请填写收货人" data-minlen="2" data-maxlen="20" data-len-msg="收货人需 2–20 字" value="林"></div></div>
+        <div class="form-row"><div class="lbl req">手机号</div><div class="ctl"><input class="ipt" maxlength="11" data-required="请填写手机号" data-pattern="^1\d{10}$" data-pattern-msg="请输入正确的手机号" value="1380000"></div></div>
+        <div class="form-row"><div class="lbl req">详细地址</div><div class="ctl"><textarea class="ipt" maxlength="100" data-counter data-required="请填写详细地址" data-minlen="5" data-maxlen="100" data-len-msg="详细地址需 5–100 字">88 号</textarea></div></div>
+        <div class="form-row"><div class="lbl"></div><div class="ctl"><button class="btn btn-primary" onclick="if(!Proto.validate('#demo-form').length){Proto.toast('保存成功','ok')}">保存</button>
+          <span class="anno">点击保存查看错误样式：字段下方提示 + 顶部汇总，可点击定位</span></div></div>
+      </div>
+    </div>
+
+    <!-- 自定义状态示例 -->
+    <div class="notice-strong" data-state="custom">自定义状态示例：孤品 · 不支持七天无理由退货（商品存在质量问题时仍可申请售后）</div>
+
+    <!-- 四态：加载中 / 空数据 / 加载失败 / 无权限（买家端越权一律显示「不存在」，NFR-007） -->
+    <div data-state="loading"><div class="card"><div class="sk w40"></div><div class="sk h40"></div><div class="sk h40"></div><div class="sk w60"></div></div></div>
+    <div class="ps" data-state="empty"><div class="ps-ico">空</div><div class="ps-title">暂无内容</div><div class="ps-desc">去逛逛，发现喜欢的砚台、茶盘和摆件</div><div class="ps-actions"><a class="btn btn-primary" href="PG-001-home.html">去逛逛</a></div></div>
+    <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">网络或服务异常，请稍后重试</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+    <div class="ps" data-state="noauth"><div class="ps-ico">?</div><div class="ps-title">内容不存在</div><div class="ps-desc">该内容不存在或无权查看</div><div class="ps-actions"><a class="btn" href="PG-001-home.html">返回首页</a></div></div>
+  </main>
+
+  <div id="shell-footer"></div>
+
+  <!-- 手机底部固定操作栏示例（只在手机宽度显示） -->
+  <div class="b-bottombar"><span class="grow">合计 <b>¥3,680.00</b></span><button class="btn btn-primary btn-lg" data-submit data-after-toast="提交成功">提交</button></div>
+</div></div>
+
+<script src="assets/proto.js"></script>
+<script src="assets/buyer-widgets.js"></script>
+<script>
+Proto.init({
+  end: 'buyer',
+  id: 'PG-0xx', name: '买家端页面模板', reqs: 'REQ-xxx', sprint: '—',
+  nav: '',
+  states: ['normal', 'loading', 'empty', 'error', 'noauth', ['custom', '自定义状态']],
+  guide: null
+});
+</script>
+</body>
+</html>

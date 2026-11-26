@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PG-213 知识条目编辑</title>
+<!-- 分包 D · ops（V0.2）。说明见 docs/02-ux/pages/ops.md「PG-213」；字段口径见 0.4.4。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<style>
+  .form { max-width: 900px; }
+  .form-row { grid-template-columns: 120px 1fr; }
+  .ipt.wide { max-width: 640px; }
+  textarea.ipt.body { min-height: 180px; max-width: 640px; }
+  .counter { max-width: 640px; }
+  .alias-box { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+  .alias { border: 1px solid #555; padding: 0 4px 0 8px; font-size: 12px; border-radius: 2px; display: inline-flex; align-items: center; gap: 4px; }
+  .alias button { border: 0; background: none; cursor: pointer; font-size: 14px; line-height: 1; }
+  .src { border: 1px solid var(--c-line); border-radius: var(--radius); padding: 10px 12px 2px; margin-bottom: 8px; max-width: 640px; background: #fcfcfc; }
+  .src-hd { display: flex; justify-content: space-between; font-size: 12px; font-weight: bold; margin-bottom: 8px; }
+  .src .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+  .src .form-row { grid-template-columns: 72px 1fr; margin-bottom: 8px; }
+  .src .ipt { max-width: 100%; }
+  .stbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .actbar { position: sticky; bottom: 0; background: #fff; border-top: 1px solid var(--c-line); padding: 12px 16px; margin: 0 -16px -16px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .upload-item { position: relative; }
+  .upload-item .bad { position: absolute; left: 0; right: 0; bottom: 0; background: #fff; border-top: 2px solid #000; font-size: 11px; font-weight: bold; padding: 2px; }
+  details.pubbox { border: 1px dashed #777; padding: 8px 12px; margin-bottom: 12px; background: #fff; }
+  details.pubbox summary { cursor: pointer; font-weight: bold; }
+  .ops-tbl td:nth-child(1) { white-space: nowrap; width: 150px; }
+</style>
+</head>
+<body>
+<div id="shell-top"></div>
+<nav id="shell-side"></nav>
+
+<main class="a-main">
+  <div class="a-crumb"><a href="PG-202-ops-home.html">首页</a> / <a href="PG-212-knowledge.html">通用知识条目</a> / <span id="crumb">编辑条目</span></div>
+
+  <div data-state="normal new published revision offline">
+    <div class="a-head"><h1 id="h1">编辑条目</h1><span class="anno">示例内容仅示意结构，正式内容须由运营核实出处后录入（REQ-013 规则 5）</span></div>
+
+    <div class="card">
+      <div class="stbar"><span id="st-tag"></span><span class="small" id="st-desc"></span></div>
+    </div>
+
+    <details class="pubbox" id="pubbox">
+      <summary>当前发布的内容（买家端与导购正在使用）· <span id="pub-time"></span></summary>
+      <p class="small mt8" id="pub-body"></p>
+      <div class="small"><b>出处：</b><ol id="pub-src"></ol></div>
+    </details>
+
+    <div class="card">
+      <form class="form" id="form" novalidate onsubmit="return false">
+        <div class="form-row"><div class="lbl req">标题</div><div class="ctl"><input class="ipt" id="f-title" maxlength="50" data-counter data-required="请填写标题" data-minlen="2" data-maxlen="50" data-len-msg="标题需 2–50 字" placeholder="2–50 字，同一分类内不能重复"><div class="form-err"></div></div></div>
+        <div class="form-row"><div class="lbl req">分类</div><div class="ctl"><select class="ipt" id="f-cat" data-required="请选择分类"></select><div class="form-tip">9 个固定分类，单选</div><div class="form-err"></div></div></div>
+        <div class="form-row"><div class="lbl">别名 / 关键词</div><div class="ctl">
+          <div class="alias-box" id="alias-box"></div>
+          <div class="row"><input class="ipt" style="max-width:220px" id="alias-ipt" maxlength="20" placeholder="输入后回车或点「添加」"><button class="btn btn-sm" type="button" id="alias-add">添加</button></div>
+          <div class="form-tip">0–10 个，每个 ≤ 20 字；用于导购匹配和运营检索，买家端不展示</div><div class="form-err" id="alias-err"></div></div></div>
+        <div class="form-row"><div class="lbl req">正文</div><div class="ctl"><textarea class="ipt body" id="f-body" maxlength="5000" data-counter data-required="正文需 50–5000 字" data-minlen="50" data-maxlen="5000" data-len-msg="正文需 50–5000 字" placeholder="50–5000 字"></textarea><div class="form-err"></div></div></div>
+        <div class="form-row"><div class="lbl req">出处</div><div class="ctl">
+          <input class="hidden" id="src-count" data-required="请至少填写 1 条出处">
+          <div id="src-list"></div>
+          <button class="btn btn-sm" type="button" id="src-add">+ 添加出处</button> <span class="small weak" id="src-tip">发布时至少 1 条，最多 10 条</span>
+          <div class="form-err"></div></div></div>
+        <div class="form-row"><div class="lbl">配图</div><div class="ctl">
+          <div class="upload-list" id="imgs"></div>
+          <div class="form-tip">≤ 9 张；jpg / png / webp；单张 ≤ 10MB</div></div></div>
+
+        <div class="actbar" id="actbar"></div>
+      </form>
+    </div>
+
+    <div class="card">
+      <div class="card-title">操作记录 <span class="small weak">按时间倒序（6.17）</span></div>
+      <table class="tbl ops-tbl"><thead><tr><th>时间</th><th>操作人</th><th>操作</th><th>说明</th></tr></thead><tbody id="op-rows"></tbody></table>
+    </div>
+    <div class="anno anno-block">原型操作：新建时输入标题「鱼脑冻」并选「石品花纹」后保存或发布，可查看服务端重名提示；编辑草稿「金星」直接点「发布」可查看「请至少填写 1 条出处」（REQ-013-AC2）。字数计数按 Unicode 字符计，扩展区汉字（如「𠮷羊铭」中的「𠮷」）算 1 字，见状态「扩展区汉字（𠮷羊铭）」（NFR-017，PM-M14）；原型输入框的 maxlength 仍按浏览器默认方式限制，开发时按 Unicode 字符实现。</div>
+  </div>
+
+  <div data-state="loading"><div class="card"><div class="sk w40"></div><div class="sk h40"></div><div class="sk h120"></div><div class="sk h40 w60"></div></div></div>
+  <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">网络或服务异常</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+  <div class="ps" data-state="notfound"><div class="ps-ico">?</div><div class="ps-title">条目不存在</div><div class="ps-desc">链接可能已失效</div><div class="ps-actions"><a class="btn btn-primary" href="PG-212-knowledge.html">返回列表</a></div></div>
+  <div class="ps" data-state="noauth"><div class="ps-ico">锁</div><div class="ps-title">登录已过期，请重新登录</div><div class="ps-desc">连续 2 小时没有操作已自动退出，登录后将回到本页</div><div class="ps-actions"><a class="btn btn-primary" href="PG-201-ops-login.html#state=expired&redirect=PG-213-knowledge-edit.html">重新登录</a></div></div>
+</main>
+
+<script src="assets/proto.js"></script>
+<script>
+var CATS = ['名砚与产地', '坑口', '石品花纹', '形制', '雕刻题材与寓意', '制作工艺', '石茶盘与摆件', '使用与保养', '历史与典故'];
+var EXIST = { '雕刻题材与寓意': ['蝙蝠纹', '鱼纹', '鹿纹', '竹纹', '𠮷羊铭'], '石品花纹': ['鱼脑冻', '蕉叶白', '石眼', '青花', '火捺', '金星'], '坑口': ['麻子坑', '坑仔岩', '老坑', '宋坑'], '名砚与产地': ['端砚', '歙砚', '洮砚', '澄泥砚'], '形制': ['随形砚', '门字砚', '淌池砚'] };
+var TYPES = ['书籍', '论文', '官方或机构网站', '博物馆资料', '其他'];
+var A = '运营管理员（admin）';
+var S_YNB = [{ type: '书籍', title: '《端砚鉴赏》（示例）', author: '周石庵（虚构）', pub: '示例出版社', year: '2008', url: '', date: '' },
+             { type: '论文', title: '端砚石品与矿层研究（示例题名）', author: '', pub: '某大学学报（示例）', year: '2019', url: 'https://example.org/paper/duanyan', date: '2026-11-18' }];
+var BODY_YNB = '鱼脑冻是端石的名贵石品之一，形态如鱼脑，色白中微带青黄，质地细腻，边缘常有火捺环绕。鱼脑冻多见于麻子坑等坑口的砚石中，常被视为石质细嫩的表现之一。鉴赏时一般观察其色泽是否莹润、形态是否完整，以及与蕉叶白、火捺等石品的过渡是否自然。（示例内容）';
+var BODY_MZK0 = '麻子坑是端砚名坑之一，位于广东肇庆端溪一带的山中，石质细腻，常见鱼脑冻、蕉叶白、火捺等石品。（示例内容）';
+var BODY_MZK1 = '麻子坑是端砚名坑之一，位于广东肇庆端溪一带的山中，石质细腻，常见鱼脑冻、蕉叶白、火捺等石品。麻子坑与老坑、坑仔岩合称端砚三大名坑，现已停采封坑。（示例内容）';
+var S_MZK0 = [{ type: '论文', title: '端砚石品与矿层研究（示例题名）', author: '', pub: '某大学学报（示例）', year: '2019', url: 'https://example.org/paper/duanyan', date: '2026-11-16' }];
+var S_MZK1 = S_MZK0.concat([{ type: '其他', title: '端砚三大名坑封坑报道（示例）', author: '', pub: '新闻报道（示例）', year: '2015', url: 'https://example.org/news/fengkeng', date: '2026-11-21' }]);
+var BODY_JY = '「𠮷羊」是器物铭文中常见的吉语：「𠮷」是「吉」的异体写法，「羊」通「祥」，「𠮷羊」即「吉祥」。砚铭中刻「𠮷羊」二字，寓意吉祥如意。（示例内容；标题与正文含 Unicode 扩展区汉字「𠮷」，每个按 1 字计）';
+var S_JY = [{ type: '书籍', title: '《古代器物吉语铭文选释》（示例）', author: '', pub: '示例出版社', year: '2015', url: '', date: '' }];
+var MAP = {
+  normal: { mode: 'draft', title: '金星', cat: '石品花纹', alias: ['歙石金星'], body: '金星是歙石常见的石品之一，指石面上散布的金黄色细小斑点，形如繁星，多见于歙石砚材。金星的大小、疏密和分布形态各不相同，鉴赏时通常结合石质与其他纹理一并观察。（示例内容）', src: [], imgs: [['金星特写.jpg', ''], ['金星示意.gif', '仅支持 jpg / png / webp 格式']],
+    log: [['2026-11-21 09:05:33', A, '保存草稿', '正文 0 字 → 92 字'], ['2026-11-20 18:30:00', A, '新建', '分类：石品花纹']] },
+  new: { mode: 'new', title: '', cat: '', alias: [], body: '', src: [], imgs: [], log: [] },
+  published: { mode: 'published', title: '鱼脑冻', cat: '石品花纹', alias: ['鱼脑', '冻'], body: BODY_YNB, src: S_YNB, imgs: [['鱼脑冻示意.jpg', '']], pubTime: '2026-11-18 10:20:15', pubBody: BODY_YNB, pubSrc: S_YNB,
+    log: [['2026-11-18 10:20:15', A, '发布', '首次发布；正文 128 字；出处 2 条'], ['2026-11-18 09:40:02', A, '新建', '分类：石品花纹']] },
+  revision: { mode: 'revision', title: '麻子坑', cat: '坑口', alias: ['麻子坑石'], body: BODY_MZK1, src: S_MZK1, imgs: [], pubTime: '2026-11-16 10:55:20', pubBody: BODY_MZK0, pubSrc: S_MZK0, revTime: '2026-11-21 10:30:12',
+    log: [['2026-11-21 10:30:12', A, '保存修订稿', '正文 52 字 → 79 字；出处 1 条 → 2 条'], ['2026-11-16 10:55:20', A, '发布', '首次发布；正文 52 字；出处 1 条'], ['2026-11-16 10:20:41', A, '新建', '分类：坑口']] },
+  rare: { mode: 'published', title: '𠮷羊铭', cat: '雕刻题材与寓意', alias: ['吉羊', '吉祥铭'], body: BODY_JY, src: S_JY, imgs: [], pubTime: '2026-11-19 11:06:40', pubBody: BODY_JY, pubSrc: S_JY,
+    log: [['2026-11-19 11:06:40', A, '发布', '首次发布；正文 ' + Array.from(BODY_JY).length + ' 字；出处 1 条'], ['2026-11-19 10:40:12', A, '新建', '分类：雕刻题材与寓意']] },
+  offline: { mode: 'offline', title: '老坑', cat: '坑口', alias: ['水岩', '皇岩'], body: '老坑是端砚名坑之一，又称水岩，坑洞位于端溪江边，开采条件艰难，石质细腻温润，常见鱼脑冻、蕉叶白、青花等石品，现已停采封坑。（示例内容）', src: [{ type: '书籍', title: '《端砚鉴赏》（示例）', author: '周石庵（虚构）', pub: '示例出版社', year: '2008', url: '', date: '' }], imgs: [],
+    log: [['2026-11-20 16:12:40', A, '下线', '出处需重新核实'], ['2026-11-16 10:40:11', A, '发布', '首次发布；正文 68 字；出处 1 条'], ['2026-11-16 10:12:05', A, '新建', '分类：坑口']] }
+};
+var cur = null, dirty = false;
+function $(id) { return document.getElementById(id); }
+function srcHtml(s, i) {
+  return '<div class="src" data-i="' + i + '"><div class="src-hd"><span>出处 ' + (i + 1) + '</span><a data-src-del="' + i + '">删除</a></div><div class="grid2">' +
+    '<div class="form-row"><div class="lbl req">类型</div><div class="ctl"><select class="ipt" data-k="type" data-required="请选择出处类型"><option value="">请选择</option>' + TYPES.map(function (t) { return '<option' + (t === s.type ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select><div class="form-err"></div></div></div>' +
+    '<div class="form-row"><div class="lbl req">题名</div><div class="ctl"><input class="ipt" data-k="title" maxlength="100" data-required="请填写题名" value="' + Proto.esc(s.title) + '"><div class="form-err"></div></div></div>' +
+    '<div class="form-row"><div class="lbl">作者</div><div class="ctl"><input class="ipt" data-k="author" maxlength="50" value="' + Proto.esc(s.author) + '"></div></div>' +
+    '<div class="form-row"><div class="lbl">出版方</div><div class="ctl"><input class="ipt" data-k="pub" maxlength="50" value="' + Proto.esc(s.pub) + '"></div></div>' +
+    '<div class="form-row"><div class="lbl">年份</div><div class="ctl"><input class="ipt" data-k="year" maxlength="4" data-pattern="^\\d{4}$" data-pattern-msg="年份需为 4 位数字" value="' + Proto.esc(s.year) + '" placeholder="如 2019"><div class="form-err"></div></div></div>' +
+    '<div class="form-row"><div class="lbl">网址</div><div class="ctl"><input class="ipt" data-k="url" maxlength="500" data-pattern="^https?://" data-pattern-msg="请填写以 http:// 或 https:// 开头的网址" value="' + Proto.esc(s.url) + '"><div class="form-err"></div></div></div>' +
+    '<div class="form-row"><div class="lbl">访问日期</div><div class="ctl"><input class="ipt" type="date" data-k="date" max="2026-11-21" value="' + s.date + '"><div class="form-err"></div></div></div>' +
+    '</div></div>';
+}
+function readSrc() {
+  return Array.prototype.slice.call(document.querySelectorAll('#src-list .src')).map(function (b) {
+    var o = {}; b.querySelectorAll('[data-k]').forEach(function (x) { o[x.getAttribute('data-k')] = x.value.trim(); }); return o;
+  });
+}
+function renderSrc(list) {
+  $('src-list').innerHTML = list.length ? list.map(srcHtml).join('') : '<div class="small weak mb8">尚未填写出处</div>';
+  $('src-count').value = list.length ? String(list.length) : '';
+  $('src-add').disabled = list.length >= 10; $('src-tip').textContent = list.length >= 10 ? '最多 10 条出处' : '发布时至少 1 条，最多 10 条';
+}
+function renderAlias() {
+  $('alias-box').innerHTML = cur.alias.map(function (a, i) { return '<span class="alias">' + Proto.esc(a) + '<button type="button" data-alias-del="' + i + '">×</button></span>'; }).join('') || '<span class="small weak">暂无</span>';
+  var full = cur.alias.length >= 10; $('alias-ipt').disabled = full; $('alias-add').disabled = full;
+  $('alias-err').textContent = full ? '最多 10 个别名 / 关键词' : ''; $('alias-err').style.display = full ? 'block' : 'none';
+}
+function renderImgs() {
+  $('imgs').innerHTML = cur.imgs.map(function (m) { return '<div class="img-ph upload-item"><span>' + m[0] + '</span>' + (m[1] ? '<div class="bad">✕ ' + m[1] + '</div>' : '') + '</div>'; }).join('') +
+    (cur.imgs.length < 9 ? '<div class="upload-add" data-toast="原型：选择图片（≤ 9 张，jpg / png / webp，单张 ≤ 10MB）">＋<br>上传</div>' : '');
+}
+var MODE = {
+  draft: ['<span class="tag tag-weak">草稿</span>', '保存草稿不校验必填；发布时校验全部字段，出处至少 1 条'],
+  new: ['<span class="tag tag-weak">新建（未保存）</span>', '保存草稿不校验必填；发布时校验全部字段，出处至少 1 条'],
+  published: ['<span class="tag">已发布</span>', '该条目已发布。保存修改将生成修订稿，修订稿发布前，买家端和导购仍使用当前发布的内容'],
+  revision: ['<span class="tag">已发布</span> <span class="tag tag-dash">有未发布的修订稿</span>', ''],
+  offline: ['<span class="tag tag-weak">已下线</span>', '该条目已下线：买家打开显示「该条目已下线」，导购不再引用；可以编辑后重新发布']
+};
+function renderMode() {
+  var m = MODE[cur.mode];
+  $('st-tag').innerHTML = m[0];
+  $('st-desc').textContent = cur.mode === 'revision' ? '存在未发布的修订稿（' + cur.revTime + ' 保存）。修订稿发布前，买家端和导购仍使用当前发布的内容' : m[1];
+  $('h1').textContent = cur.mode === 'new' ? '新建条目' : '编辑条目 · ' + (cur.title || '（未填写标题）');
+  $('crumb').textContent = cur.mode === 'new' ? '新建条目' : '编辑条目';
+  var pub = cur.mode === 'published' || cur.mode === 'revision';
+  $('pubbox').style.display = pub && cur.pubTime ? '' : 'none';
+  if (pub && cur.pubTime) {
+    $('pub-time').textContent = '发布于 ' + cur.pubTime + ' · 更新日期 ' + cur.pubTime.slice(0, 10);
+    $('pub-body').textContent = cur.pubBody;
+    $('pub-src').innerHTML = cur.pubSrc.map(function (s) { return '<li>[' + s.type + '] ' + Proto.esc([s.title, s.author, s.pub, s.year].filter(Boolean).join(' · ')) + (s.url ? '（' + Proto.esc(s.url) + '，访问日期 ' + s.date + '）' : '') + '</li>'; }).join('');
+  }
+  var delDis = '<button class="btn btn-danger" type="button" disabled>删除</button><span class="disabled-reason">已发布或已下线的条目不能删除，可以下线</span>';
+  var btns = {
+    draft: '<button class="btn" type="button" data-act="save">保存草稿</button><button class="btn btn-primary" type="button" data-act="publish">发布</button><button class="btn btn-danger" type="button" data-act="del">删除草稿</button>',
+    new: '<button class="btn" type="button" data-act="save">保存草稿</button><button class="btn btn-primary" type="button" data-act="publish">发布</button>',
+    published: '<button class="btn" type="button" data-act="save">保存修订稿</button><button class="btn btn-primary" type="button" data-act="publish">发布修订稿</button><button class="btn btn-danger" type="button" data-act="offline">下线</button>' + delDis + '<a class="btn" href="PG-045-knowledge-entry.html#entry=' + encodeURIComponent(cur.title) + '" target="_blank">买家端查看</a>',
+    offline: '<button class="btn" type="button" data-act="save">保存</button><button class="btn btn-primary" type="button" data-act="publish">重新发布</button>' + delDis
+  };
+  $('actbar').innerHTML = (btns[cur.mode === 'revision' ? 'published' : cur.mode]) + '<span class="grow"></span><a class="btn" data-act="back">返回列表</a>';
+  $('op-rows').innerHTML = cur.log.length ? cur.log.map(function (r) { return '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td><td>' + r[2] + '</td><td>' + Proto.esc(r[3]) + '</td></tr>'; }).join('') : '<tr><td colspan="4" class="weak center">暂无记录（保存后生成）</td></tr>';
+}
+function load(s) {
+  var d = MAP[s]; if (!d) return;
+  cur = JSON.parse(JSON.stringify(d)); dirty = false;
+  $('f-cat').innerHTML = '<option value="">请选择分类</option>' + CATS.map(function (c) { return '<option' + (c === cur.cat ? ' selected' : '') + '>' + c + '</option>'; }).join('');
+  $('f-title').value = cur.title; $('f-body').value = cur.body;
+  ['f-title', 'f-body'].forEach(function (id) { $(id).dispatchEvent(new Event('input')); });
+  Proto.clearErrors($('form'));
+  renderAlias(); renderSrc(cur.src); renderImgs(); renderMode();
+  dirty = false; uniCount();
+}
+/* 字数按 Unicode 字符计（扩展区汉字算 1 字，PM-M14）：覆盖公共计数器的显示；正式实现时最多字数也按 Unicode 字符限制 */
+function uniCount() {
+  ['f-title', 'f-body'].forEach(function (id) {
+    var el = $(id), c = el.parentNode.querySelector('.counter');
+    if (c) c.textContent = Array.from(el.value).length + ' / ' + el.getAttribute('maxlength');
+  });
+}
+['f-title', 'f-body'].forEach(function (id) { $(id).addEventListener('input', function () { setTimeout(uniCount, 0); }); });
+function dupCheck() {
+  var t = $('f-title').value.trim(), c = $('f-cat').value, own = MAP[Proto.state()] && MAP[Proto.state()].title;
+  if (t && c && (EXIST[c] || []).indexOf(t) >= 0 && t !== own) { Proto.fieldError('#f-title', '该分类下已存在同名条目'); $('f-title').scrollIntoView({ block: 'center' }); return false; }
+  return true;
+}
+function bodyLen() { return $('f-body').value.trim().length; }
+function addLog(op, note) { cur.log.unshift(['2026-11-21 15:10:00', A, op, note]); }
+function snapshot() { cur.title = $('f-title').value.trim(); cur.cat = $('f-cat').value; cur.body = $('f-body').value.trim(); cur.src = readSrc(); }
+function saveDraft(btn) {
+  var form = $('form'), req = [];
+  ['data-required', 'data-minlen'].forEach(function (k) { form.querySelectorAll('[' + k + ']').forEach(function (el) { req.push([el, k, el.getAttribute(k)]); el.removeAttribute(k); }); });
+  var errs = Proto.validate(form);   /* 保存只校验格式（年份、网址），不校验必填和最少字数（6.14）；最多字数由输入框直接限制 */
+  req.forEach(function (x) { x[0].setAttribute(x[1], x[2]); });
+  if (errs.length || !dupCheck()) return;
+  Proto.submit(btn, function () {
+    snapshot(); dirty = false;
+    if (cur.mode === 'new') { cur.mode = 'draft'; addLog('新建', '分类：' + (cur.cat || '未选择')); }
+    else if (cur.mode === 'published' || cur.mode === 'revision') { cur.mode = 'revision'; cur.revTime = '2026-11-21 15:10:00'; addLog('保存修订稿', '正文 ' + cur.pubBody.length + ' 字 → ' + cur.body.length + ' 字；出处 ' + cur.pubSrc.length + ' 条 → ' + cur.src.length + ' 条'); }
+    else addLog(cur.mode === 'offline' ? '保存' : '保存草稿', '正文 ' + cur.body.length + ' 字；出处 ' + cur.src.length + ' 条');
+    renderMode(); Proto.toast('已保存', 'ok');
+  }, 600, '保存中…');
+}
+function publish(btn) {
+  var errs = Proto.validate($('form'));
+  if (errs.length || !dupCheck()) return;
+  var rev = cur.mode === 'published' || cur.mode === 'revision', re = cur.mode === 'offline';
+  Proto.confirm({
+    title: rev ? '确认发布修订稿？' : re ? '确认重新发布？' : '确认发布条目？',
+    content: rev ? '发布后修订稿替换当前发布的内容，5 分钟内在买家端与导购中生效。' : '发布后买家可通过条目详情页查看，AI 导购在 5 分钟内开始引用。',
+    onOk: function () {
+      snapshot(); dirty = false;
+      addLog(rev ? '发布修订稿' : re ? '重新发布' : '发布', '正文 ' + cur.body.length + ' 字；出处 ' + cur.src.length + ' 条；更新日期 2026-11-21');
+      cur.mode = 'published'; cur.pubTime = '2026-11-21 15:10:00'; cur.pubBody = cur.body; cur.pubSrc = cur.src.slice();
+      renderMode(); Proto.toast(re ? '已重新发布' : '已发布', 'ok');
+    }
+  });
+}
+$('form').addEventListener('input', function () { dirty = true; Proto.clearErrors($('form')); });
+$('alias-ipt').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('alias-add').click(); } });
+$('alias-add').addEventListener('click', function () {
+  var v = $('alias-ipt').value.trim(); if (!v) return;
+  if (cur.alias.indexOf(v) >= 0) { Proto.toast('该别名已添加', 'err'); return; }
+  if (cur.alias.length >= 10) return;
+  cur.alias.push(v); $('alias-ipt').value = ''; dirty = true; renderAlias();
+});
+$('src-add').addEventListener('click', function () { var l = readSrc(); if (l.length >= 10) return; l.push({ type: '书籍', title: '', author: '', pub: '', year: '', url: '', date: '' }); renderSrc(l); dirty = true; });
+document.addEventListener('click', function (e) {
+  var el;
+  if ((el = e.target.closest('[data-alias-del]'))) { cur.alias.splice(+el.getAttribute('data-alias-del'), 1); dirty = true; renderAlias(); return; }
+  if ((el = e.target.closest('[data-src-del]'))) { var l = readSrc(); l.splice(+el.getAttribute('data-src-del'), 1); renderSrc(l); dirty = true; return; }
+  if (!(el = e.target.closest('#actbar [data-act]'))) return;
+  var act = el.getAttribute('data-act');
+  if (act === 'save') saveDraft(el);
+  if (act === 'publish') publish(el);
+  if (act === 'offline') Proto.confirm({ title: '确认下线条目？', content: '下线后买家打开该条目显示「该条目已下线」，导购在 5 分钟内不再引用；条目保留，可重新发布。', okText: '下线', danger: true,
+    onOk: function () { cur.mode = 'offline'; addLog('下线', '—'); renderMode(); Proto.toast('已下线', 'ok'); } });
+  if (act === 'del') Proto.confirm({ title: '确认删除草稿？', content: '删除后不可恢复。', okText: '删除', danger: true, onOk: function () { Proto.toast('已删除', 'ok'); setTimeout(function () { location.href = 'PG-212-knowledge.html'; }, 600); } });
+  if (act === 'back') { e.preventDefault(); if (!dirty) { location.href = 'PG-212-knowledge.html'; return; } Proto.confirm({ title: '有未保存的修改，确定离开？', content: '离开后本次修改不会保存。', okText: '离开', onOk: function () { location.href = 'PG-212-knowledge.html'; } }); }
+});
+Proto.init({
+  end: 'ops',
+  id: 'PG-213', name: '知识条目编辑', reqs: 'REQ-013', sprint: '1A',
+  nav: 'PG-212',
+  states: [['normal', '编辑草稿（金星）'], ['new', '新建'], ['published', '已发布 → 修订稿（鱼脑冻）'], ['revision', '有修订稿（麻子坑）'], ['rare', '扩展区汉字（𠮷羊铭）'], ['offline', '已下线（老坑）'], ['notfound', '不存在'], 'loading', ['error', '加载失败'], 'noauth'],
+  onState: load
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PG-021 订单详情 — 砚台文化电商平台</title>
+<!-- 分包 A · buyer-trade V0.2（2026-11-24）。说明见 docs/02-ux/pages/buyer-trade.md「PG-021 订单详情」。需登录。
+     V0.2：改为按订单数据渲染，示例订单与 ux-spec 6.13.4 / 6.13.5 / 6.13.7 一致；默认（不带参数）为 G-1 订单「已发货」（G-1 第 13–15 步）。
+     地址参数：#order=订单号（未带 state 时显示该订单在 S-B 快照 2026-11-26 22:10 的状态）、#state=…、#anchor=logistics|items|aftersale-records。
+     在标注条切换状态时，使用该状态的默认示例订单。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<link rel="stylesheet" href="assets/buyer-widgets.css">
+<style>
+  .st-box { display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  .st-box .st-name { font-size: 22px; font-weight: bold; }
+  .st-box .st-acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .od-item { display: flex; gap: 12px; align-items: flex-start; }
+  .od-item + .od-item { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--c-line2); }
+  .od-item .img-ph { width: 80px; height: 80px; flex: none; }
+  .od-item .amt { text-align: right; white-space: nowrap; }
+  .od-item .as { display: flex; flex-direction: column; gap: 4px; align-items: flex-end; min-width: 120px; }
+  .mono-wrap { font-family: var(--mono); word-break: break-all; }
+  .amt-kv { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; max-width: 360px; margin-left: auto; font-size: 14px; }
+  .od-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+  .policy { font-size: 13px; line-height: 1.7; }
+  .as-row { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 6px 0; border-bottom: 1px dashed var(--c-line2); }
+  .spin { display: inline-block; width: 14px; height: 14px; border: 2px solid #000; border-right-color: transparent; border-radius: 50%; animation: spin 1s linear infinite; vertical-align: -2px; margin-right: 4px; }
+  @container device (max-width: 959px) { .od-cols { grid-template-columns: 1fr; } }
+  @container device (max-width: 767px) {
+    .st-box .st-acts { display: none; }
+    .od-item { flex-wrap: wrap; }
+    .od-item .img-ph { width: 64px; height: 64px; }
+    .od-item .as { flex-direction: row; flex-basis: 100%; justify-content: flex-end; align-items: center; min-width: 0; flex-wrap: wrap; }
+    .amt-kv { max-width: none; }
+  }
+</style>
+</head>
+<body>
+<div class="device"><div class="device-scroll">
+  <div id="shell-header"></div>
+
+  <main class="b-main">
+    <div id="biz">
+      <div class="b-breadcrumb"><a href="PG-001-home.html">首页</a> &gt; <a href="PG-020-orders.html">我的订单</a> &gt; 订单详情</div>
+      <div class="anno anno-block mb8" id="branch-anno"></div>
+
+      <!-- 状态区：状态名、说明、主要操作（G-1 第 14 步「确认收货」直接可见） -->
+      <div class="card">
+        <div class="st-box"><div><div class="st-name" id="st-name"></div><div class="sub" id="st-desc"></div></div><div class="st-acts" id="st-acts"></div></div>
+        <div class="steps" id="steps"></div>
+      </div>
+
+      <!-- 异常款项退回（ux-spec 5.7.3） -->
+      <div id="notice"></div>
+
+      <!-- 物流（REQ-032，1B；1A 只显示快递公司和运单号） -->
+      <div class="card" id="logistics">
+        <div class="card-title">物流信息<span class="small weak">轨迹按时间倒序</span></div>
+        <dl class="kv" id="lg-kv"></dl>
+        <div class="mt16" id="lg-body"></div>
+      </div>
+
+      <div class="od-cols">
+        <!-- 收货信息：本人订单完整显示（UQ-06）；提交时的地址快照（REQ-003 规则 3） -->
+        <div class="card">
+          <div class="card-title">收货信息</div>
+          <dl class="kv"><dt>收货人</dt><dd>林小砚</dd><dt>手机号</dt><dd>13800000001</dd><dt>收货地址</dt><dd>广东省 肇庆市 端州区 端州三路 88 号 2 栋 301</dd></dl>
+          <div class="small weak mt8">为提交订单时的地址，之后修改地址簿不影响本订单（REQ-026-AC4）</div>
+        </div>
+        <div class="card"><div class="card-title">订单信息</div><dl class="kv" id="info"></dl></div>
+      </div>
+
+      <!-- 商品（订单快照）、每个商品旁的售后入口（S2）、金额明细、售后政策 -->
+      <div class="card" id="items">
+        <div class="card-title"><a class="plain" id="shop-link" href="PG-005-shop.html"></a><a class="btn btn-sm" id="contact" data-login-required>联系商家<span class="sprint">S3</span></a></div>
+        <div id="item-list"></div>
+        <hr>
+        <div class="amt-kv" id="amt"></div>
+        <hr>
+        <div class="policy" id="policy"></div>
+      </div>
+
+      <!-- 售后记录（S2） -->
+      <div class="card" id="aftersale-records">
+        <div class="card-title">售后记录<span class="sprint">S2</span></div>
+        <div id="as-list"></div>
+      </div>
+
+      <div class="anno anno-block">状态名、时间节点、金额明细、完成方式的写法与商家 PG-120 / PG-121、运营 PG-242 / PG-243 一致；取消原因按 ux-spec 5.7.1（买家端不出现「违规」「冻结」）；异常款项文案按 5.7.3。本页导购上下文为「订单 {订单号}」（S2）。联系商家（S3）在店铺冻结后仍显示（REQ-042 规则 2e）。</div>
+    </div>
+
+    <div data-state="loading"><div class="card"><div class="sk w40 h40"></div><div class="sk w60"></div></div><div class="card"><div class="sk h120"></div></div><div class="card"><div class="sk h40"></div><div class="sk h40"></div></div></div>
+    <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">网络或服务异常，请稍后重试</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="shipped">重试</button></div></div>
+    <!-- 篡改订单号访问他人订单（REQ-030-AC3、NFR-007）：不返回任何订单数据 -->
+    <div class="ps" data-state="noauth"><div class="ps-ico">?</div><div class="ps-title">订单不存在</div><div class="ps-desc">&nbsp;</div><div class="ps-actions"><a class="btn btn-primary" href="PG-020-orders.html">我的订单</a></div></div>
+  </main>
+
+  <div id="shell-footer"></div>
+
+  <!-- 手机底部固定操作栏：去支付 / 确认收货（NFR-016），内容随状态生成 -->
+  <div class="b-bottombar" id="bbar"></div>
+
+  <!-- PG-021-L1 取消订单（PG-020 列表共用）：原因单选必选 + 二次确认（REQ-029 规则 1；必选待 CHG-002） -->
+  <div class="ov" id="ov-cancel"><div class="mask"></div><div class="modal">
+    <div class="modal-hd"><span>确认取消订单？</span><button class="x-btn" data-close>×</button></div>
+    <div class="modal-bd form-v">
+      <p>取消后订单不可恢复，商品库存立即释放（孤品将重新开放购买）。</p>
+      <div class="form-row" id="cancel-row" style="margin:0"><div class="lbl req">取消原因 <span class="anno">待 CHG-002</span></div><div class="ctl">
+        <div class="radio-group"><label class="check"><input type="radio" name="cr" value="不想买了"><span>不想买了</span></label><label class="check"><input type="radio" name="cr" value="信息填错了"><span>信息填错了</span></label><label class="check"><input type="radio" name="cr" value="其他"><span>其他</span></label></div>
+        <div class="form-err">请选择取消原因</div></div></div>
+      <div class="anno mt16">取消前先向支付通道确认未付款（REQ-028 规则 13）。<a id="sim-paid">模拟：确认时发现已付款</a>（提示「订单已支付」，订单按支付成功处理）</div>
+    </div>
+    <div class="modal-ft"><button class="btn" data-close>取消</button><button class="btn btn-primary" id="cancel-ok">确定</button></div>
+  </div></div>
+</div></div>
+
+<script src="assets/proto.js"></script>
+<script src="assets/buyer-widgets.js"></script>
+<script>
+var $ = Proto.$, $$ = Proto.$$, money = Proto.money, esc = Proto.esc;
+var SPEC4 = '尺寸：4 寸（133×90×20 毫米）；石种：歙石', SPEC6 = '尺寸：6 寸（200×133×25 毫米）；石种：歙石';
+/* ---------- 售后单（ux-spec 6.13.5） ---------- */
+var AS = {
+  g1a: { no: 'SH2026112509300001', type: '退货退款', why: '商品破损或瑕疵', amt: 6800, t: '2026-11-25 09:30:00', st: '待商家处理', tag: '', link: 'PG-023-aftersale-detail.html' },
+  g1r: { no: 'SH2026112509300001', type: '退货退款', why: '商品破损或瑕疵', amt: 6800, t: '2026-11-25 09:30:00', st: '已退款', tag: 'tag-weak', link: 'PG-023-aftersale-detail.html#state=refunded' },
+  g1x: { no: 'SH2026112310200001', type: '仅退款', why: '商品破损或瑕疵', amt: 500, t: '2026-11-23 10:20:00', st: '已拒绝', tag: 'tag-dark', link: 'PG-023-aftersale-detail.html#state=rejected' },
+  wn: { no: 'SH2026112609300001', type: '退货退款', why: '商品与描述不符', amt: 1680, t: '2026-11-26 09:30:00', st: '待买家退货', tag: '', link: 'PG-023-aftersale-detail.html#as=SH2026112609300001' },
+  rx: { no: 'SH2026111809150001', type: '仅退款', why: '商品破损或瑕疵', amt: 280, t: '2026-11-18 09:15:00', st: '退款异常', tag: 'tag-dark', note: '退款暂未成功，平台正在处理，无需您操作', link: 'PG-023-aftersale-detail.html#state=refund-error' },
+  qh: { no: 'SH2026111214300001', type: '仅退款（发货前退款）', why: '其他', amt: 12800, t: '2026-11-12 14:30:00', st: '已退款', tag: 'tag-weak', link: 'PG-023-aftersale-detail.html#as=SH2026111214300001' }
+};
+/* ---------- 订单（ux-spec 6.13.7 的 11 笔 + 合并支付 / 沙箱演示订单）。items: [名称, 规格, 数量, 成交单价, 是否孤品] ---------- */
+var ORD = {
+  '2026112114351201': { shop: '墨石斋', sk: 'moshizhai', items: [['端溪麻子坑 蝠寿双全随形砚', '孤品', 1, 6800, 1]], t: '2026-11-21 14:35:12', end: '2026-11-21 15:05:12', left: 1799,
+    pay: ['模拟支付', '2026-11-21 14:35:40'], ship: ['顺丰速运', 'SF1234567890', '2026-11-21 14:38:05'], auto: ['9 天 23 小时', '2026-12-01 14:38:05'], done: ['2026-11-21 14:52:30', '买家确认'],
+    asEnd: '2026-11-28 14:52:30', asLeft: '6 天 23 小时', close: '2026-11-29 10:05:35', msg: '请仔细包装，谢谢', def: 'done-as', city: '肇庆' },
+  '2026112621553018': { shop: '墨石斋', sk: 'moshizhai', items: [['端石 · 远山笔山', '孤品', 1, 580, 1]], t: '2026-11-26 21:55:30', end: '2026-11-26 22:25:30', left: 930, def: 'pending', cancelAt: '2026-11-26 22:12:05', offAt: '2026-11-26 22:15:00' },
+  '2026112621480601': { shop: '青石居', sk: 'qingshiju', items: [['歙石 · 金星罗纹门字砚', SPEC6, 1, 360, 0]], t: '2026-11-26 21:48:06', end: '2026-11-26 22:18:06', left: 486, def: 'pending', mis: 359 },
+  '2026112516402719': { shop: '青石居', sk: 'qingshiju', items: [['乌金石 · 荷塘清趣储水茶盘 600×400', '底座：无底座', 1, 1280, 0]], t: '2026-11-25 16:40:27', pay: ['模拟支付', '2026-11-25 16:41:02'], def: 'paid' },
+  '2026112418201145': { shop: '墨石斋', sk: 'moshizhai', items: [['端石 · 卧牛镇纸', '孤品', 1, 1680, 1]], t: '2026-11-24 18:20:11', pay: ['模拟支付', '2026-11-24 18:20:52'], ship: ['顺丰速运', 'SF2611250912', '2026-11-25 09:12:40'],
+    auto: ['8 天 11 小时', '2026-12-05 09:12:40'], as: ['wn'], def: 'shipped-as', city: '肇庆' },
+  '2026111816520710': { shop: '青石居', sk: 'qingshiju', items: [['歙石 · 金星罗纹门字砚', SPEC4, 2, 280, 0]], t: '2026-11-18 16:52:07', pay: ['模拟支付', '2026-11-18 16:52:40'], ship: ['韵达', '4312987650123', '2026-11-19 09:40:31'],
+    done: ['2026-11-20 10:05:12', '买家确认'], asEnd: '2026-11-27 10:05:12', asLeft: '11 小时 55 分', def: 'done', city: '上饶' },
+  '2026111520113006': { shop: '墨石斋', sk: 'moshizhai', items: [['端溪老坑 · 蕉叶白随形砚', '孤品', 1, 3680, 1]], t: '2026-11-15 20:11:30', end: '2026-11-15 20:41:30', def: 'timeout' },
+  '2026111509202301': { shop: '青石居', sk: 'qingshiju', items: [['歙石 · 金星罗纹门字砚', SPEC6, 2, 360, 0]], t: '2026-11-15 09:20:23', pay: ['模拟支付', '2026-11-15 09:21:00'], ship: ['韵达', '4312987650456', '2026-11-15 16:30:08'],
+    done: ['2026-11-20 10:15:30', '买家确认'], asEnd: '2026-11-27 10:15:30', asLeft: '12 小时 05 分', def: 'dup', city: '上饶' },
+  '2026111211084520': { shop: '墨石斋', sk: 'moshizhai', items: [['端溪坑仔岩 · 青花荷叶砚', '孤品', 1, 12800, 1]], t: '2026-11-12 11:08:45', pay: ['模拟支付', '2026-11-12 11:09:10'], close: '2026-11-12 16:02:20', as: ['qh'], def: 'closed' },
+  '2026110515302201': { shop: '青石居', sk: 'qingshiju', items: [['歙石 · 金星罗纹门字砚', SPEC4, 1, 280, 0]], t: '2026-11-05 15:30:22', pay: ['模拟支付', '2026-11-05 15:30:58'], ship: ['韵达', '4312987650789', '2026-11-06 10:12:30'],
+    done: ['2026-11-12 11:20:00', '买家确认'], asEnd: '2026-11-19 11:20:00', as: ['rx'], def: 'refund-err', city: '上饶' },
+  '2026103115204001': { shop: '墨石斋', sk: 'moshizhai', items: [['端溪麻子坑 · 荷鱼随形砚', '孤品', 1, 3800, 1]], t: '2026-10-31 15:20:40', pay: ['模拟支付', '2026-10-31 15:21:05'], ship: ['顺丰速运', 'SF1029384756', '2026-11-01 10:30:00'],
+    done: ['2026-11-07 11:30:20', '买家确认'], asEnd: '2026-11-14 11:30:20', def: 'expired', city: '肇庆' },
+  /* 演示订单（只出现在 PG-011～PG-014 与本页演示状态，不计入 PG-020 列表） */
+  '2026112115100101': { shop: '墨石斋', sk: 'moshizhai', items: [['端石 · 云蝠纹门字砚', '孤品', 1, 2180, 1]], t: '2026-11-21 15:10:10', end: '2026-11-21 15:40:10', left: 1310, def: 'invalid', back: 4180, demo: 1 },
+  '2026112115100102': { shop: '青石居', sk: 'qingshiju', items: [['歙石 · 金星罗纹门字砚', SPEC6, 2, 360, 0], ['乌金石 · 荷塘清趣储水茶盘 600×400', '底座：无底座', 1, 1280, 0]], t: '2026-11-21 15:10:10', end: '2026-11-21 15:40:10', pay: ['模拟支付', '2026-11-21 15:10:42'], def: 'paid', demo: 1 },
+  '2026112116020601': { shop: '青石居', sk: 'qingshiju', items: [['歙石 · 金星罗纹门字砚', SPEC6, 1, 360, 0]], t: '2026-11-21 16:02:06', end: '2026-11-21 16:32:06', left: 1799, pay: ['{机构名}（沙箱）', '2026-11-21 16:03:18'], def: 'paid', demo: 1 }
+};
+var G1 = '2026112114351201';
+/* ---------- 状态：k 为状态类别，o 为该状态的默认示例订单，br 为演示分支说明 ---------- */
+var BR = '演示分支：本状态用于展示页面形态，示例订单的这一分支不在 ux-spec 6.13 的故事线中。';
+var S = {
+  pending: { k: 'pending', o: G1 }, confirming: { k: 'confirming', o: G1 },
+  mismatch: { k: 'pending', o: '2026112621480601', br: 1 }, invalid: { k: 'pending', o: '2026112115100101', br: 2 }, 'invalid-done': { k: 'pending', o: '2026112115100101', br: 2 },
+  paid: { k: 'paid', o: G1 }, shipped: { k: 'shipped', o: G1 }, wait: { k: 'shipped', o: G1 }, logfail: { k: 'shipped', o: G1 }, 'shipped-as': { k: 'shipped-as', o: '2026112418201145' },
+  done: { k: 'done', o: G1 }, 'done-as': { k: 'done-as', o: G1 }, dup: { k: 'done', o: '2026111509202301' }, 'refund-err': { k: 'done-as', o: '2026110515302201' }, expired: { k: 'expired', o: '2026103115204001' },
+  cancelled: { k: 'cancelled', o: '2026112621553018', br: 1 }, timeout: { k: 'cancelled', o: '2026111520113006' }, late: { k: 'cancelled', o: '2026111520113006', br: 1 },
+  offshelf: { k: 'cancelled', o: '2026112621553018', br: 1 }, closed: { k: 'closed', o: G1 }
+};
+var PAIDK = ['paid', 'shipped', 'shipped-as', 'done', 'done-as', 'expired', 'closed'], SHIPK = ['shipped', 'shipped-as', 'done', 'done-as', 'expired', 'closed'], DONEK = ['done', 'done-as', 'expired', 'closed'];
+var cancelWhy = null;
+function on(st) { var p = Proto.param('order'); return ORD[p] ? p : S[st].o; }
+function sum(o) { return o.items.reduce(function (s, i) { return s + i[2] * i[3]; }, 0); }
+function addMin(t, m) { var d = new Date(new Date(t.replace(' ', 'T')).getTime() + m * 60000), p = function (n) { return (n < 10 ? '0' : '') + n; };
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()); }
+function asList(no, st) {
+  if (no === G1) return st === 'done-as' ? ['g1a', 'g1x'] : st === 'closed' ? ['g1r', 'g1x'] : [];
+  return ORD[no].as || [];
+}
+function paint(st) {
+  var cfg = S[st]; if (!cfg) { Proto.cfg.guide = null; return; }
+  var old = $('#cd-pay'); if (old) clearInterval(old._cd);
+  clearTimeout(window._confirmT);
+  var no = on(st), o = ORD[no], k = cfg.k, total = sum(o), u = o.items.some(function (i) { return i[4]; }), asl = asList(no, st);
+  var refunded = st === 'closed' ? total : 0;
+  /* 演示分支说明 */
+  $('#branch-anno').style.display = cfg.br || o.demo ? '' : 'none';
+  $('#branch-anno').textContent = cfg.br ? BR : o.demo ? '演示订单：合并支付 / 沙箱示例，只出现在 PG-011～PG-014 与本页，不计入「我的订单」列表（ux-spec 6.13.7）。' : '';
+  /* ---- 状态区 ---- */
+  var name = { pending: '待支付', confirming: '待支付', paid: '待发货', shipped: '已发货', 'shipped-as': '已发货', done: '已完成', 'done-as': '已完成', expired: '已完成', cancelled: '已取消', closed: '已关闭' }[k];
+  var pay = '<a class="btn btn-primary" href="PG-012-cashier.html#order=' + no + '">去支付</a><button class="btn" data-open="ov-cancel">取消订单</button>';
+  var doneT = o.done ? '交易完成 · 完成方式：' + o.done[1] + ' · ' + o.done[0] : '';
+  var cancel = st === 'timeout' || st === 'late' ? ['超时未支付', o.end] : st === 'offshelf' ? ['商品已下架', o.offAt || '2026-11-26 22:15:00'] : [cancelWhy || '不想买了', o.cancelAt || '2026-11-26 22:12:05'];
+  var desc = '', acts = '', bb = '';
+  if (k === 'pending') { desc = '支付剩余 <span class="countdown" id="cd-pay"></span>（请在 ' + o.end + ' 前完成支付），超时订单将自动取消'; acts = pay;
+    bb = '<button class="btn btn-lg grow" data-open="ov-cancel">取消订单</button><a class="btn btn-primary btn-lg grow" href="PG-012-cashier.html#order=' + no + '">去支付</a>'; }
+  if (k === 'confirming') { desc = '<span class="spin"></span><b>支付时间已到，正在确认支付结果…</b> <span class="anno">原型 3 秒后默认「已超时取消」；<a data-goto-state="timeout">模拟：确认未付款</a> ｜ <a data-goto-state="paid">模拟：确认已付款</a></span>'; }
+  if (k === 'paid') desc = '买家已付款，等待商家发货';
+  if (k === 'shipped') { desc = '商家已发货 · <b>' + o.auto[0] + '</b>后自动确认收货（' + o.auto[1] + '）'; acts = '<button class="btn btn-primary btn-lg" data-receive>确认收货</button>';
+    bb = '<button class="btn btn-lg grow" onclick="document.getElementById(\'logistics\').scrollIntoView({ block: \'start\' })">查看物流</button><button class="btn btn-primary btn-lg grow" data-receive>确认收货</button>'; }
+  if (k === 'shipped-as') { desc = '订单有进行中的售后，自动确认收货已暂停'; acts = '<button class="btn btn-primary btn-lg" disabled>确认收货</button><span class="disabled-reason">订单有进行中的售后，暂不能确认收货</span>';
+    bb = '<span class="grow small disabled-reason">订单有进行中的售后，暂不能确认收货</span><button class="btn btn-primary btn-lg" disabled>确认收货</button>'; }
+  if (k === 'done') desc = doneT + (o.asEnd ? ' · 售后期至 ' + o.asEnd + (o.asLeft ? '（剩余 ' + o.asLeft + '）' : '') : '');
+  if (k === 'done-as') desc = doneT + ' · 有进行中的售后';
+  if (k === 'expired') desc = doneT + ' · 已超过售后期';
+  if (k === 'cancelled') { desc = '取消原因：' + cancel[0] + ' · 取消时间 ' + cancel[1]; acts = '<a class="btn" href="PG-004-product-detail.html">再看看商品</a>'; }
+  if (k === 'closed') desc = '订单内全部商品已退款，' + money(refunded) + ' 已原路退回 · 关闭时间 ' + o.close;
+  $('#st-name').textContent = name; $('#st-desc').innerHTML = desc; $('#st-acts').innerHTML = acts;
+  $('#bbar').innerHTML = bb; $('#bbar').classList.toggle('hidden', !bb);
+  var stepN = { pending: 1, confirming: 1, paid: 2, shipped: 3, 'shipped-as': 3, done: 4, 'done-as': 4, expired: 4 }[k] || 0;
+  var times = [o.t, o.pay && o.pay[1], o.ship && o.ship[2], o.done && o.done[0]];
+  $('#steps').style.display = stepN ? '' : 'none';
+  $('#steps').innerHTML = ['提交订单', '付款', '商家发货', '确认收货'].map(function (x, i) { return '<div class="st ' + (i < stepN ? 'done' : i === stepN ? 'cur' : '') + '">' + x + '<br>' + (i < stepN && times[i] ? times[i] : '') + '</div>'; }).join('');
+  if ($('#cd-pay')) Proto.countdown($('#cd-pay'), o.left || 1799, { endState: 'confirming' });   /* 归零后先确认支付结果（PM-B07） */
+  if (k === 'confirming') window._confirmT = setTimeout(function () { if (Proto.state() === 'confirming') Proto.setState('timeout'); }, 3000);
+  /* ---- 异常款项（5.7.3） ---- */
+  var nt = '', via = '（原路退回至「模拟支付」）';
+  if (st === 'mismatch') nt = '<div class="notice-warn">支付异常，款项将原路退回 ' + money(o.mis || total) + via + '</div>';
+  if (st === 'invalid' || st === 'invalid-done') nt = '<div class="notice-warn">您的付款在支付单失效后到账，' + (st === 'invalid' ? '正在原路退回 ' : '已原路退回 ') + money(o.back || total) + via +
+    '<div class="mt8">本订单仍待支付，请在 ' + o.end + ' 前重新支付 <a class="btn btn-sm btn-primary" href="PG-012-cashier.html#order=' + no + '">去支付</a></div>' +
+    '<div class="small sub mt8">合并支付单（含青石居订单 2026112115100102）因其中一笔取消而失效，失效后到账的 ' + money(o.back || total) + ' 全额原路退回；合并支付单涉及的每个订单详情都显示本提示（REQ-027-AC6）。</div></div>';
+  if (st === 'dup') nt = '<div class="notice">检测到重复付款，已原路退回 ¥720.00（2026-11-15 14:00:03 原路退回至「模拟支付」）。订单不受影响。</div>';
+  if (st === 'late') nt = '<div class="notice-warn">您的付款在订单取消后到账，正在原路退回 ' + money(total) + via + '<div class="small sub mt8">退回完成后显示「您的付款在订单取消后到账，已原路退回 ' + money(total) + '」；退回失败时买家端仍显示「正在原路退回」。</div></div>';
+  $('#notice').innerHTML = nt;
+  /* ---- 物流 ---- */
+  var showLg = o.ship && SHIPK.indexOf(k) >= 0;
+  $('#logistics').style.display = showLg ? '' : 'none';
+  if (showLg) {
+    $('#lg-kv').innerHTML = '<dt>快递公司</dt><dd>' + o.ship[0] + '</dd><dt>运单号</dt><dd><span class="mono-wrap">' + o.ship[1] + '</span> <a class="small" data-toast="已复制">复制</a></dd><dt>发货时间</dt><dd>' + o.ship[2] + '</dd>';
+    var t0 = o.ship[2], city = o.city || '肇庆';
+    $('#lg-body').innerHTML = st === 'wait' ? '<div class="ps ps-inline"><div class="ps-title">商家已发货，等待揽收</div></div>' :
+      st === 'logfail' ? '<div class="ps ps-inline"><div class="ps-title">物流信息暂时无法获取</div><div class="ps-actions"><a class="btn btn-sm" data-goto-state="shipped">重试</a></div></div>' :
+      '<ul class="timeline"><li>已签收 · 已签收，签收人：本人<time>' + addMin(t0, 10) + '</time></li><li>派送中 · 快递员正在派送，请保持电话畅通<time>' + addMin(t0, 8) + '</time></li>' +
+      '<li>到达目的城市 · 快件已到达【肇庆市】<time>' + addMin(t0, 6) + '</time></li><li>运输中 · 快件已发往【' + city + '转运中心】<time>' + addMin(t0, 4) + '</time></li>' +
+      '<li>已揽收 · ' + o.ship[0] + '快递员已揽收<time>' + addMin(t0, 2) + '</time></li></ul><div class="anno">「已签收」不改变订单状态（REQ-032 规则 3）；商家修改物流信息后显示最新快递公司与运单号，轨迹重新生成。演示环境节点间隔调短（ux-spec 4.2 准备 1），原型按 2 分钟示意。</div>';
+  }
+  /* ---- 订单信息 ---- */
+  var rows = [['订单号', '<span class="mono-wrap">' + no + '</span> <a class="small" data-toast="已复制">复制</a>'], ['下单时间', o.t]];
+  if (o.pay && PAIDK.indexOf(k) >= 0) rows.push(['支付方式', o.pay[0]], ['支付时间', o.pay[1]]);
+  if (o.ship && SHIPK.indexOf(k) >= 0) rows.push(['发货时间', o.ship[2]]);
+  if (o.done && DONEK.indexOf(k) >= 0) rows.push(['完成时间', o.done[0]], ['完成方式', o.done[1]]);
+  if (k === 'cancelled') rows.push(['取消原因', cancel[0]], ['取消时间', cancel[1]]);
+  if (k === 'closed') rows.push(['关闭时间', o.close]);
+  rows.push(['买家留言', o.msg || '—']);
+  $('#info').innerHTML = rows.map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>'; }).join('');
+  /* ---- 商品与售后入口 ---- */
+  $('#shop-link').textContent = o.shop; $('#contact').href = 'PG-042-chat.html#shop=' + o.sk + '&order=' + no;
+  var inProg = asl.map(function (x) { return AS[x]; }).filter(function (a) { return ['待商家处理', '待买家退货', '待商家收货', '退款中', '退款异常'].indexOf(a.st) >= 0; })[0];
+  $('#item-list').innerHTML = o.items.map(function (i) {
+    /* 商品链接按商品当前状态：待支付为已锁定；已关闭的 G1 退货后为已下架、发货前退款的孤品恢复在售；已取消恢复在售；其余已支付为已售出 */
+    var pst = k === 'pending' || k === 'confirming' ? 'locked' : k === 'closed' ? (no === G1 ? 'offshelf' : 'normal') : k === 'cancelled' ? 'normal' : 'sold';
+    var link = i[4] ? 'PG-004-product-detail.html#state=' + pst : 'PG-004-product-detail.html#state=standard';
+    var apply = function (sc) { return '<a class="btn btn-sm" href="PG-022-aftersale-apply.html#order=' + no + '&state=' + sc + '">申请售后<span class="sprint">S2</span></a>'; };
+    var a = '';
+    if (k === 'paid') a = apply(i[4] ? 'unique-paid' : 'std-paid');
+    if (k === 'shipped') a = apply(i[4] ? 'unique-shipped' : 'std-done');
+    if (k === 'done') a = apply(i[4] ? 'normal' : 'std-done');
+    if ((k === 'shipped-as' || k === 'done-as') && inProg) a = '<span><button class="btn btn-sm" disabled>申请售后</button> <span class="disabled-reason">售后处理中</span></span><a class="small" href="' + inProg.link + '">查看售后</a>';
+    if (k === 'expired') a = '<span class="small sub">已超过售后期</span>';
+    if (k === 'closed') a = '<span class="small"><b>已退款 ' + money(i[2] * i[3]) + '</b> · ' + i[2] + ' 件</span>';
+    return '<div class="od-item"><a class="img-ph" href="' + link + '"><span>主图（快照）</span></a><div class="grow"><a class="plain clamp2" href="' + link + '">' + esc(i[0]) + '</a><div class="small sub">' + esc(i[1]) + ' · 数量 ' + i[2] + '</div>' +
+      (i[4] ? '<span class="tag tag-dark">孤品</span>' : '') + '</div><div class="amt"><div>' + money(i[3]) + '</div><div class="small sub">× ' + i[2] + '</div></div><div class="as">' + a + '</div></div>';
+  }).join('');
+  var paidLbl = PAIDK.indexOf(k) >= 0 ? '实付金额' : '应付金额';
+  $('#amt').innerHTML = '<span>商品金额</span><span class="money">' + money(total) + '</span><span>运费</span><span class="money">¥0.00（包邮）</span><span class="bold">' + paidLbl + '</span><b class="money" style="font-size:18px">' + money(total) + '</b>' +
+    (refunded ? '<span>已退款</span><span class="money">-' + money(refunded) + '</span>' : '');
+  /* 售后政策：孤品显示确认记录（ux-spec 5.7 统一格式，确认时间 = 提交订单时刻） */
+  $('#policy').innerHTML = u ? '<b>售后政策：</b>不支持七天无理由退货 · 买家已于 ' + o.t + ' 勾选确认「我已知晓并确认：该商品不支持七天无理由退货」<div class="small sub">商品存在质量问题（与描述不符、破损或瑕疵、少件或错发）或未收到货时，可在确认收货后 7 天内申请售后。</div>'
+    : '<b>售后政策：</b>支持七天无理由退货';
+  /* ---- 售后记录 ---- */
+  $('#aftersale-records').style.display = asl.length ? '' : 'none';
+  $('#as-list').innerHTML = asl.map(function (x) { var a = AS[x];
+    return '<div class="as-row"><span>售后单号 <span class="mono-wrap">' + a.no + '</span> · ' + a.type + ' · ' + a.why + ' · ' + money(a.amt) + ' · 申请时间 ' + a.t + (a.note ? '<br><span class="small sub">' + a.note + '</span>' : '') + '</span><span><span class="tag ' + a.tag + '">' + a.st + '</span> <a href="' + a.link + '">查看</a></span></div>'; }).join('') +
+    (asl.length ? '<div class="small sub mt8">各商品已退款：' + o.items.map(function (i) { return esc(i[0]) + ' ' + money(refunded ? i[2] * i[3] : 0) + ' · ' + (refunded ? i[2] : 0) + ' 件'; }).join('；') + '</div>' : '');
+  Proto.cfg.guide = { type: 'order', name: '订单 ' + no };
+}
+document.addEventListener('click', function (e) {
+  var t;
+  if ((t = e.target.closest('[data-open="ov-cancel"]'))) { $$('[name=cr]').forEach(function (r) { r.checked = false; }); $('#cancel-row').classList.remove('has-err'); window._simPaid = false; }
+  if (e.target.closest('#sim-paid')) { window._simPaid = true; return Proto.toast('已模拟：支付通道确认该订单已付款，请点「确定」'); }
+  if ((t = e.target.closest('#cancel-ok'))) {
+    var r = $('[name=cr]:checked'); if (!r) return $('#cancel-row').classList.add('has-err');
+    return Proto.submit(t, function () {
+      Proto.close('ov-cancel');
+      if (window._simPaid) { Proto.setState('paid'); return Proto.toast('订单已支付', 'err'); }   /* REQ-029 异常与边界 */
+      cancelWhy = r.value; Proto.setState('cancelled'); Proto.toast('订单已取消', 'ok');
+    }, 700, '处理中…');
+  }
+  if (e.target.closest('[data-receive]')) {   /* PG-021-L2 确认收货二次确认（G-1 第 14–15 步，确认按钮「确定」） */
+    e.preventDefault();
+    Proto.confirm({ title: '确认收货', content: '确认已收到商品？确认后货款将进入结算流程', okText: '确定', onOk: function () { Proto.setState('done'); Proto.toast('已确认收货', 'ok'); } });
+  }
+});
+document.addEventListener('change', function (e) { if (e.target.name === 'cr') $('#cancel-row').classList.remove('has-err'); });
+/* 在标注条切换状态时，改用该状态的默认示例订单 */
+window.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('[data-pa-state]')) { Proto.setParam('order', null); cancelWhy = null; } }, true);
+function guard() {
+  if (Proto.user()) return;
+  var want = Proto.state(); Proto.setState('loading', true);
+  BuyerWidgets.login.open({ onSuccess: function () { Proto.setState(want === 'loading' ? 'shipped' : want); } });
+  var x = document.querySelector('#login-ov [data-close]');
+  if (x) x.onclick = function () { if (history.length > 1) history.back(); else location.href = 'PG-001-home.html'; };
+}
+/* 页内链接只改地址中的 #order=（如跳到另一笔订单）时重新渲染（PJ-11，参照 PG-023）：
+   地址同时带有效的 #state= 时用该状态，否则用该订单的默认状态 */
+window.addEventListener('hashchange', function () {
+  var o = ORD[Proto.param('order')]; if (!o) return;
+  var st = Proto.param('state');
+  cancelWhy = null;
+  Proto.setState(st && S[st] ? st : (o.def || Proto.state()));
+});
+document.getElementById('biz').setAttribute('data-state', Object.keys(S).join(' '));
+var startOrder = ORD[Proto.param('order')];
+Proto.init({
+  end: 'buyer',
+  id: 'PG-021', name: '订单详情', reqs: 'REQ-030、REQ-026、REQ-028、REQ-029、REQ-033、REQ-036；REQ-032（1B）；REQ-034、REQ-035、REQ-016（S2）；REQ-024（S3）；REQ-042、REQ-046（S4）', sprint: '1A',
+  nav: '', defaultState: startOrder ? startOrder.def : 'shipped',
+  states: [['pending', '待支付'], ['confirming', '归零·确认中'], ['mismatch', '待支付·支付异常'], ['invalid', '待支付·支付单失效后到账'], ['invalid-done', '…已原路退回'], ['paid', '待发货'],
+    ['shipped', '已发货（G-1）'], ['wait', '已发货·等待揽收'], ['logfail', '已发货·物流失败'], ['shipped-as', '已发货·售后中（S2）'], ['done', '已完成'], ['done-as', '已完成·售后中（S2）'],
+    ['dup', '已完成·重复付款已退回'], ['refund-err', '已完成·退款异常（S2）'], ['expired', '已超过售后期'], ['cancelled', '已取消（买家）'], ['timeout', '已取消（超时）'], ['late', '已取消·正在原路退回'],
+    ['offshelf', '已取消·商品已下架（S4）'], ['closed', '已关闭（S2）'], 'loading', 'error', ['noauth', '订单不存在']],
+  guide: { type: 'order', name: '订单 ' + G1 },
+  onState: paint,
+  onReady: guard,
+  onUser: function (u) { if (!u) guard(); }
+});
+</script>
+</body>
+</html>

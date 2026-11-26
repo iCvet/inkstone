@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>原型索引 — 砚台文化电商平台（低保真原型 V0.1）</title>
+<link rel="stylesheet" href="assets/proto.css">
+<style>
+  body { background: #f2f2f2; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 24px; }
+  .hd { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+  .legend li { margin-bottom: 4px; }
+  .flow-svg { width: 100%; height: auto; background: #fff; border: 1px solid #ccc; }
+  .flow-svg a text { text-decoration: underline; }
+  .flows { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .flows .card ol li { margin-bottom: 4px; }
+  .pkg-hd { display: flex; justify-content: space-between; align-items: center; margin: 20px 0 8px; }
+  .pkg-hd h3 { margin: 0; }
+  .tbl td.id { font-weight: bold; white-space: nowrap; }
+  .tbl td.reqs { font-size: 12px; color: #444; }
+  .tbl tr.layer td { color: #666; font-size: 12px; background: #fafafa; }
+  @media (max-width: 900px) { .flows { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hd">
+    <div><h1>砚台文化电商平台 · 低保真原型</h1>
+      <div class="sub">版本 V0.4（草稿）｜依据 PRD V1.1 ｜交互说明：<code>docs/02-ux/ux-spec.md</code> V0.4 ｜更新 2026-11-25</div></div>
+    <div class="row"><a class="btn" href="_template-buyer.html">买家端模板</a><a class="btn" href="_template-merchant.html">商家后台模板</a><a class="btn" href="_template-ops.html">运营后台模板</a>
+      <a class="btn btn-primary" href="PG-004-product-detail.html">质量样板：PG-004 商品详情</a><button class="btn" onclick="resetProto()">复位原型数据</button></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">怎么看原型</div>
+    <ul class="legend small">
+      <li>每页顶部的深色条是<b>原型标注条</b>（不是产品界面）：页面编号、名称、关联需求、首期 Sprint，以及「状态」切换（正常 / 加载中 / 空数据 / 加载失败 / 无权限 / 页面自定义状态）。</li>
+      <li>买家端页面的标注条还有：<b>宽度</b>（电脑 / 360 / 375 / 430，用于检查手机布局，对应 NFR-011 的设备模拟口径）、<b>身份</b>（游客 / 已登录买家）、<b>运行</b>（网页 / PC 客户端）。商家后台页面有<b>店铺</b>切换（营业中 / 已冻结 / 入驻申请人）。切换后页面重新加载，结果在各页之间保持。</li>
+      <li><b>示例数据时点</b>（ux-spec 6.13.4）：S-A = 2026-11-21 15:10（G-1 刚结束，结算台账默认）；S-B = 2026-11-26 22:10（售后与结算演示，如我的订单、售后、商家售后）；S-C = 2026-11-30 10:00（执行结算之后）。商家端结算台账 PG-140 与运营端结算台账 PG-230 按「墨石斋」筛选，在 S-A、S-B 两个快照下汇总都应逐项相等（REQ-037-AC5）。</li>
+      <li><b>AI 导购面板</b>在电脑宽度下停靠在右侧（400px）并让出页面主体：窗口 ≥ 1280px 时主体保持电脑布局；窗口 768–1279px（含客户端最小窗口 1024）时主体自动切到窄布局（单栏 + 底部操作栏）；手机宽度下面板全屏（ux-spec 6.11）。</li>
+      <li>页面中带「注」字的虚线框是交互标注；带 <span class="sprint">S2</span> 等小标签的元素在对应 Sprint 才上线，未标注的随页面首期 Sprint 上线。</li>
+      <li>全部页面双击即可离线打开，不依赖网络。尚未由第二部分完成的页面，链接会打开空白（文件未创建）。</li>
+      <li>状态可以通过地址直达，例如 <a href="PG-004-product-detail.html#state=locked">PG-004-product-detail.html#state=locked</a>。</li>
+    </ul>
+  </div>
+
+  <h2 class="mt24">G-1 核心演示链路（16 步，PRD 1.2.1）</h2>
+  <svg class="flow-svg" viewBox="0 0 1200 300" role="img" aria-label="G-1 演示链路页面流转">
+    <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#222"/></marker></defs>
+    <g font-size="12" font-family="Microsoft YaHei, sans-serif" fill="#222">
+      <rect x="0" y="8" width="1200" height="94" fill="#f7f7f7" stroke="#ddd"/><text x="10" y="58" font-weight="bold">买家端</text>
+      <rect x="0" y="108" width="1200" height="94" fill="#fff" stroke="#ddd"/><text x="10" y="158" font-weight="bold">商家后台</text>
+      <rect x="0" y="208" width="1200" height="84" fill="#f7f7f7" stroke="#ddd"/><text x="10" y="254" font-weight="bold">运营后台</text>
+      <a href="PG-004-product-detail.html"><rect x="70" y="24" width="160" height="50" fill="#fff" stroke="#222"/><text x="80" y="44">PG-004 商品详情</text><text x="80" y="62">+ PG-040 导购面板</text></a>
+      <text x="80" y="92" fill="#555">步 1–2 快捷问题 · 附来源</text>
+      <a href="PG-011-checkout.html"><rect x="250" y="24" width="150" height="50" fill="#fff" stroke="#222"/><text x="260" y="44">PG-011 确认订单</text><text x="260" y="62">默认地址已选中</text></a>
+      <text x="260" y="92" fill="#555">步 3–4 立即购买 · 勾选确认</text>
+      <a href="PG-012-cashier.html"><rect x="420" y="24" width="160" height="50" fill="#fff" stroke="#222"/><text x="430" y="44">PG-012 收银台</text><text x="430" y="62">+ L1 模拟支付弹层</text></a>
+      <text x="430" y="92" fill="#555">步 5–6 提交订单 · 选模拟支付</text>
+      <a href="PG-013-pay-result.html"><rect x="600" y="24" width="140" height="50" fill="#fff" stroke="#222"/><text x="610" y="44">PG-013 支付成功</text><text x="610" y="62">「查看订单」</text></a>
+      <text x="610" y="92" fill="#555">步 7 模拟支付成功</text>
+      <a href="PG-021-order-detail.html"><rect x="930" y="24" width="160" height="50" fill="#fff" stroke="#222"/><text x="940" y="44">PG-021 订单详情</text><text x="940" y="62">+ L2 确认收货</text></a>
+      <text x="940" y="92" fill="#555">步 13–15 物流 · 确认收货</text>
+      <a href="PG-120-orders.html"><rect x="760" y="124" width="160" height="50" fill="#fff" stroke="#222"/><text x="770" y="144">PG-120 订单管理</text><text x="770" y="162">+ L1 发货弹层</text></a>
+      <text x="770" y="192" fill="#555">步 8–12 顺丰速运 · SF1234567890</text>
+      <a href="PG-230-settlement.html"><rect x="1030" y="222" width="160" height="50" fill="#fff" stroke="#222"/><text x="1040" y="242">PG-230 结算台账</text><text x="1040" y="260">待结算 ¥6,800.00</text></a>
+      <text x="830" y="262" fill="#555">步 16 佣金 ¥340.00 · 应得 ¥6,460.00 →</text>
+      <g stroke="#222" stroke-width="1.5" fill="none" marker-end="url(#ar)">
+        <path d="M230,49 L248,49"/><path d="M400,49 L418,49"/><path d="M580,49 L598,49"/>
+        <path d="M740,60 C760,90 770,100 800,122"/><path d="M890,124 C900,100 920,90 950,76"/><path d="M1080,74 C1100,140 1110,180 1110,220"/>
+      </g>
+    </g>
+  </svg>
+  <div class="small sub mt8">桌面端导购面板为停靠式（推开页面主体），在 1280 × 720 下打开后「立即购买」仍在详情页右栏、可直接点击，第 3 步不需要先关闭面板；窗口较窄时主体切到窄布局，「立即购买」在主体底部操作栏中。三个窗口之间的切换不计步。</div>
+
+  <h2 class="mt24">关键业务流程（页面路径）</h2>
+  <div class="flows">
+    <div class="card"><div class="card-title">孤品下单 → 模拟支付 → 订单</div><ol class="small">
+      <li><a href="PG-001-home.html">PG-001 首页</a> / <a href="PG-002-category.html">PG-002 类目</a> / <a href="PG-003-search.html">PG-003 搜索</a> → <a href="PG-004-product-detail.html">PG-004 详情</a></li>
+      <li>立即购买（游客先 <a href="PG-050-login.html">PG-050 登录</a>，成功后直接继续）→ <a href="PG-011-checkout.html">PG-011 确认订单</a>：选地址（L1 / L2）、勾选七天无理由确认</li>
+      <li>提交订单（孤品锁定）→ <a href="PG-012-cashier.html">PG-012 收银台</a>：倒计时、L1 模拟支付弹层（成功 / 失败）</li>
+      <li>成功 → <a href="PG-013-pay-result.html">PG-013 支付结果</a> → <a href="PG-021-order-detail.html">PG-021 订单详情</a>；超时 / 取消 → 已取消、库存释放</li>
+      <li>购物车路径（S2）：<a href="PG-010-cart.html">PG-010 购物车</a> → PG-011（按店铺分组、多个勾选框）→ PG-012（合并支付）</li></ol></div>
+    <div class="card"><div class="card-title">售后申请与处理（S2）</div><ol class="small">
+      <li><a href="PG-021-order-detail.html">PG-021 订单详情</a> 商品旁「申请售后」→ <a href="PG-022-aftersale-apply.html">PG-022 申请售后</a></li>
+      <li>提交 → <a href="PG-023-aftersale-detail.html">PG-023 售后详情</a>（待商家处理，可撤销）；买家列表见 <a href="PG-020-orders.html#tab=aftersale">PG-020「售后」页签</a></li>
+      <li>商家 <a href="PG-122-aftersales.html">PG-122 售后管理</a> → <a href="PG-123-aftersale-detail.html">PG-123 处理</a>：同意（退货地址）/ 拒绝（理由）；超时自动同意</li>
+      <li>退货退款：买家在 PG-023 填写退货物流（L1）→ 商家确认收货 → 退款中 → 已退款；失败 → 运营 <a href="PG-233-refund-exceptions.html">PG-233 退款异常</a> 重新发起</li>
+      <li>被拒绝（终态）→ PG-023「修改后重新申请」→ 新的 PG-022</li></ol></div>
+    <div class="card"><div class="card-title">商家入驻申请与审核（S3）</div><ol class="small">
+      <li>买家端页脚 / <a href="PG-101-merchant-login.html">PG-101 商家登录页</a>「申请入驻」→ <a href="PG-102-merchant-register.html">PG-102 注册申请账号</a></li>
+      <li>→ <a href="PG-103-settle-apply.html">PG-103 入驻申请</a>：保存草稿 / 提交（待审核，可撤回）</li>
+      <li>运营 <a href="PG-220-settle-review.html">PG-220 入驻审核</a> → <a href="PG-221-settle-review-detail.html">PG-221 详情</a>：通过 / 驳回（原因）</li>
+      <li>驳回 → PG-103 显示原因、修改后重新提交；通过 → 重新登录进入 <a href="PG-104-merchant-home.html">PG-104 商家首页</a>，全部菜单可用</li></ol></div>
+    <div class="card"><div class="card-title">文化档案录入与审核（1A）</div><ol class="small">
+      <li>商家 <a href="PG-110-products.html">PG-110 商品管理</a> 行内「文化档案」或 <a href="PG-113-archives.html">PG-113 文化档案列表</a> → <a href="PG-114-archive-edit.html">PG-114 编辑与版本</a></li>
+      <li>填写 → 勾选真实性承诺 → 提交审核（待审核可撤回；草稿 / 已驳回可放弃）</li>
+      <li>运营 <a href="PG-210-archive-review.html">PG-210 审核列表</a> → <a href="PG-211-archive-review-detail.html">PG-211 审核详情</a>：通过 / 驳回（原因 + 不符要点）/ 下线生效版本</li>
+      <li>通过 → <a href="PG-004-product-detail.html">PG-004「文化故事」</a> 与导购在 5 分钟内使用新版本；驳回 → PG-113 / PG-114 显示原因</li></ol></div>
+  </div>
+
+  <h2 class="mt24">全部页面（<span id="cnt"></span> 个页面）</h2>
+  <div id="pages"></div>
+</div>
+<script src="assets/proto.js"></script>
+<script>
+(function () {
+  var P = Proto, groups = [['buyer-trade', '买家端（网页 + Windows 客户端）'], ['buyer-service', '买家端（网页 + Windows 客户端）'], ['merchant', '商家后台'], ['ops', '运营后台']];
+  document.getElementById('cnt').textContent = P.PAGES.length;
+  document.getElementById('pages').innerHTML = groups.map(function (g) {
+    var list = P.PAGES.filter(function (p) { return p.pkg === g[0]; });
+    return '<div class="pkg-hd"><h3>' + g[1] + ' · ' + P.esc(P.PKGS[g[0]]) + '</h3><span class="small sub">分册：docs/02-ux/pages/' + g[0] + '.md · ' + list.length + ' 个页面</span></div>' +
+      '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>编号</th><th>页面名称</th><th>访问角色</th><th>关联需求</th><th>首期 Sprint</th><th>原型文件</th></tr></thead><tbody>' +
+      list.map(function (p) {
+        var row = '<tr><td class="id">' + p.id + '</td><td>' + P.esc(p.name) + (p.sample ? ' <span class="tag tag-dark">样板</span>' : '') + '</td><td class="nowrap">' + P.esc(p.role) + '</td><td class="reqs">' + P.esc(p.reqs) + '</td><td>' + p.sprint + '</td><td><a href="' + p.file + '">' + p.file + '</a></td></tr>';
+        if (p.layers) row += '<tr class="layer"><td></td><td colspan="5">页内弹层：' + P.esc(p.layers) + '</td></tr>';
+        return row;
+      }).join('') + '</tbody></table></div>';
+  }).join('');
+})();
+function resetProto() {
+  try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('proto.') === 0) localStorage.removeItem(k); }); } catch (e) {}
+  Proto.toast('已复位：游客身份、电脑宽度、网页运行、营业中店铺、导购对话清空', 'ok');
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PG-045 知识条目详情页</title>
+<!-- 分包 B · buyer-service V0.1（2026-11-21）。Sprint 1A（导购来源落点）；相关在售商品、问问导购 Sprint 4。说明见 docs/02-ux/pages/buyer-service.md PG-045；字段口径与运营端 PG-213 一致。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<link rel="stylesheet" href="assets/buyer-widgets.css">
+<style>
+  .ke-wrap { max-width: 860px; }
+  .ke-meta { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; color: var(--c-sub); font-size: 13px; margin-bottom: 12px; }
+  .ke-body p { font-size: 15px; line-height: 1.9; margin-bottom: 12px; }
+  .ke-imgs { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 12px; }
+  .ke-imgs .img-ph { width: 160px; height: 120px; }
+  .ke-src li { margin-bottom: 6px; font-size: 13px; word-break: break-all; }
+  .rel { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  @container device (max-width: 767px) {
+    .ke-body p { font-size: 14px; }
+    .ke-imgs .img-ph { width: calc(50% - 4px); height: auto; aspect-ratio: 4 / 3; }
+    .rel { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  }
+</style>
+</head>
+<body>
+<div class="device"><div class="device-scroll">
+  <div id="shell-header"></div>
+
+  <main class="b-main ke-wrap">
+    <div class="b-breadcrumb"><a href="PG-001-home.html">首页</a> &gt; <a href="PG-044-knowledge.html">砚文化</a><span class="sprint">S4</span> &gt; <a id="bc-cat" href="PG-044-knowledge.html">石品花纹</a> &gt; <span id="bc-title">鱼脑冻</span></div>
+
+    <div data-state="loading"><div class="card"><div class="sk h40 w40"></div><div class="sk w60"></div><div class="sk h120"></div><div class="sk w80"></div><div class="sk w80"></div></div></div>
+    <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">网络或服务异常，请稍后重试</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+    <div class="ps" data-state="offline"><div class="ps-ico">—</div><div class="ps-title">该条目已下线</div><div class="ps-desc">&nbsp;</div><div class="ps-actions"><a class="btn" href="PG-044-knowledge.html">看看其他条目</a><span class="sprint">S4</span><a class="btn" href="PG-001-home.html">返回首页</a></div>
+      <div class="anno mt16">通过旧链接、导购来源打开已下线条目时显示（REQ-013 规则 3、REQ-013-AC4）；不显示标题、正文和出处。从 PG-041 历史对话点开已下线来源时提示「该来源已更新或下线」</div></div>
+    <div class="ps" data-state="notfound"><div class="ps-ico">?</div><div class="ps-title">条目不存在</div><div class="ps-desc">链接可能已失效</div><div class="ps-actions"><a class="btn btn-primary" href="PG-001-home.html">返回首页</a></div>
+      <div class="anno mt16">草稿、从未发布的条目或标识错误时显示</div></div>
+
+    <div data-state="normal norel">
+      <div class="card">
+        <h1 id="ke-title">鱼脑冻</h1>
+        <div class="ke-meta"><span class="tag" id="ke-cat">石品花纹</span><span id="ke-alias">别名：鱼脑、冻</span><span>更新日期 <span id="ke-date">2026-11-19</span></span>
+          <span class="grow"></span><button class="btn btn-sm" onclick="askGuide()">问问导购<span class="sprint">S4</span></button></div>
+        <div class="ke-body" id="ke-body"></div>
+        <div class="ke-imgs" id="ke-imgs"></div>
+        <div class="section-title">出处</div>
+        <ol class="ke-src" id="ke-src"></ol>
+        <div class="anno anno-block">只显示当前发布的内容；修订稿发布前仍显示原内容（REQ-013-AC3）。出处中的网址在 PC 客户端中用系统默认浏览器打开（REQ-044 规则 3）。</div>
+      </div>
+
+      <div class="card" data-state="normal">
+        <div class="card-title">相关在售商品<span class="sprint">S4</span><span class="small weak">生效档案的石品花纹或雕刻题材与本条目标题 / 别名相同的可购买商品，按上架时间倒序，最多 6 件</span></div>
+        <div class="rel">
+          <a class="p-card" href="PG-004-product-detail.html"><span class="tag tag-dark corner">孤品</span><div class="img-ph"><span>主图</span></div><div class="bd"><div class="nm clamp2">端溪麻子坑 蝠寿双全随形砚</div><div class="pr">¥6,800.00</div></div></a>
+          <a class="p-card" href="PG-004-product-detail.html#product=jiaoyebai"><span class="tag tag-dark corner">孤品</span><div class="img-ph"><span>主图</span></div><div class="bd"><div class="nm clamp2">端溪老坑 · 蕉叶白随形砚</div><div class="pr">¥3,680.00</div></div></a>
+          <a class="p-card" href="PG-004-product-detail.html#product=hehua"><span class="tag tag-dark corner">孤品</span><div class="img-ph"><span>主图</span></div><div class="bd"><div class="nm clamp2">端溪坑仔岩 · 青花荷叶砚</div><div class="pr">¥12,800.00</div></div></a>
+        </div>
+        <div class="anno anno-block mt8">已锁定、已售出、已售罄、已下架的商品和已冻结店铺的商品不出现（REQ-015-AC2）；没有相关商品时整个模块不显示（切换「无相关在售商品」查看）。</div>
+      </div>
+    </div>
+  </main>
+
+  <div id="shell-footer"></div>
+</div></div>
+
+<script src="assets/proto.js"></script>
+<script src="assets/buyer-widgets.js"></script>
+<script>
+var SRC_DEMO = [
+  ['书籍', '《中国名砚鉴赏》（示例出处）', '张砚之（虚构）', '示例文化出版社', '2018', '', ''],
+  ['博物馆资料', '《端石石品图录》（示例出处）', '', '肇庆端砚文化馆（虚构）', '2020', '', ''],
+  ['官方或机构网站', '端砚制作技艺介绍（示例出处）', '', '', '', 'https://example.org/duanyan', '2026-11-02']
+];
+/* [标题, 分类, 别名, 正文段落数组, 更新日期, 配图数] */
+var ENTRY = {
+  yunaodong: ['鱼脑冻', '石品花纹', '鱼脑、冻', ['鱼脑冻是端石中的一种石品，颜色白中略带青黄，形状像鱼脑。', '鉴赏时主要看形态是否完整、颜色是否清润。鱼脑冻多出现在砚堂等石质细腻的部位，常与蕉叶白、火捺相伴出现。'], '2026-11-19', 2],
+  bat: ['蝙蝠纹', '雕刻题材与寓意', '蝠纹、五福', ['蝙蝠纹是砚台和石雕上常见的吉祥纹样。「蝠」与「福」谐音，蝙蝠常用来表达福气的寓意。', '五只蝙蝠的组合称为「五福」；与寿桃、寿字组合的题材常用于祝寿。'], '2026-11-20', 1],
+  mazikeng: ['麻子坑', '坑口', '麻坑', ['麻子坑是端砚的坑口之一，与老坑、坑仔岩并称端砚三大名坑，现已停采封坑。', '麻子坑石质细腻，常见鱼脑冻、蕉叶白、火捺等石品。'], '2026-11-15', 1],
+  jiaoyebai: ['蕉叶白', '石品花纹', '蕉白', ['蕉叶白是端石中的一种石品，色白中带黄，形如初展的蕉叶。', '蕉叶白常与鱼脑冻相伴出现，四周多有火捺环绕。'], '2026-11-17', 1],
+  duanyan: ['端砚', '名砚与产地', '端溪砚、端石砚', ['端砚产于广东肇庆端溪一带，是四大名砚之一。', '端石质地细腻，常见鱼脑冻、蕉叶白、青花、火捺、石眼等石品。'], '2026-11-18', 2],
+  sheyan: ['歙砚', '名砚与产地', '歙石砚、龙尾砚', ['歙砚的石料产于江西婺源一带，古属歙州，故名歙砚。', '歙石按纹理分为罗纹、眉纹、金星、金晕、鱼子五大类。'], '2026-11-16', 1],
+  kaimo: ['新砚开墨', '使用与保养', '开墨、新砚', ['新砚使用前先用清水浸润，再用细磨石轻磨砚堂去掉表面的蜡。', '用后及时用清水洗净墨渍，避免暴晒和骤冷骤热。'], '2026-11-19', 0],
+  wujinshi: ['乌金石茶盘', '石茶盘与摆件', '乌金石、茶海', ['乌金石茶盘以乌金石雕成，石色乌黑。', '茶盘按出水方式分为储水式和排水式：储水式把茶水存在盘内，排水式通过管道把茶水导出。'], '2026-11-18', 1]
+};
+var key = 'yunaodong';
+function render() {
+  var e = ENTRY[key] || ENTRY.yunaodong;
+  document.getElementById('ke-title').textContent = e[0]; document.getElementById('bc-title').textContent = e[0];
+  document.getElementById('ke-cat').textContent = e[1]; document.getElementById('bc-cat').textContent = e[1];
+  document.getElementById('bc-cat').href = 'PG-044-knowledge.html#cat=' + encodeURIComponent(e[1]);
+  document.getElementById('ke-alias').textContent = e[2] ? '别名：' + e[2] : '';
+  document.getElementById('ke-date').textContent = e[4];
+  document.getElementById('ke-body').innerHTML = e[3].map(function (p) { return '<p>' + Proto.esc(p) + '</p>'; }).join('');
+  var im = ''; for (var i = 1; i <= e[5]; i++) im += '<div class="img-ph"><span>示意图 ' + i + ' / ' + e[5] + '</span></div>';
+  document.getElementById('ke-imgs').innerHTML = im;
+  document.getElementById('ke-src').innerHTML = SRC_DEMO.map(function (s) {
+    var parts = ['[' + s[0] + ']', s[1]]; if (s[2]) parts.push('作者：' + s[2]); if (s[3]) parts.push(s[3]); if (s[4]) parts.push(s[4] + ' 年');
+    return '<li>' + parts.map(Proto.esc).join('，') + (s[5] ? '，<a href="' + s[5] + '" data-ext target="_blank">' + s[5] + '</a>（访问日期 ' + s[6] + '）' : '') + '</li>';
+  }).join('');
+  document.title = 'PG-045 知识条目详情页 — ' + e[0];
+  Proto.cfg.guide = { type: 'entry', name: e[0] };
+}
+function askGuide() { BuyerWidgets.guide.open({ context: { type: 'entry', name: (ENTRY[key] || ENTRY.yunaodong)[0] } }); }
+Proto.init({
+  end: 'buyer',
+  id: 'PG-045', name: '知识条目详情页', reqs: 'REQ-013（规则 3）、REQ-014（规则 5）、REQ-016（条目上下文 1B）、REQ-015（S4）', sprint: '1A',
+  nav: 'culture',
+  states: [['normal', '已发布'], ['norel', '无相关在售商品'], ['offline', '该条目已下线'], ['notfound', '条目不存在'], 'loading', 'error'],
+  guide: { type: 'entry', name: '鱼脑冻' },
+  onState: function (s) { if (s === 'offline' || s === 'notfound' || s === 'loading' || s === 'error') Proto.cfg.guide = null; else if (document.getElementById('ke-title')) render(); },
+  onReady: function () { if (Proto.param('entry')) key = Proto.param('entry'); render(); }
+});
+</script>
+</body>
+</html>

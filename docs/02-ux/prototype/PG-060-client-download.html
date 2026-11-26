@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PG-060 Windows 客户端下载页</title>
+<!-- 分包 B · buyer-service V0.1（2026-11-21）。Sprint 4。说明见 docs/02-ux/pages/buyer-service.md PG-060。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<link rel="stylesheet" href="assets/buyer-widgets.css">
+<style>
+  .dl-hero { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 24px; align-items: center; }
+  .dl-hero .img-ph { aspect-ratio: 16 / 10; }
+  .feat { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .feat .card { margin: 0; }
+  .steps-v li { margin-bottom: 10px; }
+  .steps-v .img-ph { width: 320px; max-width: 100%; height: 120px; margin-top: 6px; }
+  @container device (max-width: 767px) {
+    .dl-hero, .feat { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="device"><div class="device-scroll">
+  <div id="shell-header"></div>
+
+  <main class="b-main">
+    <div class="b-breadcrumb"><a href="PG-001-home.html">首页</a> &gt; 下载 Windows 客户端</div>
+
+    <div data-state="loading"><div class="card"><div class="sk h120"></div><div class="sk h40 w40"></div></div></div>
+    <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">版本信息获取失败，请稍后重试</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+
+    <div data-state="normal mobile">
+      <div class="card dl-hero">
+        <div>
+          <h1>砚台文化电商平台 · Windows 客户端<span class="sprint">S4</span></h1>
+          <p class="sub">与网页买家端功能一致、同一账号、数据实时同步；从桌面直接打开商城，商家回复、订单发货时弹出桌面通知。</p>
+          <dl class="kv mb16"><dt>当前版本</dt><dd>v1.0.0（2026-12-15 发布）</dd><dt>安装包</dt><dd>inkstone-mall-setup-1.0.0.exe · 86.4 MB</dd><dt>系统要求</dt><dd>Windows 10 / Windows 11（64 位）</dd></dl>
+          <div class="row" data-state="normal"><button class="btn btn-primary btn-lg" data-submit="600" data-after-toast="已开始下载 inkstone-mall-setup-1.0.0.exe（原型示意）">下载 Windows 安装包</button>
+            <a href="#install" class="small">演示版安装说明</a></div>
+          <div class="notice" data-state="mobile">请在 Windows 电脑上打开本页下载客户端。手机可以直接使用网页版。</div>
+          <div class="small weak mt8">不提供 macOS 版本；商家后台和运营后台不提供客户端，请使用浏览器访问。</div>
+        </div>
+        <div class="img-ph"><span>客户端截图 · 首页</span></div>
+      </div>
+
+      <div class="feat mb16">
+        <div class="card"><b>保持登录</b><p class="small sub">登录时勾选「保持登录」，30 天内免登录；退出登录时清除本地登录态。</p></div>
+        <div class="card"><b>桌面通知</b><p class="small sub">商家回复、订单发货、售后状态变化、待支付即将超时时弹出系统通知，可在客户端设置中按类别关闭。</p></div>
+        <div class="card"><b>窗口记忆</b><p class="small sub">窗口最小 1024 × 700，可最大化，下次打开时恢复上次关闭时的大小。</p></div>
+      </div>
+
+      <div class="card" id="install">
+        <div class="card-title">演示版安装说明（安装包未签名）</div>
+        <div class="notice-demo">演示期安装包未做代码签名，Windows 可能弹出安全提示，属正常现象（C-06）。</div>
+        <ol class="steps-v">
+          <li>双击下载的 inkstone-mall-setup-1.0.0.exe。</li>
+          <li>如出现「Windows 已保护你的电脑」，点击「更多信息」，再点击「仍要运行」。<div class="img-ph"><span>示意：SmartScreen 提示窗口</span></div></li>
+          <li>如出现「你要允许此应用对你的设备进行更改吗？」，点击「是」。</li>
+          <li>按安装向导完成安装，桌面出现「砚台文化电商平台」图标。</li>
+          <li>首次启动后，如需接收桌面通知，请在系统通知中允许本应用（设置 › 系统 › 通知）。</li>
+        </ol>
+      </div>
+    </div>
+    <div class="anno anno-block">入口：网页页脚「下载 Windows 客户端」（客户端内不显示该入口）；客户端「发现新版本」弹窗的「下载」在系统默认浏览器中打开本页（REQ-044 规则 1、6）。手机宽度访问时显示提示，不提供下载按钮。</div>
+  </main>
+
+  <div id="shell-footer"></div>
+</div></div>
+
+<script src="assets/proto.js"></script>
+<script src="assets/buyer-widgets.js"></script>
+<script>
+Proto.init({
+  end: 'buyer',
+  id: 'PG-060', name: 'Windows 客户端下载页', reqs: 'REQ-044（规则 1、C-06 安装说明）', sprint: 'S4',
+  nav: '',
+  states: [['normal', '电脑访问'], ['mobile', '手机访问'], 'loading', 'error'],
+  guide: null
+});
+</script>
+</body>
+</html>

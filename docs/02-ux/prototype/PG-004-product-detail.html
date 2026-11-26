@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PG-004 商品详情页 — 端溪麻子坑 蝠寿双全随形砚</title>
+<!-- 质量样板页（总体设计 V0.1）：第二部分各分包可参照本页的结构、标注密度、状态覆盖和示例数据写法。
+     分包 A V0.1（2026-11-21）修改：① 左栏图片列改为 min(460px, 42%)、按钮组允许换行（主体 768–880px 不溢出）；
+     ② 新增「已售罄（S2）」状态；③ 店铺名可点击进入 PG-005（REQ-007 规则 2）；④ 手机宽度下标准品点「加入购物车」也弹出 L2；
+     ⑤ 标准品立即购买跳转改为 PG-011-checkout.html#state=standard。说明见 docs/02-ux/pages/buyer-trade.md「PG-004」。
+     分包 A V0.2（2026-11-24）：标签行「商家承诺：图片均为该件实物拍摄」（PM-B13）；标准品「尺寸」为单一类目属性、各规格尺寸写进规格值（PM-B02）；
+     已下架状态的导购上下文传 removed（PJ-02）。1280 × 720 窗口外框（可视区约 600px）下的位置校核见分册 PG-004。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<link rel="stylesheet" href="assets/buyer-widgets.css">
+<style>
+  /* 左栏图片列最宽 460px，主体较窄时按比例收缩（主体 768px 时约 300px），右栏不少于约 390px（ux-spec 6.16，分包 A V0.1 修改） */
+  .pd-top { display: grid; grid-template-columns: min(460px, 42%) minmax(0, 1fr); gap: 28px; align-items: start; }
+  .pd-main-img { aspect-ratio: 1 / 1; cursor: zoom-in; font-size: 14px; }
+  .pd-thumbs { display: flex; gap: 8px; margin-top: 8px; overflow-x: auto; }
+  .pd-thumbs .img-ph { width: 68px; height: 68px; flex: none; cursor: pointer; font-size: 11px; }
+  .pd-thumbs .img-ph.on { outline: 2px solid #000; outline-offset: 1px; }
+  .pd-name { font-size: 22px; margin: 0 0 6px; }
+  .pd-tags { margin-bottom: 10px; }
+  .pd-price { border: 1px solid var(--c-line); background: var(--c-fill2); padding: 12px 14px; margin-bottom: 12px; border-radius: var(--radius); }
+  .pd-price .lb { color: var(--c-sub); font-size: 12px; margin-right: 8px; }
+  .pd-price .notice-strong, .pd-price .notice { margin: 10px 0 0; }
+  .pd-line { font-size: 13px; color: var(--c-sub); margin-bottom: 12px; }
+  .pd-actions { display: flex; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+  .pd-actions .btn-lg { min-width: 160px; }
+  .pd-quick { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 10px 0; border-top: 1px dashed var(--c-line); }
+  .pd-shop { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px dashed var(--c-line); font-size: 13px; }
+  .pd-anchor { position: sticky; top: 56px; z-index: 50; background: #fff; border: 1px solid var(--c-line); display: flex; gap: 4px; margin: 20px 0 12px; }
+  .pd-anchor a { padding: 8px 16px; text-decoration: none; }
+  .pd-anchor a:first-child { font-weight: bold; border-bottom: 3px solid #000; }
+  .story-kv { grid-template-columns: 110px 1fr; font-size: 14px; }
+  .story-imgs { display: flex; gap: 8px; margin-top: 12px; }
+  .story-imgs .img-ph { width: 120px; height: 90px; }
+  .sku-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .sku-row .lb { width: 40px; color: var(--c-sub); font-size: 13px; }
+  .sku { border: 1px solid #777; background: #fff; padding: 3px 12px; cursor: pointer; font: 13px var(--font); border-radius: 2px; }
+  .sku.on { border: 2px solid #000; font-weight: bold; }
+  .sku[disabled] { border-style: dashed; color: #aaa; cursor: not-allowed; }
+  .stepper { display: inline-flex; border: 1px solid #777; }
+  .stepper button { width: 30px; border: 0; background: #f2f2f2; cursor: pointer; }
+  .stepper input { width: 44px; text-align: center; border: 0; border-left: 1px solid #ccc; border-right: 1px solid #ccc; height: 28px; }
+  .viewer { position: absolute; inset: 0; background: rgba(0,0,0,.92); display: flex; flex-direction: column; color: #fff; }
+  .viewer-bar { display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; }
+  .viewer-bar .btn { background: transparent; color: #fff; border-color: #aaa; }
+  .viewer-stage { flex: 1; overflow: auto; display: flex; align-items: center; justify-content: center; position: relative; }
+  .viewer-img { width: 520px; height: 520px; transition: transform .2s; transform-origin: center; flex: none; }
+  .viewer-nav { position: absolute; top: 50%; transform: translateY(-50%); background: rgba(255,255,255,.15); border: 1px solid #aaa; color: #fff; width: 44px; height: 64px; font-size: 22px; cursor: pointer; }
+  .viewer-nav.prev { left: 16px; } .viewer-nav.next { right: 16px; }
+  @container device (max-width: 767px) {
+    .pd-top { grid-template-columns: 1fr; gap: 12px; }
+    .pd-name { font-size: 18px; }
+    .pd-anchor { top: 48px; overflow-x: auto; white-space: nowrap; }
+    .pd-anchor a { padding: 8px 10px; }
+    .story-kv { grid-template-columns: 88px 1fr; font-size: 13px; }
+    .viewer-img { width: 92%; height: auto; aspect-ratio: 1 / 1; }
+    .b-bottombar .btn-lg { padding: 0 14px; font-size: 15px; }
+    .b-bottombar .mini { display: flex; flex-direction: column; align-items: center; font-size: 11px; border: 0; background: none; padding: 0 4px; cursor: pointer; text-decoration: none; }
+  }
+</style>
+</head>
+<body>
+<div class="device"><div class="device-scroll">
+  <div id="shell-header"></div>
+
+  <main class="b-main">
+    <!-- ======== 已下架 / 违规下架 / 店铺冻结：整页只显示「该商品已下架」（REQ-005 规则 4，REQ-042 规则 2a） ======== -->
+    <div class="ps" data-state="offshelf"><div class="ps-ico">—</div><div class="ps-title">该商品已下架</div><div class="ps-desc">&nbsp;</div><div class="ps-actions"><a class="btn" href="PG-002-category.html#cat=yan">看看其他砚台</a></div>
+      <div class="anno mt16">不显示价格、购买按钮和文化故事；导购上下文自动解除并提示「该商品已下架」（REQ-016）</div></div>
+    <!-- ======== 不存在（含已删除、篡改标识） ======== -->
+    <div class="ps" data-state="notfound"><div class="ps-ico">?</div><div class="ps-title">商品不存在</div><div class="ps-desc">链接可能已失效</div><div class="ps-actions"><a class="btn btn-primary" href="PG-001-home.html">返回首页</a></div></div>
+    <!-- ======== 加载中 / 加载失败 ======== -->
+    <div data-state="loading"><div class="pd-top"><div class="sk" style="height:460px"></div><div><div class="sk h40 w80"></div><div class="sk w40"></div><div class="sk h120"></div><div class="sk h40 w60"></div></div></div></div>
+    <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">网络或服务异常</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+
+    <!-- ======== 正常内容（在售 / 已锁定 / 已售出 / 标准品 / 无生效档案） ======== -->
+    <div data-state="normal locked sold standard soldout noarchive">
+      <div class="b-breadcrumb"><a href="PG-001-home.html">首页</a> &gt; <a href="PG-002-category.html#cat=yan">砚台</a> &gt; <span data-state="normal locked sold noarchive">端溪麻子坑 蝠寿双全随形砚</span><span data-state="standard soldout">歙石 · 金星罗纹门字砚</span></div>
+
+      <div class="pd-top">
+        <!-- 左：图片轮播（REQ-005 规则 2 看图） -->
+        <div>
+          <div class="img-ph pd-main-img" id="main-img" data-open="pd-viewer" title="点击全屏查看"><span id="main-img-label">实物图 1 / 5 · 正面（点击全屏查看）</span></div>
+          <div class="pd-thumbs" id="thumbs"></div>
+          <div class="anno anno-block mt8">点击主图进入全屏查看（PG-004-L1），可左右切换、放大到原图；手机宽度下左右滑动切换、双指缩放（设备模拟的触控模拟下验收，REQ-005-AC5）。单张图加载失败时该位置显示占位与「点击重试」。有视频时第 1 位为视频（0–1 个）。</div>
+        </div>
+
+        <!-- 右：商品信息 -->
+        <div>
+          <h1 class="pd-name" data-state="normal locked sold noarchive">端溪麻子坑 蝠寿双全随形砚</h1>
+          <h1 class="pd-name" data-state="standard soldout">歙石 · 金星罗纹门字砚</h1>
+          <div class="pd-tags row">
+            <span class="tag tag-dark" data-state="normal locked sold noarchive">孤品</span>
+            <span class="tag" data-state="normal noarchive standard">在售</span>
+            <span class="tag tag-dark" data-state="locked">已被拍下</span>
+            <span class="tag tag-dark" data-state="sold">已售出</span>
+            <span class="tag tag-dark" data-state="soldout">已售罄</span>
+            <span class="small weak" data-state="normal locked sold noarchive">一物一图一价 · 商家承诺：图片均为该件实物拍摄</span>
+          </div>
+
+          <!-- 价格区块：孤品提示必须在本区块内、「立即购买」之前，1280×720 不滚动可见（REQ-005 规则 5） -->
+          <div class="pd-price">
+            <div data-state="normal locked sold noarchive"><span class="lb">价格</span><span class="price-lg">¥6,800.00</span></div>
+            <div data-state="standard soldout"><span class="lb">价格</span><span class="price-lg" id="std-price">¥280.00 起</span> <span class="small" id="std-stock"></span></div>
+            <div class="notice-strong" data-state="normal locked sold noarchive">孤品 · 不支持七天无理由退货（商品存在质量问题时仍可申请售后）</div>
+            <div class="notice" data-state="locked">已被拍下，等待付款；若对方未按时付款，将重新开放购买</div>
+            <div class="notice" data-state="sold">已售出</div>
+            <div class="notice" data-state="soldout">已售罄（全部规格的可售库存都为 0）</div>
+          </div>
+
+          <!-- 规格与数量（标准品，Sprint 2，REQ-009 规则 5） -->
+          <div data-state="standard" class="d-only">
+            <div class="sku-row"><span class="lb">尺寸</span><button class="sku" data-sku="size" data-v="4 寸">4 寸（133×90×20 毫米）</button><button class="sku" data-sku="size" data-v="6 寸">6 寸（200×133×25 毫米）</button></div>
+            <div class="sku-row"><span class="lb">石种</span><button class="sku" data-sku="stone" data-v="歙石">歙石</button><button class="sku" disabled title="已售罄">端石（已售罄）</button></div>
+            <div class="sku-row"><span class="lb">数量</span><span class="stepper"><button>−</button><input value="1" maxlength="2"><button>+</button></span><span class="small weak">上限为所选规格的可售库存且不超过 99</span></div>
+          </div>
+
+          <div class="pd-line">配送：全场包邮 · 仅配送中国大陆<span data-state="standard soldout"> ｜ 售后：支持七天无理由退货</span></div>
+
+          <!-- 购买按钮（桌面）；手机宽度改为底部固定栏 -->
+          <div class="pd-actions d-only" data-state="normal noarchive standard">
+            <button class="btn btn-primary btn-lg" data-login-required onclick="buyNow()">立即购买</button>
+            <button class="btn btn-lg" data-login-required onclick="addCart()">加入购物车<span class="sprint">S2</span></button>
+          </div>
+          <div class="d-only" data-state="locked soldout">
+            <div class="pd-actions"><button class="btn btn-primary btn-lg" disabled>立即购买</button><button class="btn btn-lg" disabled>加入购物车</button></div>
+          </div>
+          <div class="anno anno-block d-only" data-state="normal">游客点击「立即购买」先弹登录框（PG-050），登录后直接进入确认订单页（REQ-001-AC6）。<a onclick="simulateTaken()">模拟：停留期间被他人拍下</a></div>
+
+          <!-- 导购入口与快捷问题（Sprint 1B，REQ-016 规则 1、6）；G-1 演示第 1 步从这里开始 -->
+          <div class="pd-quick" data-state="normal locked sold noarchive standard soldout">
+            <button class="btn btn-sm" onclick="BuyerWidgets.guide.open()">问问导购<span class="sprint">1B</span></button>
+            <span data-state="normal locked sold noarchive" class="row">
+              <button class="gp-chip" onclick="BuyerWidgets.guide.open({ask:'石品有什么讲究？'})">石品有什么讲究？</button>
+              <button class="gp-chip" onclick="BuyerWidgets.guide.open({ask:'雕刻题材有什么寓意？'})">雕刻题材有什么寓意？</button>
+              <button class="gp-chip" onclick="BuyerWidgets.guide.open({ask:'适合送给什么人？'})">适合送给什么人？</button>
+            </span>
+            <span data-state="standard soldout" class="small weak">（同为砚台类，快捷问题相同）</span>
+          </div>
+
+          <!-- 店铺（进店、联系商家 Sprint 3） -->
+          <div class="pd-shop">
+            <div class="img-ph avatar"><span>Logo</span></div>
+            <div class="grow"><a class="plain" href="PG-005-shop.html" title="进入店铺主页（S3，REQ-007 规则 2）"><b>墨石斋</b></a> <span class="tag">客服在线</span><span class="sprint">S3</span><div class="small weak">客服时间：每日 9:00–21:00</div></div>
+            <a class="btn btn-sm" href="PG-005-shop.html">进店逛逛<span class="sprint">S3</span></a>
+            <a class="btn btn-sm" href="PG-042-chat.html#shop=moshizhai&product=G1" data-login-required>联系商家<span class="sprint">S3</span></a>
+          </div>
+        </div>
+      </div>
+
+      <!-- 页内锚点导航 -->
+      <div class="pd-anchor"><a onclick="jump('culture-story')">文化故事</a><a onclick="jump('pd-attrs')">商品参数</a><a onclick="jump('pd-service')">售后与配送</a><a onclick="jump('pd-desc')">商品描述</a></div>
+
+      <!-- 文化故事：只展示生效中的文化档案版本（REQ-005 规则 3、REQ-014 规则 4）；导购来源链接定位到此处 -->
+      <div class="card" id="culture-story">
+        <div class="card-title">文化故事 <span class="small weak">内容来自经平台审核的商品文化档案</span></div>
+        <div data-state="noarchive" class="ps ps-inline"><div class="ps-title">商家暂未提供文化档案</div><div class="ps-desc">可以问问 AI 导购了解通用砚文化知识</div></div>
+        <div data-state="normal locked sold standard soldout">
+          <dl class="kv story-kv">
+            <dt>石种与产地</dt><dd><span data-state="normal locked sold">端石，产自广东肇庆</span><span data-state="standard soldout">歙石，产自江西婺源</span></dd>
+            <dt>坑口</dt><dd><span data-state="normal locked sold">麻子坑</span><span data-state="standard soldout">—（商家未填写）</span></dd>
+            <dt>石品花纹</dt><dd><span data-state="normal locked sold">鱼脑冻、蕉叶白、火捺。砚堂中部有一片鱼脑冻，四周环绕蕉叶白，砚额近边处可见火捺。</span><span data-state="standard soldout">金星、罗纹</span></dd>
+            <dt>形制</dt><dd><span data-state="normal locked sold">随形</span><span data-state="standard soldout">门字砚</span></dd>
+            <dt>雕刻题材</dt><dd><span data-state="normal locked sold">五福捧寿</span><span data-state="standard soldout">素池（无雕饰）</span></dd>
+            <dt>寓意说明</dt><dd><span data-state="normal locked sold">砚额雕五只蝙蝠环绕寿桃，蝠与「福」谐音，寓意福寿双全。</span><span data-state="standard soldout">—</span></dd>
+            <dt>作者 / 匠人</dt><dd data-state="normal locked sold">梁砚生 · 肇庆端砚雕刻从业二十余年（示例人物，虚构）</dd><dd data-state="standard soldout">—</dd>
+            <dt>创作故事</dt><dd data-state="normal locked sold">选料时保留石材的天然轮廓，依石形开出砚堂；石面上方有一处天然凸起，顺势雕作寿桃，五只蝙蝠环绕其间。</dd><dd data-state="standard soldout">—</dd>
+            <dt>工艺说明</dt><dd data-state="normal locked sold">手工雕刻，砚堂经细磨，表面上蜡。</dd><dd data-state="standard soldout">机制坯、手工修整。</dd>
+            <dt>使用与保养</dt><dd>用后及时以清水洗净墨渍，避免暴晒和骤冷骤热；不用时砚堂保持少量清水或涂薄油养护。</dd>
+          </dl>
+          <div class="story-imgs" data-state="normal locked sold"><div class="img-ph"><span>档案配图 · 鱼脑冻特写</span></div><div class="img-ph"><span>档案配图 · 蝙蝠雕工</span></div></div>
+          <div class="anno anno-block mt8">商家修订版本审核期间仍展示原生效版本；版本被下线或商品无生效档案时显示「商家暂未提供文化档案」（切换「无生效档案」状态查看）。档案内容变化后 5 分钟内本区块随之变化（NFR-005）。</div>
+        </div>
+      </div>
+
+      <!-- 类目属性 -->
+      <div class="card" id="pd-attrs">
+        <div class="card-title">商品参数</div>
+        <dl class="kv" data-state="normal locked sold noarchive">
+          <dt>类目</dt><dd>砚台</dd><dt>石种</dt><dd>端石</dd><dt>尺寸</dt><dd>长 220 × 宽 160 × 高 35 毫米</dd>
+          <dt>重量</dt><dd>1350 克</dd><dt>形制</dt><dd>随形</dd><dt>是否配砚盒</dt><dd>是</dd>
+        </dl>
+        <dl class="kv" data-state="standard soldout">
+          <dt>类目</dt><dd>砚台</dd><dt>石种</dt><dd>歙石</dd><dt>尺寸</dt><dd>长 200 × 宽 133 × 高 25 毫米<span class="small weak">（类目属性只有一个尺寸，按最大规格填写；各规格尺寸见规格值）</span></dd><dt>是否配砚盒</dt><dd>否</dd>
+        </dl>
+      </div>
+
+      <!-- 售后与配送说明（REQ-005 规则 1、5、6：以商品「七天无理由」属性为准） -->
+      <div class="card" id="pd-service">
+        <div class="card-title">售后与配送</div>
+        <dl class="kv">
+          <dt>配送</dt><dd>包邮，仅配送中国大陆</dd>
+          <dt>七天无理由</dt><dd><b data-state="normal locked sold noarchive">不支持七天无理由退货</b><b data-state="standard soldout">支持七天无理由退货</b></dd>
+          <dt>售后说明</dt><dd><span data-state="normal locked sold noarchive">孤品购买时须勾选确认。商品与描述不符、破损或瑕疵、少件或错发，或未收到货时，可在确认收货后 7 天内申请售后。</span><span data-state="standard soldout">确认收货后 7 天内可申请退货退款或仅退款。</span></dd>
+        </dl>
+      </div>
+
+      <!-- 商品描述（导购不读取商品描述，REQ-017 规则 1） -->
+      <div class="card" id="pd-desc">
+        <div class="card-title">商品描述</div>
+        <p>此砚选用麻子坑石料，石质细腻，下墨均匀。砚背保留天然石皮，配酸枝木砚盒。适合书房案头日常使用或收藏陈设。</p>
+        <div class="row"><div class="img-ph" style="width:240px;height:160px"><span>描述配图 1</span></div><div class="img-ph" style="width:240px;height:160px"><span>描述配图 2</span></div></div>
+        <div class="anno anno-block mt8">商品描述由商家自由编写、不经审核，不属于知识库；导购不读取、不复述其中内容。</div>
+      </div>
+    </div>
+  </main>
+
+  <div id="shell-footer"></div>
+
+  <!-- 手机底部固定栏：立即购买不被遮挡（REQ-005-AC5、NFR-016） -->
+  <div class="b-bottombar" data-state="normal noarchive standard">
+    <a class="mini" href="PG-042-chat.html" data-login-required>客服<br><span class="sprint">S3</span></a>
+    <button class="mini" onclick="BuyerWidgets.guide.open()">导购</button>
+    <button class="btn btn-lg grow" data-login-required onclick="addCart(true)">加入购物车</button>
+    <button class="btn btn-primary btn-lg grow" data-login-required onclick="buyNow(true)">立即购买</button>
+  </div>
+  <div class="b-bottombar" data-state="locked"><button class="mini" onclick="BuyerWidgets.guide.open()">导购</button><button class="btn btn-primary btn-lg grow" disabled>已被拍下</button></div>
+  <div class="b-bottombar" data-state="soldout"><button class="mini" onclick="BuyerWidgets.guide.open()">导购</button><button class="btn btn-primary btn-lg grow" disabled>已售罄</button></div>
+
+  <!-- PG-004-L1 全屏看图 -->
+  <div class="ov" id="pd-viewer"><div class="viewer">
+    <div class="viewer-bar"><span id="v-count">1 / 5 · 正面</span>
+      <span class="row d-only"><button class="btn btn-sm" onclick="zoom(-1)">缩小</button><button class="btn btn-sm" onclick="zoom(1)">放大</button><button class="btn btn-sm" onclick="zoom(0)">原图 1:1</button></span>
+      <button class="btn btn-sm" data-close>关闭 ×</button></div>
+    <div class="viewer-stage" onwheel="event.preventDefault(); zoom(event.deltaY < 0 ? 1 : -1)">
+      <div class="img-ph viewer-img" id="v-img"><span>实物图 1 / 5（原图 3000 × 3000）</span></div>
+      <button class="viewer-nav prev" onclick="slide(-1)">‹</button><button class="viewer-nav next" onclick="slide(1)">›</button>
+    </div>
+    <div class="center small" style="padding:8px">网页端：滚轮或「放大」按钮放大到原图；手机：左右滑动切换、双指缩放 · 按 Esc 关闭</div>
+  </div></div>
+
+  <!-- PG-004-L2 规格选择面板（手机，标准品，Sprint 2） -->
+  <div class="ov" id="pd-sku-sheet"><div class="mask"></div><div class="sheet"><div class="drawer-hd">选择规格<button class="x-btn" data-close>×</button></div>
+    <div class="drawer-bd">
+      <div class="row mb16"><div class="img-ph" style="width:72px;height:72px"><span>规格图</span></div><div><div class="price">¥360.00</div><div class="small">仅剩 3 件</div></div></div>
+      <div class="sku-row"><span class="lb">尺寸</span><button class="sku">4 寸（133×90×20 毫米）</button><button class="sku on">6 寸（200×133×25 毫米）</button></div>
+      <div class="sku-row"><span class="lb">石种</span><button class="sku on">歙石</button><button class="sku" disabled>端石（已售罄）</button></div>
+      <div class="sku-row"><span class="lb">数量</span><span class="stepper"><button>−</button><input value="1"><button>+</button></span></div>
+    </div>
+    <div class="drawer-ft"><button class="btn btn-primary btn-lg btn-block" onclick="sheetOk()">确定</button></div>
+  </div></div>
+</div></div>
+
+<script src="assets/proto.js"></script>
+<script src="assets/buyer-widgets.js"></script>
+<script>
+var IMGS = ['正面', '背面', '侧面', '砚堂特写', '石品特写 · 鱼脑冻'], cur = 0, scale = 1, taken = false;
+var CTX_G1 = { type: 'product', name: '端溪麻子坑 蝠寿双全随形砚', category: '砚台' };
+var CTX_S1 = { type: 'product', name: '歙石 · 金星罗纹门字砚', category: '砚台' };
+function renderThumbs() {
+  document.getElementById('thumbs').innerHTML = IMGS.map(function (n, i) {
+    return '<div class="img-ph' + (i === cur ? ' on' : '') + '" onclick="pick(' + i + ')"><span>' + (i + 1) + '</span></div>'; }).join('');
+  document.getElementById('main-img-label').textContent = '实物图 ' + (cur + 1) + ' / ' + IMGS.length + ' · ' + IMGS[cur] + '（点击全屏查看）';
+  document.getElementById('v-count').textContent = (cur + 1) + ' / ' + IMGS.length + ' · ' + IMGS[cur];
+  document.querySelector('#v-img span').textContent = '实物图 ' + (cur + 1) + ' / ' + IMGS.length + ' · ' + IMGS[cur] + '（原图 3000 × 3000）';
+}
+function pick(i) { cur = i; renderThumbs(); }
+function slide(d) { cur = (cur + d + IMGS.length) % IMGS.length; scale = 1; zoom(); renderThumbs(); }
+function zoom(d) { if (d === 0) scale = 3; else if (d) scale = Math.min(3, Math.max(1, scale + d * 0.5)); document.getElementById('v-img').style.transform = 'scale(' + scale + ')'; }
+function jump(id) { document.getElementById(id).scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+function simulateTaken() { taken = true; Proto.toast('已模拟：其他买家刚刚拍下了这件孤品，现在点击「立即购买」'); }
+function buyNow(mobile) {
+  if (taken) { Proto.toast('该孤品已被其他买家拍下', 'err'); Proto.setState('locked'); taken = false; return; }   /* REQ-005 异常与边界、REQ-010 */
+  if (Proto.state() === 'standard') {
+    if (mobile) { sheetMode = 'buy'; return Proto.open('pd-sku-sheet'); }   /* PG-004-L2 */
+    if (!document.querySelector('.sku.on[data-sku="size"]') || !document.querySelector('.sku.on[data-sku="stone"]')) return Proto.toast('请选择规格', 'err');
+    return location.href = 'PG-011-checkout.html#state=standard';
+  }
+  location.href = 'PG-011-checkout.html';
+}
+/* 加入购物车（S2，REQ-025）：标准品须先选规格；其他结果文案：「该孤品已在购物车中」「购物车已满（50 件），请先清理」「已达库存上限」 */
+var sheetMode = 'buy';
+function addCart(mobile) {
+  if (Proto.state() === 'standard') {
+    if (mobile) { sheetMode = 'cart'; return Proto.open('pd-sku-sheet'); }
+    if (!document.querySelector('.sku.on[data-sku="size"]') || !document.querySelector('.sku.on[data-sku="stone"]')) return Proto.toast('请选择规格', 'err');
+  }
+  Proto.toast('已加入购物车', 'ok');
+}
+function sheetOk() {
+  if (sheetMode === 'cart') { Proto.close('pd-sku-sheet'); return Proto.toast('已加入购物车', 'ok'); }
+  location.href = 'PG-011-checkout.html#state=standard';
+}
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('.sku[data-sku]'); if (!b) return;
+  document.querySelectorAll('.sku[data-sku="' + b.getAttribute('data-sku') + '"]').forEach(function (x) { x.classList.toggle('on', x === b); });
+  if (document.querySelector('.sku.on[data-sku="size"]') && document.querySelector('.sku.on[data-sku="stone"]')) {
+    var six = document.querySelector('.sku.on[data-sku="size"]').getAttribute('data-v') === '6 寸';
+    document.getElementById('std-price').textContent = six ? '¥360.00' : '¥280.00';
+    document.getElementById('std-stock').textContent = six ? '仅剩 3 件' : '有货';
+  }
+});
+Proto.init({
+  end: 'buyer',
+  id: 'PG-004', name: '商品详情页（质量样板）', reqs: 'REQ-005、REQ-010、REQ-014、REQ-016、REQ-009、REQ-025、REQ-007、REQ-024、REQ-042', sprint: '1A',
+  nav: 'yan',
+  states: [['normal', '在售孤品'], ['locked', '已锁定'], ['sold', '已售出'], ['noarchive', '无生效档案'], ['standard', '标准品（S2）'], ['soldout', '已售罄（S2）'], ['offshelf', '已下架'], ['notfound', '不存在'], 'loading', 'error'],
+  guide: CTX_G1,
+  onState: function (s) {
+    /* 已下架（含违规下架、店铺冻结）：上下文传 removed，导购面板自动解除并提示「该商品已下架」（REQ-016 异常与边界，PJ-02） */
+    Proto.cfg.guide = (s === 'standard' || s === 'soldout') ? CTX_S1 : s === 'offshelf' ? { type: 'product', name: CTX_G1.name, category: '砚台', removed: '该商品已下架' } : (s === 'notfound' || s === 'loading' || s === 'error') ? null : CTX_G1;
+    renderThumbs();
+  }
+});
+</script>
+</body>
+</html>

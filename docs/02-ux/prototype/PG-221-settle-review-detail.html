@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PG-221 入驻审核详情 — 歙韵堂</title>
+<!-- 分包 D · ops。说明见 docs/02-ux/pages/ops.md「PG-221」。整页 Sprint 3。入驻资料字段与 C 的 PG-103 一致（C 主责）。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<style>
+  .review-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
+  .review-side { position: sticky; top: calc(var(--pa-h) + var(--a-top-h) + 12px); }
+  .checklist { padding-left: 0; list-style: none; font-size: 13px; }
+  .checklist li { margin-bottom: 6px; }
+  .pics { display: flex; gap: 8px; flex-wrap: wrap; }
+  .pics .img-ph { width: 120px; height: 90px; cursor: zoom-in; font-size: 11px; }
+  .result { border: 1px solid var(--c-line); background: var(--c-fill2); padding: 10px 12px; font-size: 13px; margin-bottom: 10px; }
+  .result b { display: block; margin-bottom: 4px; }
+  .ops-tbl td:nth-child(1) { white-space: nowrap; width: 150px; }
+  .viewer { position: absolute; inset: 0; background: rgba(0,0,0,.9); display: flex; flex-direction: column; color: #fff; }
+  .viewer-bar { display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; }
+  .viewer-bar .btn { background: transparent; color: #fff; border-color: #aaa; }
+  .viewer-stage { flex: 1; display: flex; align-items: center; justify-content: center; gap: 16px; }
+  .viewer-stage .img-ph { width: 560px; height: 400px; }
+</style>
+</head>
+<body>
+<div id="shell-top"></div>
+<nav id="shell-side"></nav>
+
+<main class="a-main">
+  <div class="a-crumb"><a href="PG-202-ops-home.html">首页</a> / <a href="PG-220-settle-review.html">入驻审核</a> / 审核详情</div>
+  <div class="a-head" data-state="normal approved rejected withdrawn conflict"><h1>歙韵堂 · 入驻申请<span class="sprint">S3</span></h1><span class="anno">原型以「歙韵堂」演示各审核状态</span></div>
+
+  <div class="notice-warn" data-state="withdrawn">申请已撤回。申请人已撤回该申请（申请回到草稿），审核按钮不可用。</div>
+  <div class="notice-warn" data-state="conflict">该申请已被处理（运营管理员（ops02）于 2026-11-21 15:09:40 先提交了结论「通过」），页面已刷新为最新状态。</div>
+
+  <div class="review-grid" data-state="normal approved rejected withdrawn conflict">
+    <div>
+      <div class="card">
+        <div class="card-title"><span>申请概要</span><span id="st-tag"></span></div>
+        <dl class="kv kv-3">
+          <dt>店铺名称</dt><dd><b>歙韵堂</b></dd><dt>申请账号</dt><dd>139****6688</dd><dt>提交时间</dt><dd>2026-11-19 16:20:05 · 第 1 次提交</dd>
+        </dl>
+      </div>
+      <div class="card">
+        <div class="card-title">主体与联系人</div>
+        <dl class="kv kv-3">
+          <dt>主营类目</dt><dd>砚台、案头摆件</dd><dt>主体类型</dt><dd>个体工商户</dd><dt>主体名称</dt><dd>婺源县歙韵堂砚雕工作室</dd>
+          <dt>联系人</dt><dd>汪砚青</dd><dt>联系手机</dt><dd>139****6688</dd><dt></dt><dd></dd>
+        </dl>
+      </div>
+      <div class="card">
+        <div class="card-title">资质证明 <span class="small weak">按申请人实际上传张数展示（每项 1–3 张，带序号）· 演示环境只使用示例图片（C-05）· 点击查看大图（PG-221-L1）</span></div>
+        <dl class="kv">
+          <dt>营业执照（1 张）</dt><dd><div class="pics"><div class="img-ph" data-pic="0"><span>营业执照 1 / 1（示例图片）</span></div></div></dd>
+          <dt>经营者身份证明（2 张）</dt><dd><div class="pics"><div class="img-ph" data-pic="1"><span>经营者身份证明 1 / 2（示例）</span></div><div class="img-ph" data-pic="2"><span>经营者身份证明 2 / 2（示例）</span></div></div></dd>
+        </dl>
+      </div>
+      <div class="card">
+        <div class="card-title">店铺与作品</div>
+        <dl class="kv"><dt>工作室 / 匠人介绍</dt><dd>歙韵堂位于江西婺源，由汪砚青与两位学徒共同经营，主要制作歙石砚台与小件石雕摆件。工作室选用婺源本地歙石，擅长罗纹、金星等石品的设计取材，作品以素池门字砚和随形砚为主，也承接少量书房案头摆件。（示例内容，124 字）</dd>
+          <dt>代表作品图</dt><dd><div class="pics">
+            <div class="img-ph" data-pic="3"><span>罗纹山水砚</span></div><div class="img-ph" data-pic="4"><span>金星门字砚</span></div><div class="img-ph" data-pic="5"><span>眉纹随形砚</span></div><div class="img-ph" data-pic="6"><span>鱼子纹镇纸</span></div>
+          </div><div class="small weak mt8">共 4 张（要求 3–9 张）</div></dd></dl>
+      </div>
+      <div class="card">
+        <div class="card-title">退货与收款</div>
+        <dl class="kv">
+          <dt>退货地址</dt><dd>汪砚青 · 139****6688 · 江西省 上饶市 婺源县（详细地址已隐藏）</dd>
+          <dt>收款账户</dt><dd>户名 婺源县歙韵堂砚雕工作室 · 开户行 示例银行婺源支行 · 账号尾号 6688<div class="small weak">演示期示例数据，系统不做真实校验，也不打款</div></dd>
+          <dt>入驻协议</dt><dd>已勾选同意《商家入驻协议》· 2026-11-19 16:19:58 <a href="PG-054-agreement.html#doc=settle" target="_blank">查看协议</a></dd>
+        </dl>
+      </div>
+      <div class="card">
+        <div class="card-title">操作记录 <span class="small weak">按时间倒序（REQ-040 规则 5）</span></div>
+        <table class="tbl ops-tbl"><thead><tr><th>时间</th><th>操作人</th><th>操作</th><th>说明</th></tr></thead><tbody id="op-rows"></tbody></table>
+      </div>
+    </div>
+
+    <div class="card review-side">
+      <div class="card-title">审核要点</div>
+      <ol class="checklist">
+        <li>1. 资质图片清晰，且与主体名称一致</li>
+        <li>2. 主营类目在平台范围内（砚台 / 石茶盘（茶海）/ 案头摆件）</li>
+        <li>3. 不经营古砚或文物</li>
+        <li>4. 店铺名称和介绍不冒用未经证实的称号或机构名义（如「官方」「博物馆」「非遗传承人」），确有此类身份的须在资质中提供证明</li>
+      </ol>
+      <hr>
+      <div data-state="normal">
+        <div class="row"><button class="btn btn-primary" onclick="approve()">通过</button><button class="btn btn-danger" onclick="reject()">驳回</button></div>
+        <div class="small weak mt8">通过后店铺开通为「营业中」，申请资料中的店铺信息成为店铺初始信息。</div>
+      </div>
+      <div data-state="withdrawn conflict">
+        <div class="row"><button class="btn btn-primary" disabled>通过</button><button class="btn btn-danger" disabled>驳回</button></div>
+        <div class="disabled-reason mt8" data-state="withdrawn">申请已撤回</div>
+        <div class="disabled-reason mt8" data-state="conflict">该申请已被处理</div>
+      </div>
+      <div class="result mt16" data-state="conflict"><b>已通过</b>运营管理员（ops02）· 2026-11-21 15:09:40</div>
+      <div data-state="approved">
+        <div class="result"><b>已通过 · 店铺已开通（营业中）</b>运营管理员（admin）· 2026-11-21 15:10:00<br>申请人重新登录后可使用商家后台全部功能，并收到站内消息。</div>
+        <div class="col"><a class="btn" href="PG-005-shop.html#shop=xiyuntang" target="_blank">查看店铺主页（新窗口，暂无商品）</a><a class="btn" href="PG-241-shop-supervise.html">店铺监管</a></div>
+      </div>
+      <div data-state="rejected">
+        <div class="result"><b>已驳回</b><span id="rej-desc"></span></div>
+        <div class="small weak">申请人登录商家后台可看到该原因，修改后可重新提交，提交后回到「待审核」（REQ-039-AC4）。</div>
+      </div>
+    </div>
+  </div>
+
+  <div data-state="loading"><div class="review-grid"><div><div class="card"><div class="sk w40"></div><div class="sk h120"></div></div><div class="card"><div class="sk h120"></div></div></div><div class="card"><div class="sk h120"></div></div></div></div>
+  <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">网络或服务异常</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+  <div class="ps" data-state="notfound"><div class="ps-ico">?</div><div class="ps-title">申请不存在</div><div class="ps-desc">链接可能已失效</div><div class="ps-actions"><a class="btn btn-primary" href="PG-220-settle-review.html">返回列表</a></div></div>
+  <div class="ps" data-state="noauth"><div class="ps-ico">锁</div><div class="ps-title">登录已过期，请重新登录</div><div class="ps-desc">连续 2 小时没有操作已自动退出，登录后将回到本页</div><div class="ps-actions"><a class="btn btn-primary" href="PG-201-ops-login.html#state=expired&redirect=PG-221-settle-review-detail.html">重新登录</a></div></div>
+</main>
+
+<!-- PG-221-L1 资质图片查看（新增编号，建议并入 ux-spec 3.3） -->
+<div class="ov" id="l1-pic"><div class="viewer">
+  <div class="viewer-bar"><span id="pic-name"></span><span class="small">PG-221-L1 · 按 Esc 关闭</span><button class="btn btn-sm" data-close>关闭 ×</button></div>
+  <div class="viewer-stage"><button class="btn" onclick="pic(-1)">‹ 上一张</button><div class="img-ph"><span id="pic-label"></span></div><button class="btn" onclick="pic(1)">下一张 ›</button></div>
+</div></div>
+
+<script src="assets/proto.js"></script>
+<script>
+var A = '运营管理员（admin）', P = '申请人（歙韵堂）';
+var PICS = ['营业执照 1 / 1（示例图片）', '经营者身份证明 1 / 2（示例）', '经营者身份证明 2 / 2（示例）','代表作品 · 罗纹山水砚', '代表作品 · 金星门字砚', '代表作品 · 眉纹随形砚', '代表作品 · 鱼子纹镇纸'], pi = 0;
+var SUB = ['2026-11-19 16:20:05', P, '提交申请', '第 1 次提交'];
+var rejWhy = '营业执照不清晰';   /* ux-spec 6.13.1；REQ-040-AC2 */
+var TAGS = { normal: '<span class="tag">待审核</span>', approved: '<span class="tag">已通过</span>', rejected: '<span class="tag tag-dark">已驳回</span>', withdrawn: '<span class="tag tag-weak">草稿（已撤回）</span>', conflict: '<span class="tag">已通过</span>' };
+function LOG(s) {
+  return { normal: [SUB], approved: [['2026-11-21 15:10:00', A, '审核通过', '结论：通过；开通店铺「歙韵堂」（营业中）'], SUB],
+    rejected: [['2026-11-21 15:10:00', A, '驳回', '原因：' + rejWhy], SUB],
+    withdrawn: [['2026-11-21 15:08:12', P, '撤回', '申请回到草稿'], SUB],
+    conflict: [['2026-11-21 15:09:40', '运营管理员（ops02）', '审核通过', '结论：通过；开通店铺「歙韵堂」（营业中）'], SUB] }[s];
+}
+function paint(s) {
+  if (!TAGS[s]) return;
+  if (s === 'conflict') Proto.toast('该申请已被处理', 'err');
+  if (s === 'withdrawn') Proto.toast('申请已撤回', 'err');
+  document.getElementById('st-tag').innerHTML = TAGS[s];
+  document.getElementById('op-rows').innerHTML = LOG(s).map(function (r) { return '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td><td>' + r[2] + '</td><td>' + Proto.esc(r[3]) + '</td></tr>'; }).join('');
+  document.getElementById('rej-desc').innerHTML = A + ' · 2026-11-21 15:10:00<br>原因：' + Proto.esc(rejWhy);
+}
+function approve() {
+  Proto.confirm({ title: '确认通过入驻申请？', content: '通过后系统开通店铺「歙韵堂」（营业中），申请资料中的店铺信息成为店铺初始信息；申请人重新登录后可使用商家后台全部功能，并收到站内消息。', okText: '通过',
+    onOk: function () { Proto.setState('approved'); Proto.toast('已通过，店铺已开通', 'ok'); } });
+}
+function reject() {
+  Proto.confirm({ title: '驳回入驻申请', content: '驳回后申请人可按原因修改并重新提交。', okText: '确认驳回', danger: true,
+    reason: { label: '驳回原因', min: 5, max: 500, placeholder: '请填写驳回原因（5–500 字），例如：营业执照不清晰' },
+    onOk: function (r) { rejWhy = r; Proto.setState('rejected'); Proto.toast('已驳回', 'ok'); } });
+}
+function pic(d) { pi = (pi + d + PICS.length) % PICS.length; document.getElementById('pic-name').textContent = (pi + 1) + ' / ' + PICS.length + ' · ' + PICS[pi]; document.getElementById('pic-label').textContent = PICS[pi] + '（大图）'; }
+document.addEventListener('click', function (e) { var el = e.target.closest('[data-pic]'); if (!el) return; pi = +el.getAttribute('data-pic'); pic(0); Proto.open('l1-pic'); });
+Proto.init({
+  end: 'ops',
+  id: 'PG-221', name: '入驻审核详情', reqs: 'REQ-040；REQ-039-AC4', sprint: 'S3',
+  nav: 'PG-220',
+  states: [['normal', '待审核'], ['approved', '已通过'], ['rejected', '已驳回'], ['withdrawn', '申请已撤回'], ['conflict', '并发已处理'], ['notfound', '不存在'], 'loading', ['error', '加载失败'], 'noauth'],
+  onState: paint
+});
+</script>
+</body>
+</html>

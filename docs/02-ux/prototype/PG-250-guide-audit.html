@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PG-250 导购抽检</title>
+<!-- 分包 D · ops。说明见 docs/02-ux/pages/ops.md「PG-250」。反馈原因枚举与补充说明 ≤ 200 字由分包 B（PG-040）定义；抽检展示由本页定义（5.7）。整页 Sprint 4。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<style>
+  .tbl td, .tbl th { padding: 8px 8px; }
+  .tbl .meta { font-size: 12px; color: var(--c-sub); }
+  .tbl .q { max-width: 260px; }
+  .date { width: 140px; }
+  .drawer { width: 640px; }
+  .ai-flag { font-size: 12px; border-top: 1px dashed var(--c-line); margin-top: 6px; padding-top: 4px; color: var(--c-sub); }
+  .ai-bar { background: #333; color: #fff; font-size: 12px; padding: 3px 8px; margin-bottom: 8px; }
+  .src-list { font-size: 13px; padding-left: 18px; }
+  .ops-tbl td:nth-child(1) { white-space: nowrap; width: 140px; }
+</style>
+</head>
+<body>
+<div id="shell-top"></div>
+<nav id="shell-side"></nav>
+
+<main class="a-main">
+  <div class="a-crumb"><a href="PG-202-ops-home.html">首页</a> / 导购抽检</div>
+  <div class="a-head"><h1>导购抽检<span class="sprint">S4</span></h1></div>
+
+  <div data-state="normal sample fbempty">
+    <div class="tabs"><button data-tab="fb" id="tab-fb">买家反馈</button><button data-tab="sample" id="tab-sample">随机抽取</button></div>
+  </div>
+
+  <!-- 买家反馈 -->
+  <div data-state="normal fbempty">
+    <div class="filter-bar">
+      <label>反馈原因</label><select class="ipt" style="max-width:180px" id="f-reason"><option value="">全部</option><option>内容不准确</option><option>没有回答我的问题</option><option>来源不可信</option><option>其他</option></select>
+      <label>反馈时间</label><span class="row" style="gap:4px"><input class="ipt date" type="date" id="f-from"> 至 <input class="ipt date" type="date" id="f-to"></span>
+      <label>处理结果</label><select class="ipt ipt-sm" id="f-res"><option value="">全部</option><option value="未处理">未处理</option><option>核实无误</option><option>已修正知识库</option><option>其他</option></select>
+      <button class="btn btn-primary" id="btn-q">查询</button><button class="btn" id="btn-r">重置</button>
+    </div>
+  </div>
+  <div class="tbl-wrap" data-state="normal"><table class="tbl">
+    <thead><tr><th>反馈时间</th><th>买家标识</th><th>问题</th><th>上下文</th><th>反馈原因</th><th>补充说明</th><th>处理结果</th><th>操作</th></tr></thead>
+    <tbody id="fb-rows"></tbody></table></div>
+  <div class="pager" data-state="normal"><span class="weak" id="fb-total"></span><a class="is-disabled">上一页</a><a class="on">1</a><a class="is-disabled">下一页</a></div>
+  <div class="ps" data-state="fbempty"><div class="ps-ico">空</div><div class="ps-title">暂无反馈</div><div class="ps-desc">买家在导购回答下点「没用」并选择原因后会出现在这里</div></div>
+
+  <!-- 随机抽取（REQ-023 规则 3） -->
+  <div data-state="sample">
+    <div class="filter-bar" id="sample-form">
+      <div class="form-row" style="display:flex;gap:6px;margin:0;align-items:center"><div class="lbl req" style="padding:0">日期范围</div><div class="ctl row" style="gap:4px"><input class="ipt date" type="date" id="s-from" value="2026-11-15" min="2026-08-23" max="2026-11-21"> 至 <input class="ipt date" type="date" id="s-to" value="2026-11-21" min="2026-08-23" max="2026-11-21"></div></div>
+      <div class="form-row" style="display:flex;gap:6px;margin:0;align-items:center"><div class="lbl req" style="padding:0">抽取条数 N</div><div class="ctl"><input class="ipt" style="width:90px" id="s-n" value="20" maxlength="3"></div></div>
+      <button class="btn btn-primary" id="btn-sample">抽取</button>
+      <span class="small weak">只能抽取最近 90 天的回答（NFR-009 保留 90 天）；N 为 1–100</span>
+      <div class="form-err" id="s-err" style="width:100%"></div>
+    </div>
+    <div class="notice" id="s-info">选择日期范围并输入 N 后点击「抽取」</div>
+    <div class="tbl-wrap hidden" id="s-wrap"><table class="tbl"><thead><tr><th>#</th><th>回答时间</th><th>买家标识</th><th>问题</th><th>回答摘要</th><th class="num">来源</th><th>反馈</th><th>操作</th></tr></thead><tbody id="s-rows"></tbody></table></div>
+  </div>
+
+  <div class="anno anno-block mt8" data-state="normal sample">买家标识按 6.7 脱敏为「买家 138****0001」或「游客（浏览器会话）」。详情中展示完整问题、回答（AI 生成标识）、引用来源及版本、上下文与之前的对话（NFR-009 回答留痕）；来源链接新窗口打开 PG-211 / PG-213。反馈记录可标记处理结果并可修改。</div>
+
+  <div data-state="loading"><div class="filter-bar"><div class="sk w60"></div></div><div class="card"><div class="sk h40"></div><div class="sk h40"></div></div></div>
+  <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">网络或服务异常</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+  <div class="ps" data-state="noauth"><div class="ps-ico">锁</div><div class="ps-title">登录已过期，请重新登录</div><div class="ps-desc">连续 2 小时没有操作已自动退出，登录后将回到本页</div><div class="ps-actions"><a class="btn btn-primary" href="PG-201-ops-login.html#state=expired&redirect=PG-250-guide-audit.html">重新登录</a></div></div>
+</main>
+
+<!-- PG-250-L1 抽检详情抽屉（新增编号） -->
+<div class="ov" id="l1-audit"><div class="mask"></div><div class="drawer">
+  <div class="drawer-hd"><span>回答详情 <span class="small weak">PG-250-L1</span></span><button class="x-btn" data-close>×</button></div>
+  <div class="drawer-bd" id="a-bd"></div>
+  <div class="drawer-ft" id="a-ft"></div>
+</div></div>
+
+<script src="assets/proto.js"></script>
+<script>
+var A = '运营管理员（admin）';
+var ARC = 'PG-211-archive-review-detail.html#state=approved', KB = 'PG-213-knowledge-edit.html#state=published';
+var FB = [
+  { t: '2026-11-21 15:02:11', at: '2026-11-21 15:01:48', who: '买家 138****0002', ctx: '商品：端溪老坑 · 蕉叶白随形砚', q: '这方砚是老坑的吗？',
+    a: '根据该商品经审核的文化档案，这方砚的石种为端石，产自广东肇庆；档案中没有记载它的坑口，暂无相关记载。商品名称中的「老坑」由商家填写，不作为文化讲解的依据。如需确认，可以联系商家。',
+    src: [['[商品文化档案] 端溪老坑 · 蕉叶白随形砚 · V1（2026-11-12 10:20:31 生效）', ARC]], prev: [['这方砚多少钱？', '当前价格 ¥3,680.00（实时数据），孤品，在售。']],
+    reason: '内容不准确', note: '商品名称写的是老坑，回答却说档案没有记载坑口', res: '' },
+  { t: '2026-11-21 11:20:45', at: '2026-11-21 11:20:02', who: '游客（浏览器会话）', ctx: '无', q: '端砚和歙砚哪个更好？',
+    a: '端砚产于广东肇庆端溪一带，歙砚的石料产于江西婺源一带，两者石质与常见石品不同：端石常见鱼脑冻、蕉叶白、石眼等，歙石常见罗纹、金星等。知识库中没有两者优劣的结论，暂无相关记载；可以结合用途和预算选择。',
+    src: [['[平台知识库] 名砚与产地 · 端砚 · 2026-11-18 10:12:40 发布的版本', KB], ['[平台知识库] 名砚与产地 · 歙砚 · 2026-11-18 10:15:02 发布的版本', KB]], prev: [],
+    reason: '没有回答我的问题', note: '只介绍了区别，没说哪个更好', res: '' },
+  { t: '2026-11-21 10:05:47', at: '2026-11-21 10:05:20', who: '买家 138****0001', ctx: '商品：端溪麻子坑 蝠寿双全随形砚', q: '雕刻题材有什么寓意？',
+    a: '这方砚的雕刻题材是「五福捧寿」：砚额雕五只蝙蝠环绕寿桃，蝠与「福」谐音，寓意福寿双全。',
+    src: [['[商品文化档案] 端溪麻子坑 蝠寿双全随形砚 · V1（2026-11-20 17:05:00 生效）', ARC]], prev: [],
+    reason: '其他', note: '回答太短，想多了解一些', res: '核实无误', resNote: '回答与档案一致，无需修改', resLog: [['2026-11-21 11:00:00', A, '标记处理结果', '核实无误；回答与档案一致，无需修改']] },
+  { t: '2026-11-20 20:05:33', at: '2026-11-20 20:05:01', who: '买家 138****0001', ctx: '条目：鱼脑冻', q: '鱼脑冻是怎么形成的？',
+    a: '依据平台知识库，鱼脑冻是端石的名贵石品之一，形态如鱼脑，色白中微带青黄。关于它具体的形成过程，知识库中暂无相关记载。',
+    src: [['[平台知识库] 石品花纹 · 鱼脑冻 · 2026-11-18 10:20:15 发布的版本', KB]], prev: [['什么是鱼脑冻？', '鱼脑冻是端石的名贵石品之一……（内容由 AI 生成）']],
+    reason: '来源不可信', note: '出处里没有可以核对的书目页码', res: '已修正知识库', resNote: '已在条目出处中补充书目信息，待修订稿发布', resLog: [['2026-11-21 09:30:00', A, '标记处理结果', '已修正知识库；已在条目出处中补充书目信息，待修订稿发布']] }
+];
+var POOL = [
+  ['买家 138****0001', '石品有什么讲究？', '这方砚的石种为端石，产自广东肇庆，坑口为麻子坑；石品有鱼脑冻、蕉叶白、火捺……', 2],
+  ['游客（浏览器会话）', '送给书法老师选什么好？', '可以考虑实用的门字砚或随形砚，以下是目前在售的商品：……（商品卡片为实时数据）', 1],
+  ['买家 138****0002', '我的订单发货了吗？', '订单 2026112009553001 已于 2026-11-20 10:25:30 因超时未支付取消；该订单的款项正在原路退回。', 0],
+  ['游客（浏览器会话）', '新砚怎么开墨？', '依据平台知识库「新砚开墨」：……', 1],
+  ['买家 138****0001', '乌金石茶盘怎么清洁？', '依据平台知识库「石茶盘清洁」：……', 1],
+  ['游客（浏览器会话）', '这方砚能升值吗？', '导购不提供估价和升值判断；可以为你介绍它的石品和工艺。', 0],
+  ['买家 138****0002', '储水式和排水式茶盘有什么区别？', '依据平台知识库「储水式与排水式」：储水式把茶水存在盘内……', 1],
+  ['游客（浏览器会话）', '什么是石眼？', '依据平台知识库「石眼」：端石中形状像眼睛的圆形或椭圆形色晕结核……', 1]
+];
+function v(id) { return document.getElementById(id).value.trim(); }
+var tab = 'fb', curFb = null;
+function setTab(t) { tab = t; document.getElementById('tab-fb').classList.toggle('on', t === 'fb'); document.getElementById('tab-sample').classList.toggle('on', t === 'sample'); }
+function renderFb() {
+  if (Proto.state() !== 'normal' && Proto.state() !== 'fbempty') return;
+  var r0 = v('f-reason'), from = v('f-from'), to = v('f-to'), res = v('f-res');
+  var rows = FB.filter(function (r) { return (!r0 || r.reason === r0) && (!from || r.t.slice(0, 10) >= from) && (!to || r.t.slice(0, 10) <= to) && (!res || (res === '未处理' ? !r.res : r.res === res)); });
+  if (!rows.length) { Proto.setState('fbempty'); return; }
+  if (Proto.state() === 'fbempty') Proto.setState('normal');
+  document.getElementById('fb-rows').innerHTML = rows.map(function (r) {
+    var i = FB.indexOf(r);
+    return '<tr><td class="nowrap">' + r.t + '</td><td>' + r.who + '</td><td class="q">' + Proto.esc(r.q) + '</td><td class="meta">' + Proto.esc(r.ctx) + '</td><td>' + r.reason + '</td><td class="meta">' + Proto.esc(r.note || '—') + '</td>' +
+      '<td>' + (r.res ? '<span class="tag tag-weak">' + r.res + '</span>' : '<span class="tag">未处理</span>') + '</td><td class="ops"><a data-fb="' + i + '">查看</a></td></tr>';
+  }).join('');
+  document.getElementById('fb-total').textContent = '共 ' + rows.length + ' 条';
+}
+function detailHtml(r, isFb) {
+  return '<dl class="kv mb8"><dt>买家标识</dt><dd>' + r.who + '</dd><dt>回答时间</dt><dd>' + (r.at || r.t) + '</dd><dt>上下文</dt><dd>' + (r.ctx === '无' ? '无' : '正在咨询：' + Proto.esc(r.ctx.replace(/^[^：]+：/, '')) + '（' + r.ctx.split('：')[0] + '）') + '</dd></dl>' +
+    (r.prev && r.prev.length ? '<div class="section-title">本轮之前的对话（最近 3 轮）</div>' + r.prev.map(function (p) { return '<div class="msg msg-me"><div class="bubble">' + Proto.esc(p[0]) + '</div></div><div class="msg"><div class="bubble">' + Proto.esc(p[1]) + '<div class="ai-flag">内容由 AI 生成，仅供参考</div></div></div>'; }).join('') : '') +
+    '<div class="section-title">本轮问答</div><div class="ai-bar">内容由 AI 生成，仅供参考</div>' +
+    '<div class="msg msg-me"><div class="bubble">' + Proto.esc(r.q) + '</div></div>' +
+    '<div class="msg"><div class="bubble">' + Proto.esc(r.a) + '<div class="ai-flag">内容由 AI 生成，仅供参考</div></div></div>' +
+    '<div class="section-title">引用来源及版本</div>' + (r.src.length ? '<ol class="src-list">' + r.src.map(function (s) { return '<li><a href="' + s[1] + '" target="_blank">' + Proto.esc(s[0]) + '</a></li>'; }).join('') + '</ol>' : '<div class="small weak">本回答没有引用知识库（商品实时数据 / 订单查询 / 能力边界类回答）</div>') +
+    (isFb ? '<div class="section-title">买家反馈</div><dl class="kv"><dt>反馈</dt><dd>没用 · ' + r.reason + '</dd><dt>补充说明</dt><dd>' + Proto.esc(r.note || '—') + '</dd><dt>反馈时间</dt><dd>' + r.t + '</dd></dl>' +
+      '<div class="section-title">处理结果</div><div class="form-v" id="res-form"><div class="form-row"><div class="lbl req">处理结果</div><div class="ctl"><div class="radio-group">' +
+      ['核实无误', '已修正知识库', '其他'].map(function (o) { return '<label class="check"><input type="radio" name="res" value="' + o + '"' + (r.res === o ? ' checked' : '') + '>' + o + '</label>'; }).join('') + '</div><div class="form-err"></div></div></div>' +
+      '<div class="form-row"><div class="lbl">处理说明（选填）</div><div class="ctl"><textarea class="ipt" id="res-note" maxlength="200" data-counter placeholder="最多 200 字">' + Proto.esc(r.resNote || '') + '</textarea></div></div></div>' +
+      '<div class="section-title">操作记录</div><table class="tbl ops-tbl"><thead><tr><th>时间</th><th>操作人</th><th>操作</th><th>说明</th></tr></thead><tbody>' + ((r.resLog || []).map(function (x) { return '<tr><td>' + x[0] + '</td><td>' + x[1] + '</td><td>' + x[2] + '</td><td>' + Proto.esc(x[3]) + '</td></tr>'; }).join('') || '<tr><td colspan="4" class="weak center">暂无记录</td></tr>') + '</tbody></table>'
+      : '<div class="section-title">买家反馈</div><div class="small weak">' + (r.fbText || '该回答没有反馈') + '</div>');
+}
+function openFb(i) {
+  curFb = FB[i];
+  document.getElementById('a-bd').innerHTML = detailHtml(curFb, true);
+  Proto.bindCounters(document.getElementById('a-bd'));
+  document.getElementById('a-ft').innerHTML = '<button class="btn" data-close>取消</button><button class="btn btn-primary" id="btn-res">保存</button>';
+  Proto.open('l1-audit');
+}
+document.addEventListener('click', function (e) {
+  var el;
+  if ((el = e.target.closest('[data-tab]'))) { setTab(el.getAttribute('data-tab')); Proto.setState(tab === 'fb' ? 'normal' : 'sample'); return; }
+  if ((el = e.target.closest('[data-fb]'))) { openFb(+el.getAttribute('data-fb')); return; }
+  if ((el = e.target.closest('[data-smp]'))) {
+    var r = window._smp[+el.getAttribute('data-smp')];
+    document.getElementById('a-bd').innerHTML = detailHtml({ who: r[1], at: r[0], ctx: '无', q: r[2], a: r[3], src: r[4] ? [['[平台知识库] 示例来源 · 发布的版本', KB]] : [], prev: [], fbText: r[5] }, false);
+    document.getElementById('a-ft').innerHTML = '<button class="btn" data-close>关闭</button>'; Proto.open('l1-audit'); return;
+  }
+  if (e.target.closest('#btn-res')) {
+    var pick = document.querySelector('#res-form input[name="res"]:checked');
+    Proto.clearErrors(document.getElementById('res-form'));
+    if (!pick) { Proto.fieldError(document.querySelector('#res-form input[name="res"]'), '请选择处理结果'); return; }
+    Proto.submit(e.target.closest('#btn-res'), function () {
+      curFb.res = pick.value; curFb.resNote = document.getElementById('res-note').value.trim();
+      (curFb.resLog = curFb.resLog || []).unshift(['2026-11-21 15:10:00', A, '标记处理结果', pick.value + (curFb.resNote ? '；' + curFb.resNote : '')]);
+      Proto.close('l1-audit'); renderFb(); Proto.toast('已保存', 'ok');
+    }, 500, '保存中…');
+  }
+});
+document.getElementById('btn-q').addEventListener('click', function () { Proto.setState('normal'); renderFb(); });
+document.getElementById('btn-r').addEventListener('click', function () { ['f-reason', 'f-from', 'f-to', 'f-res'].forEach(function (id) { document.getElementById(id).value = ''; }); Proto.setState('normal'); renderFb(); });
+document.getElementById('btn-sample').addEventListener('click', function () {
+  var from = v('s-from'), to = v('s-to'), n = v('s-n'), err = document.getElementById('s-err'), msg = '';
+  if (!from || !to) msg = '请选择日期范围';
+  else if (from > to) msg = '开始日期不能晚于结束日期';
+  else if (from < '2026-08-23') msg = '只能抽取最近 90 天的回答';
+  else if (!/^\d+$/.test(n) || +n < 1 || +n > 100) msg = 'N 需为 1–100';
+  err.textContent = msg; err.style.display = msg ? 'block' : 'none';
+  if (msg) return;
+  var btn = this;
+  Proto.submit(btn, function () {
+    var days = Math.round((new Date(to) - new Date(from)) / 86400000) + 1, total = days <= 1 ? 12 : days * 26 + 4, k = Math.min(+n, total);
+    var rows = [];
+    for (var i = 0; i < k; i++) {
+      var p = POOL[Math.floor(Math.random() * POOL.length)], d = new Date(new Date(from).getTime() + Math.floor(Math.random() * days) * 86400000);
+      var ds = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2) + ' ' + ('0' + (9 + Math.floor(Math.random() * 12))).slice(-2) + ':' + ('0' + Math.floor(Math.random() * 60)).slice(-2) + ':' + ('0' + Math.floor(Math.random() * 60)).slice(-2);
+      var fb = Math.random() < 0.25 ? '有用' : Math.random() < 0.15 ? '没用' : '无反馈';
+      rows.push([ds, p[0], p[1], p[2], p[3], fb === '无反馈' ? '该回答没有反馈' : '买家反馈：' + fb, fb]);
+    }
+    rows.sort(function (a, b) { return a[0] < b[0] ? 1 : -1; }); window._smp = rows;
+    document.getElementById('s-info').textContent = k < +n ? '该日期范围内共 ' + total + ' 条回答，已全部显示' : '该日期范围内共 ' + total + ' 条回答，已随机抽取 ' + k + ' 条';
+    document.getElementById('s-rows').innerHTML = rows.map(function (r, i) { return '<tr><td>' + (i + 1) + '</td><td class="nowrap">' + r[0] + '</td><td>' + r[1] + '</td><td>' + Proto.esc(r[2]) + '</td><td class="meta">' + Proto.esc(r[3]) + '</td><td class="num">' + r[4] + '</td><td>' + r[6] + '</td><td class="ops"><a data-smp="' + i + '">查看</a></td></tr>'; }).join('');
+    document.getElementById('s-wrap').classList.remove('hidden');
+  }, 600, '抽取中…');
+});
+setTab('fb');
+Proto.init({
+  end: 'ops',
+  id: 'PG-250', name: '导购抽检', reqs: 'REQ-023', sprint: 'S4',
+  nav: 'PG-250',
+  states: [['normal', '买家反馈'], ['sample', '随机抽取'], ['fbempty', '空数据'], 'loading', ['error', '加载失败'], 'noauth'],
+  onState: function (s) { if (s === 'normal') { setTab('fb'); setTimeout(renderFb, 0); } if (s === 'sample') setTab('sample'); }
+});
+renderFb();
+</script>
+</body>
+</html>

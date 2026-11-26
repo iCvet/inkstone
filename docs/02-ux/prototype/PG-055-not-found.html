@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PG-055 内容已不存在</title>
+<!-- 分包 B · buyer-service V0.1（2026-11-21）。Sprint 2。站内消息跳转目标已不存在时的结果页（REQ-043 异常与边界）。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<link rel="stylesheet" href="assets/buyer-widgets.css">
+</head>
+<body>
+<div class="device"><div class="device-scroll">
+  <div id="shell-header"></div>
+
+  <main class="b-main" style="max-width:720px">
+    <div data-state="loading"><div class="card"><div class="sk h120"></div></div></div>
+    <div class="ps" data-state="normal" style="margin-top:24px"><div class="ps-ico">—</div><div class="ps-title">内容已不存在</div><div class="ps-desc">该消息对应的内容已被删除或不再提供</div>
+      <div class="ps-actions"><a class="btn btn-primary" href="PG-043-messages.html">返回消息中心</a><a class="btn" href="PG-001-home.html">去首页</a></div></div>
+    <div class="anno anno-block" data-state="normal">整页结果页（ux-spec 6.1）：保留页头、页脚和导购悬浮按钮；不显示被删除内容的任何信息。来源：PG-043 消息点击后目标不存在（如商品已删除）。商家后台不跳本页，在 PG-131 页内提示「内容已不存在」。</div>
+  </main>
+
+  <div id="shell-footer"></div>
+</div></div>
+
+<script src="assets/proto.js"></script>
+<script src="assets/buyer-widgets.js"></script>
+<script>
+Proto.init({
+  end: 'buyer',
+  id: 'PG-055', name: '内容已不存在提示页', reqs: 'REQ-043', sprint: 'S2',
+  nav: '',
+  states: [['normal', '内容已不存在'], 'loading'],
+  guide: null
+});
+</script>
+</body>
+</html>

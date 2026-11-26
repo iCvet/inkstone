@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PG-051 个人中心</title>
+<!-- 分包 B · buyer-service V0.1（2026-11-21）。Sprint 1A。说明见 docs/02-ux/pages/buyer-service.md PG-051。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<link rel="stylesheet" href="assets/buyer-widgets.css">
+<style>
+  .acc-hd { display: flex; gap: 16px; align-items: center; }
+  .acc-hd .avatar { width: 64px; height: 64px; }
+  .nick-edit { display: none; gap: 8px; align-items: flex-start; flex-wrap: wrap; }
+  .nick-edit.on { display: flex; }
+  .nick-show.off { display: none; }
+  .ord-row { display: grid; grid-template-columns: repeat(5, 1fr); text-align: center; }
+  .ord-row a { text-decoration: none; padding: 8px 0; display: block; }
+  .ord-row b { display: block; font-size: 18px; }
+  .entry { display: flex; align-items: center; gap: 10px; padding: 12px 4px; border-bottom: 1px solid var(--c-line2); text-decoration: none; }
+  .entry:last-child { border-bottom: 0; }
+  .entry .grow small { display: block; color: var(--c-weak); font-size: 12px; }
+  .entry::after { content: "›"; color: var(--c-weak); font-size: 18px; }
+  @container device (max-width: 767px) {
+    .acc-hd .avatar { width: 52px; height: 52px; }
+    .ord-row b { font-size: 16px; }
+    .ord-row a { font-size: 12px; }
+  }
+</style>
+</head>
+<body>
+<div class="device"><div class="device-scroll">
+  <div id="shell-header"></div>
+
+  <main class="b-main" style="max-width:860px">
+    <div class="b-breadcrumb"><a href="PG-001-home.html">首页</a> &gt; 个人中心</div>
+
+    <div data-state="loading"><div class="card"><div class="sk h40 w40"></div><div class="sk w60"></div></div><div class="card"><div class="sk h40"></div></div><div class="card"><div class="sk h40"></div><div class="sk h40"></div><div class="sk h40"></div></div></div>
+    <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">网络或服务异常，请稍后重试</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+
+    <div data-state="normal">
+      <div class="card">
+        <div class="acc-hd">
+          <div class="img-ph avatar"><span>头像</span></div>
+          <div class="grow">
+            <div class="nick-show row" id="nick-show"><h2 style="margin:0" id="nick-text">砚友0001</h2><button class="btn btn-sm" onclick="editNick(true)">修改昵称</button></div>
+            <div class="nick-edit" id="nick-edit"><div class="form-row" style="margin:0;display:block"><div class="ctl"><input class="ipt" id="nick-ipt" maxlength="16" data-counter value="砚友0001" style="width:220px"><div class="form-err"></div></div></div>
+              <button class="btn btn-primary btn-sm" id="nick-save" onclick="saveNick(this)">保存</button><button class="btn btn-sm" onclick="editNick(false)">取消</button></div>
+            <div class="small weak mt8">账号 138****0001 · 新用户默认昵称为「砚友」加手机号后 4 位，可修改为 2–16 个字</div>
+            <div class="anno">订单计数按 ux-spec 6.13.7 的 S-B 快照（2026-11-26 22:10:00）；「售后」为进行中的售后单数</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">我的订单<a class="small" href="PG-020-orders.html">全部订单 ›</a></div>
+        <div class="ord-row">
+          <a href="PG-020-orders.html#tab=unpaid"><b>2</b>待支付</a>
+          <a href="PG-020-orders.html#tab=unshipped"><b>1</b>待发货</a>
+          <a href="PG-020-orders.html#tab=shipped"><b>1</b>已发货</a>
+          <a href="PG-020-orders.html#tab=done"><b>4</b>已完成</a>
+          <a href="PG-020-orders.html#tab=aftersale"><b>3</b>售后<span class="sprint">S2</span></a>
+        </div>
+      </div>
+
+      <div class="card">
+        <a class="entry" href="PG-052-address.html"><span class="grow">收货地址<small>2 个地址，默认：广东省 肇庆市 端州区 端州三路 88 号 2 栋 301</small></span></a>
+        <a class="entry" href="PG-053-security.html"><span class="grow">账号安全<span class="sprint">S2</span><small>登录密码：未设置</small></span></a>
+        <a class="entry" href="PG-043-messages.html"><span class="grow">消息中心<span class="sprint">S2</span><small>订单、售后与商家回复通知</small></span><span class="badge">3</span></a>
+        <a class="entry" href="PG-042-chat.html#view=list"><span class="grow">客服会话<span class="sprint">S3</span><small>与各店铺的会话，含已暂停营业店铺的历史会话</small></span><span class="badge">1</span></a>
+        <a class="entry client-only" href="PG-062-client-settings.html"><span class="grow">客户端设置<span class="sprint">S4</span><small>桌面通知开关（仅 Windows 客户端）</small></span></a>
+      </div>
+
+      <button class="btn btn-lg btn-block" data-act="logout">退出登录</button>
+      <div class="anno anno-block mt8">退出登录不需要二次确认（ux-spec 6.2）：清除登录态并回到首页；导购面板清空当前对话与上下文（REQ-016 规则 9）；PC 客户端同时清除本地保持登录状态（REQ-044 规则 4）。「客户端设置」只在 PC 客户端中显示。</div>
+    </div>
+  </main>
+
+  <div id="shell-footer"></div>
+</div></div>
+
+<script src="assets/proto.js"></script>
+<script src="assets/buyer-widgets.js"></script>
+<script>
+function editNick(on) {
+  document.getElementById('nick-edit').classList.toggle('on', on); document.getElementById('nick-show').classList.toggle('off', on);
+  Proto.clearErrors(document.getElementById('nick-edit'));
+  if (on) { var i = document.getElementById('nick-ipt'); i.value = document.getElementById('nick-text').textContent; i.dispatchEvent(new Event('input')); i.focus(); }
+}
+function saveNick(btn) {
+  var i = document.getElementById('nick-ipt'), v = i.value.trim();
+  Proto.clearErrors(document.getElementById('nick-edit'));
+  if (!v) return Proto.fieldError(i, '请输入昵称');
+  if (v.length < 2 || v.length > 16) return Proto.fieldError(i, '昵称需 2–16 个字');
+  Proto.submit(btn, function () {
+    document.getElementById('nick-text').textContent = v; var u = Proto.user(); if (u) { u.nick = v; Proto.setUser(u); }
+    editNick(false); Proto.toast('昵称已修改', 'ok');
+  }, 600, '保存中…');
+}
+Proto.init({
+  end: 'buyer',
+  id: 'PG-051', name: '个人中心', reqs: 'REQ-001（规则 6 昵称）；账号类页面入口', sprint: '1A',
+  nav: '',
+  states: ['normal', 'loading', 'error'],
+  guide: null,
+  onReady: function () { var u = Proto.user(); if (u) document.getElementById('nick-text').textContent = u.nick; BuyerWidgets.guardPage({ onOk: function () { var u2 = Proto.user(); if (u2) document.getElementById('nick-text').textContent = u2.nick; } }); },
+  onUser: function (u) { if (!u) location.href = 'PG-001-home.html'; }
+});
+</script>
+</body>
+</html>

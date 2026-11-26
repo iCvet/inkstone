@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PG-140 结算台账（本店） — 商家后台原型</title>
+<!-- 分包 C · merchant  V0.1（2026-11-23）。说明见 docs/02-ux/pages/merchant.md「PG-140」。Sprint 2。字段与汇总口径与运营 PG-230 一致（D 主责）。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<style>
+  .st-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .st-card { background: #fff; border: 1px solid var(--c-line); border-radius: var(--radius); padding: 12px 14px; cursor: pointer; }
+  .st-card.on { border: 2px solid #000; }
+  .st-card .n { font-size: 20px; font-weight: bold; }
+  .st-card .lb { font-size: 13px; color: var(--c-sub); }
+  .summary-bar .it { font-size: 13px; }
+  .why { display: block; font-size: 12px; color: var(--c-sub); margin-top: 3px; }
+  .why::before { content: "ⓘ "; }
+</style>
+</head>
+<body>
+<div id="shell-top"></div>
+<nav id="shell-side"></nav>
+
+<main class="a-main">
+  <div class="a-crumb"><a href="PG-104-merchant-home.html">首页</a> / 结算台账</div>
+  <div class="a-head"><h1>结算台账<span class="sprint">S2</span></h1><span class="small weak">只读本店记录；结算记录由系统在订单完成时生成，不能新增、删除或修改金额（REQ-036 规则 6）</span></div>
+  <div class="notice-demo">结算台账仅记账，不发生真实打款</div>
+  <div class="notice-warn" id="fz-tip" style="display:none">店铺已冻结：结算记录照常流转（生成、冲减、待结算 → 可结算），但平台暂停对本店执行结算，解冻后恢复（REQ-042 规则 2f）。</div>
+
+  <div data-state="normal sb sc empty">
+    <!-- 按状态汇总（REQ-037 规则 6）：点击卡片 = 按该状态筛选；「已取消」卡保留（PM-M19） -->
+    <div class="st-cards" id="cards"></div>
+    <div class="filter-bar">
+      <label>状态</label><select class="ipt ipt-sm" id="q-st" onchange="cur=this.value;render()"><option value="">全部</option><option>待结算</option><option>可结算</option><option>已结算</option><option>已取消</option></select>
+      <label>生成时间</label><input class="ipt ipt-sm" id="q-from" placeholder="2026-10-01" style="width:110px"> 至 <input class="ipt ipt-sm" id="q-to" placeholder="2026-11-30" style="width:110px">
+      <button class="btn btn-primary" onclick="render()">查询</button><button class="btn" onclick="cur='';document.getElementById('q-st').value='';document.getElementById('q-from').value='';document.getElementById('q-to').value='';render()">重置</button>
+      <span class="grow"></span><span class="small weak" id="ts"></span>
+    </div>
+    <div class="summary-bar" id="sum"></div>
+  </div>
+
+  <div class="tbl-wrap" data-state="normal sb sc">
+    <table class="tbl">
+      <thead><tr><th>结算记录号</th><th>订单号 / 商品</th><th class="num">订单实付</th><th class="num">已退款</th><th class="num">结算基数</th><th class="num">佣金比例</th><th class="num">佣金</th><th class="num">商家应得</th><th>状态</th><th>预计可结算时间</th><th>生成时间</th><th>操作</th></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+    <div class="ps ps-inline" id="list-empty" style="display:none"><div class="ps-title">没有符合条件的结算记录</div></div>
+  </div>
+  <div class="pager" data-state="normal sb sc"><span class="weak" id="total"></span><a class="is-disabled">上一页</a><a class="on">1</a><a class="is-disabled">下一页</a></div>
+  <div class="anno anno-block mt8" data-state="normal sb sc">默认按生成时间倒序，每页 20 条。「已退款」= 确认收货时已退款 + 之后的冲减（明细见详情）。汇总区随筛选变化、与明细同一口径（NFR-015）。<b>REQ-037-AC5 核对</b>：默认状态（S-A，2026-11-21 15:10:00）与「11-26 快照」（S-B）下，按状态的笔数与商家应得合计与运营端 PG-230 按「墨石斋」筛选的结果逐项相等（ux-spec 6.13.6）。佣金比例为订单支付成功时的快照（A-18）。</div>
+
+  <div data-state="loading"><div class="st-cards"><div class="sk h40"></div><div class="sk h40"></div><div class="sk h40"></div><div class="sk h40"></div></div><div class="tbl-wrap" style="padding:12px 16px"><div class="sk h40"></div><div class="sk h40"></div><div class="sk h40"></div></div></div>
+  <div class="ps" data-state="empty"><div class="ps-ico">空</div><div class="ps-title">暂无结算记录</div><div class="ps-desc">订单确认收货（买家确认或系统自动确认）后，系统自动生成结算记录</div></div>
+  <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">请检查网络后重试</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+  <div class="ps" data-state="noauth"><div class="ps-ico">锁</div><div class="ps-title">入驻申请审核通过后开通</div><div class="ps-desc">审核通过前，您只能查看和编辑入驻申请</div><div class="ps-actions"><a class="btn btn-primary" href="PG-103-settle-apply.html">查看入驻申请</a></div></div>
+</main>
+
+<script src="assets/proto.js"></script>
+<script>
+var MS = Proto.mstate(), cur = '';
+/* 墨石斋结算记录（ux-spec 6.13.6，生成时间 = 订单完成时间）。
+   [记录号, 订单号, 商品, 实付, 已退款(累计), 基数, 比例, 佣金, 应得, 状态, 预计可结算, 生成时间, PG-141 状态, 状态说明] */
+var SNAP = {
+  normal: { ts: '数据时点：2026-11-21 15:10:00（S-A，G-1 刚结束）', R: [
+    ['JS2026112114523001', '2026112114351201', '端溪麻子坑 蝠寿双全随形砚', 6800, 0, 6800, '5%', 340, 6460, '待结算', '2026-11-28 14:52:30', '2026-11-21 14:52:30', 'normal', '冻结中，预计 2026-11-28 14:52:30 可结算'],
+    ['JS2026111816400801', '2026111014102201', '端溪宋坑 · 古琴式砚', 4200, 600, 3600, '5%', 180, 3420, '待结算', '2026-11-25 16:40:08', '2026-11-18 16:40:08', 'guqin', '冻结中，预计 2026-11-25 16:40:08 可结算；已冲减 1 次'],
+    ['JS2026111309401501', '2026110614250801', '端溪梅花坑 · 石眼云月砚', 5600, 0, 5600, '5%', 280, 5320, '可结算', '2026-11-20 09:40:15', '2026-11-13 09:40:15', 'shiyan', '冻结期已满，可执行结算'],
+    ['JS2026111120053001', '2026110418221501', '端石 · 螭龙纹长方砚', 2700, 0, 2700, '5%', 135, 2565, '可结算', '2026-11-18 20:05:30', '2026-11-11 20:05:30', 'chilong', '冻结期已满，可执行结算'],
+    ['JS2026110711302001', '2026103115204001', '端溪麻子坑 · 荷鱼随形砚', 3800, 0, 3800, '5%', 190, 3610, '已结算', '2026-11-14 11:30:20', '2026-11-07 11:30:20', 'heyu', '2026-11-19 10:00:00 · 批次 PC2026111910000001 · 演示期未实际打款']] },
+  sb: { ts: '数据时点：2026-11-26 22:10:00（S-B）', diff: {
+    JS2026112114523001: { 13: '冻结中；有进行中的售后 SH2026112509300001，售后结束前不能转为可结算', 12: 'g1sb' },
+    JS2026111816400801: { 9: '可结算', 13: '冻结期已满（2026-11-25 16:40:08），可执行结算；已冲减 1 次' } } },
+  sc: { ts: '数据时点：2026-11-30 10:00:01（S-C，执行结算之后）', diff: {
+    JS2026112114523001: { 4: 6800, 5: 0, 7: 0, 8: 0, 9: '已取消', 10: '—', 12: 'g1cancel', 13: '订单已全部退款（2026-11-29 10:05:35 冲减 -¥6,800.00）' },
+    JS2026111816400801: { 9: '已结算', 12: 'guqinsc', 13: '2026-11-30 10:00:00 · 批次 PC2026113010000001 · 演示期未实际打款' },
+    JS2026111309401501: { 9: '已结算', 13: '2026-11-30 10:00:00 · 批次 PC2026113010000001 · 演示期未实际打款' },
+    JS2026111120053001: { 9: '已结算', 13: '2026-11-30 10:00:00 · 批次 PC2026113010000001 · 演示期未实际打款' } } }
+};
+var R = [];
+function load(s) {
+  var base = SNAP.normal.R.map(function (r) { return r.slice(); }), d = SNAP[s].diff || {};
+  base.forEach(function (r) { var o = d[r[0]]; if (o) Object.keys(o).forEach(function (k) { r[+k] = o[k]; }); });
+  R = base; document.getElementById('ts').textContent = SNAP[s].ts;
+}
+var TAGC = { '待结算': '', '可结算': '', '已结算': 'tag-weak', '已取消': 'tag-weak' };
+function m(n) { return Proto.money(n); }
+function inRange(r) { var f = document.getElementById('q-from').value.trim(), t = document.getElementById('q-to').value.trim(), d = r[11].slice(0, 10); return (!f || d >= f) && (!t || d <= t); }
+function render() {
+  var base = R.filter(inRange), list = base.filter(function (r) { return !cur || r[9] === cur; });
+  document.getElementById('cards').innerHTML = ['待结算', '可结算', '已结算', '已取消'].map(function (s) {
+    var rs = base.filter(function (r) { return r[9] === s; }), amt = rs.reduce(function (a, r) { return a + r[8]; }, 0);
+    return '<div class="st-card' + (cur === s ? ' on' : '') + '" onclick="cur=(cur===\'' + s + '\'?\'\':\'' + s + '\');document.getElementById(\'q-st\').value=cur;render()"><div class="lb">' + s + ' · ' + rs.length + ' 笔</div><div class="n">' + m(amt) + '</div><div class="small weak">商家应得合计</div></div>';
+  }).join('');
+  var sum = function (i) { return list.reduce(function (a, r) { return a + r[i]; }, 0); };
+  document.getElementById('sum').innerHTML = '<span class="it bold">汇总（按当前筛选）</span><span class="it">笔数 <b>' + list.length + '</b></span><span class="it">订单实付合计 <b>' + m(sum(3)) + '</b></span><span class="it">已退款合计 <b>' + m(sum(4)) + '</b></span><span class="it">结算基数合计 <b>' + m(sum(5)) + '</b></span><span class="it">佣金合计 <b>' + m(sum(7)) + '</b></span><span class="it">商家应得合计 <b>' + m(sum(8)) + '</b></span>';
+  document.getElementById('tbody').innerHTML = list.map(function (r) {
+    var fz = MS === 'frozen' && r[9] === '可结算' ? '<span class="why">店铺已冻结，暂停结算</span>' : '';
+    return '<tr><td class="mono nowrap"><a href="PG-141-settlement-detail.html#state=' + r[12] + '">' + r[0] + '</a></td><td><a class="mono small" href="PG-121-order-detail.html#no=' + r[1] + '">' + r[1] + '</a><div class="small">' + r[2] + '</div></td>' +
+      '<td class="num">' + m(r[3]) + '</td><td class="num">' + m(r[4]) + '</td><td class="num">' + m(r[5]) + '</td><td class="num">' + r[6] + '</td><td class="num">' + m(r[7]) + '</td><td class="num"><b>' + m(r[8]) + '</b></td>' +
+      '<td><span class="tag ' + TAGC[r[9]] + '">' + r[9] + '</span>' + (r[13] ? '<span class="why">' + r[13] + '</span>' : '') + fz + '</td><td class="nowrap">' + r[10] + '</td><td class="nowrap">' + r[11] + '</td><td class="ops"><a href="PG-141-settlement-detail.html#state=' + r[12] + '">详情</a></td></tr>';
+  }).join('');
+  document.getElementById('list-empty').style.display = list.length ? 'none' : '';
+  document.getElementById('total').textContent = '共 ' + list.length + ' 条';
+}
+function renderEmpty() {
+  document.getElementById('cards').innerHTML = ['待结算', '可结算', '已结算', '已取消'].map(function (s) { return '<div class="st-card"><div class="lb">' + s + ' · 0 笔</div><div class="n">¥0.00</div><div class="small weak">商家应得合计</div></div>'; }).join('');
+  document.getElementById('sum').innerHTML = '<span class="it bold">汇总（按当前筛选）</span><span class="it">笔数 <b>0</b></span><span class="it">订单实付合计 <b>¥0.00</b></span><span class="it">已退款合计 <b>¥0.00</b></span><span class="it">结算基数合计 <b>¥0.00</b></span><span class="it">佣金合计 <b>¥0.00</b></span><span class="it">商家应得合计 <b>¥0.00</b></span>';
+}
+Proto.init({
+  end: 'merchant',
+  id: 'PG-140', name: '结算台账（本店）', reqs: 'REQ-037（规则 6）、REQ-036、REQ-042（冻结暂停结算 S4）', sprint: 'S2',
+  nav: 'PG-140',
+  states: [['normal', '正常（S-A 11-21 15:10）'], ['sb', '11-26 快照（S-B）'], ['sc', '11-30 快照（S-C）'], 'loading', 'empty', 'error', ['noauth', '无权限（入驻申请人）']],
+  onReady: function () { if (MS === 'applicant') Proto.setState('noauth'); if (MS === 'frozen') document.getElementById('fz-tip').style.display = ''; },
+  onState: function (s) { if (SNAP[s]) { cur = ''; document.getElementById('q-st').value = ''; load(s); render(); } if (s === 'empty') { document.getElementById('ts').textContent = ''; renderEmpty(); } }
+});
+</script>
+</body>
+</html>

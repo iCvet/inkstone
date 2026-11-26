@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PG-230 结算台账</title>
+<!-- 分包 D · ops（V0.2）。说明见 docs/02-ux/pages/ops.md「PG-230」；结算字段、汇总口径与示例数据见 0.4.1 与 ux-spec 6.13.6（D 主责，C 的 PG-140 复用）。
+     G-1 第 16 步落点：默认按生成时间倒序，列表列直接显示状态、结算基数、佣金、商家应得（ux-spec 4.2）。
+     三个时点快照：S-A 2026-11-21 15:10:00（默认）、S-B 2026-11-26 22:10:00、S-C 2026-11-30 10:00:01（ux-spec 6.13.4）。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<style>
+  .sum { background: #fff; border: 1px solid var(--c-line); border-radius: var(--radius); padding: 10px 16px; margin-bottom: 10px; }
+  .sum-hd { font-size: 12px; color: var(--c-sub); margin-bottom: 4px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .sum-hd b { color: var(--c-text); font-size: 13px; }
+  .sum-row { display: flex; flex-wrap: wrap; gap: 8px 28px; }
+  .sum-row .it { font-size: 12px; color: var(--c-sub); }
+  .sum-row .it b { display: block; font-size: 17px; color: var(--c-text); font-variant-numeric: tabular-nums; }
+  .sum-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 10px; }
+  .actbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: #fff; border: 1px solid var(--c-line); border-bottom: 0; padding: 8px 12px; border-radius: var(--radius) var(--radius) 0 0; }
+  .actbar + .tbl-wrap { border-radius: 0 0 var(--radius) var(--radius); }
+  .tbl td, .tbl th { padding: 8px 8px; }
+  .tbl .meta { font-size: 12px; color: var(--c-sub); }
+  .tbl .no { font-family: var(--mono); font-size: 12px; word-break: break-all; }
+  .tbl tr.is-g1 td { background: #f3f3f3; }
+  .tbl td.ck, .tbl th.ck { width: 28px; text-align: center; }
+  .tbl .stsub { font-size: 12px; color: var(--c-sub); margin-top: 2px; }
+  .tbl .stsub.warn { color: #000; font-weight: bold; }
+  .date { width: 140px; }
+  .done-bar { display: flex; justify-content: space-between; align-items: center; }
+  .snap { font-size: 12px; border: 1px solid #555; padding: 1px 6px; border-radius: 2px; }
+</style>
+</head>
+<body>
+<div id="shell-top"></div>
+<nav id="shell-side"></nav>
+
+<main class="a-main">
+  <div class="a-crumb"><a href="PG-202-ops-home.html">首页</a> / 结算台账</div>
+  <div class="a-head"><h1>结算台账</h1><span class="snap" id="snap-label"></span><span class="anno">G-1 第 16 步：从首页点左侧菜单「结算台账」进入，首行即该订单的结算记录（待结算 · ¥6,800.00 · ¥340.00 · ¥6,460.00）；记录在确认收货时同步生成，生成时间 = 完成时间</span></div>
+
+  <div class="notice-demo">结算台账仅记账，不发生真实打款</div>
+  <div class="notice-warn" data-state="frozen">店铺「墨石斋」已冻结（原因：店铺介绍冒用「博物馆」名义，待提供证明）：暂停对该店铺执行结算，其可结算记录不可勾选；结算记录照常生成、冲减和流转，解冻后恢复（REQ-042 规则 2f）。<span class="sprint">S4</span></div>
+  <div class="notice done-bar hidden" id="done-bar"><span id="done-text"></span><a href="PG-232-settle-batches.html">查看结算批次 ›</a></div>
+
+  <div data-state="normal sb sc frozen empty filterempty">
+    <div class="filter-bar">
+      <label>店铺</label><select class="ipt ipt-sm" id="f-shop"></select>
+      <label>状态</label><select class="ipt ipt-sm" id="f-st"><option value="">全部</option><option>待结算</option><option>可结算</option><option>已结算</option><option>已取消</option></select><span class="sprint">可结算 / 已结算 / 已取消 S2</span>
+      <label>生成时间</label><span class="row" style="gap:4px"><input class="ipt date" type="date" id="f-from"> 至 <input class="ipt date" type="date" id="f-to"></span>
+      <button class="btn btn-primary" id="btn-q">查询</button><button class="btn" id="btn-r">重置</button>
+      <span class="form-err" id="date-err" style="width:100%">开始日期不能晚于结束日期</span>
+    </div>
+
+    <!-- 汇总：记录口径随全部筛选，等于明细之和（NFR-015）；平台代收按订单口径，只随店铺（0.4.1） -->
+    <div class="sum">
+      <div class="sum-hd"><b>台账汇总</b><span>按当前筛选 · 等于下方明细之和</span></div>
+      <div class="sum-row" id="sum-a"></div>
+    </div>
+    <div class="sum-grid">
+      <div class="sum"><div class="sum-hd"><b>按状态</b><span>按当前筛选 · 商家应得（按「墨石斋」筛选时与商家端 PG-140 逐项相等，REQ-037-AC5）</span><span class="sprint">S2</span></div><div class="sum-row" id="sum-b"></div></div>
+      <div class="sum"><div class="sum-hd"><b>平台代收</b><span>只随店铺筛选；含尚未完成的已支付订单，不含异常款项</span><span class="sprint">S2</span></div><div class="sum-row" id="sum-c"></div></div>
+    </div>
+  </div>
+
+  <div data-state="normal sb sc frozen">
+    <div class="actbar">
+      <span>已选 <b id="sel-n">0</b> 笔 · 商家应得 <b id="sel-amt">¥0.00</b></span>
+      <button class="btn btn-primary" id="btn-settle" disabled>执行结算</button>
+      <span class="disabled-reason" id="settle-tip">请先勾选可结算的记录</span>
+      <a id="sel-shop" class="hidden"></a>
+      <span class="grow"></span>
+      <span class="sprint">勾选与执行结算 S2</span>
+      <label class="small"><input type="checkbox" id="sim-race"> 模拟：其中 1 笔已被其他运营结算</label>
+    </div>
+    <div class="tbl-wrap"><table class="tbl">
+      <thead><tr><th class="ck"><input type="checkbox" id="ck-all" title="全选本页可结算记录"></th><th>结算记录号 / 生成时间</th><th>订单号 / 店铺 / 商品</th><th>状态</th><th class="num">实付金额</th><th class="num">已退款</th><th class="num">结算基数</th><th class="num">佣金</th><th class="num">商家应得</th><th>预计可结算时间</th><th>操作</th></tr></thead>
+      <tbody id="rows"></tbody></table></div>
+    <div class="pager"><span class="weak" id="total"></span><a class="is-disabled">上一页</a><a class="on">1</a><a class="is-disabled">下一页</a></div>
+    <div class="anno anno-block mt8">默认为 S-A 快照（G-1 刚结束）；标注条可切换「11-26 快照」（S-B）与「11-30 快照」（S-C，PC2026113010000001 执行之后）。按「墨石斋」筛选时，S-A、S-B 两个快照的各项金额与商家端 PG-140 对应状态一致（ux-spec 6.13.6）。只有「可结算」且店铺未冻结的记录可以勾选；选定店铺后出现「选中该店铺全部可结算记录」，即按店铺批量结算；跨店铺勾选时按店铺生成多个批次，成功提示列出全部批次号（D-Q1、PM-M13）。页面没有新增、删除、修改金额的入口（REQ-036 规则 6）。Sprint 1A 只有待结算记录、四项汇总，没有勾选列与执行结算。原型中执行结算的结果按快照保存在本地，可在 PG-232 看到；入口页「复位原型数据」可清除。</div>
+  </div>
+
+  <div data-state="loading"><div class="filter-bar"><div class="sk w60"></div></div><div class="sum"><div class="sk h40"></div></div><div class="card"><div class="sk h40"></div><div class="sk h40"></div><div class="sk h40"></div></div></div>
+  <div class="ps" data-state="empty"><div class="ps-ico">空</div><div class="ps-title">暂无结算记录</div><div class="ps-desc">订单确认收货后会自动生成结算记录</div></div>
+  <div class="ps" data-state="filterempty"><div class="ps-ico">空</div><div class="ps-title">没有符合条件的结算记录</div><div class="ps-actions"><button class="btn" onclick="resetF()">重置筛选</button></div></div>
+  <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">网络或服务异常</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+  <div class="ps" data-state="noauth"><div class="ps-ico">锁</div><div class="ps-title">登录已过期，请重新登录</div><div class="ps-desc">连续 2 小时没有操作已自动退出，登录后将回到本页</div><div class="ps-actions"><a class="btn btn-primary" href="PG-201-ops-login.html#state=expired&redirect=PG-230-settlement.html">重新登录</a></div></div>
+</main>
+
+<!-- PG-230-L1 执行结算确认（REQ-037 规则 4，S2） -->
+<div class="ov" id="l1-settle"><div class="mask"></div><div class="modal">
+  <div class="modal-hd"><span>确认执行结算？ <span class="small weak">PG-230-L1</span></span><button class="x-btn" data-close>×</button></div>
+  <div class="modal-bd">
+    <p id="l1-main"></p>
+    <table class="tbl mb16"><thead><tr><th>店铺</th><th class="num">笔数</th><th class="num">商家应得</th></tr></thead><tbody id="l1-rows"></tbody></table>
+    <p class="small">确认后记录转为「已结算」，按店铺生成 <b id="l1-m"></b> 个结算批次；已结算的记录不能撤销，也不能修改。</p>
+    <div class="notice-demo" style="margin-bottom:0">仅记账，不发生真实打款；批次标注「演示期未实际打款」</div>
+  </div>
+  <div class="modal-ft"><button class="btn" data-close>取消</button><button class="btn btn-primary" id="l1-ok">确认结算</button></div>
+</div></div>
+
+<script src="assets/proto.js"></script>
+<script>
+/* 金额一律以「分」为单位计算，避免浮点误差（NFR-015）；佣金 = 结算基数 × 比例，四舍五入到分 */
+var SNAP = { normal: 'sa', frozen: 'sa', sb: 'sb', sc: 'sc', empty: 'sa', filterempty: null };
+var SNAPNAME = { sa: 'S-A · 2026-11-21 15:10:00', sb: 'S-B · 2026-11-26 22:10:00', sc: 'S-C · 2026-11-30 10:00:01' };
+var NOW = { sa: '2026-11-21 15:10:00', sb: '2026-11-26 22:10:00', sc: '2026-11-30 10:00:01' };
+var BNO = { sa: 'PC20261121151000', sb: 'PC20261126221000', sc: 'PC20261130100001' };
+var PC3 = ['PC2026113010000001', '2026-11-30 10:00:00'], PC1 = ['PC2026111910000001', '2026-11-19 10:00:00'], PC2 = ['PC2026111910000002', '2026-11-19 10:00:00'];
+/* 每条记录：S-A / S-B / S-C 三个快照的 [状态, 已退款(分), 状态说明, PG-231 演示状态, 批次] */
+function R(no, gen, order, shop, goods, buyer, pay, due, sa, sb, sc, ex) { return Object.assign({ no: no, gen: gen, order: order, shop: shop, goods: goods, buyer: buyer, pay: pay, bp: 500, due: due, s: { sa: sa, sb: sb, sc: sc } }, ex || {}); }
+var SET = function (d, b) { return ['已结算', 0, '', d || 'gq-settled', b]; };
+var BASE = [
+  R('JS2026112114523001', '2026-11-21 14:52:30', '2026112114351201', '墨石斋', '端溪麻子坑 蝠寿双全随形砚', '砚友0001', 680000, '2026-11-28 14:52:30',
+    ['待结算', 0, '冻结中', 'normal'], ['待结算', 0, '冻结中 · 有进行中的售后', 'aftersale'], ['已取消', 680000, '订单已全部退款（2026-11-29 10:05:35）', 'canceled'], { g1: true }),
+  R('JS2026112010153001', '2026-11-20 10:15:30', '2026111509202301', '青石居', '歙石 · 金星罗纹门字砚（6 寸 / 歙石）× 2', '砚友0001', 72000, '2026-11-27 10:15:30',
+    ['待结算', 0, '冻结中', 'normal'], ['待结算', 0, '冻结中', 'normal'], ['可结算', 0, '', 'gq-settleable']),
+  R('JS2026112010051201', '2026-11-20 10:05:12', '2026111816520710', '青石居', '歙石 · 金星罗纹门字砚（4 寸 / 歙石）× 2', '砚友0001', 56000, '2026-11-27 10:05:12',
+    ['待结算', 0, '冻结中', 'normal'], ['待结算', 0, '冻结中', 'normal'], ['可结算', 0, '', 'gq-settleable']),
+  R('JS2026111816400801', '2026-11-18 16:40:08', '2026111014102201', '墨石斋', '端溪宋坑 · 古琴式砚', '砚友0002', 420000, '2026-11-25 16:40:08',
+    ['待结算', 60000, '冻结中（已冲减 -¥600.00）', 'gq-offset'], ['可结算', 60000, '', 'gq-settleable'], ['已结算', 60000, '', 'gq-settled', PC3], { adj: 1 }),
+  R('JS2026111309401501', '2026-11-13 09:40:15', '2026110614250801', '墨石斋', '端溪梅花坑 · 石眼云月砚', '砚友0002', 560000, '2026-11-20 09:40:15',
+    ['可结算', 0, '', 'gq-settleable'], ['可结算', 0, '', 'gq-settleable'], SET('gq-settled', PC3)),
+  R('JS2026111211200001', '2026-11-12 11:20:00', '2026110515302201', '青石居', '歙石 · 金星罗纹门字砚（4 寸 / 歙石）× 1', '砚友0001', 28000, '2026-11-19 11:20:00',
+    ['待结算', 0, '冻结期已满，有进行中的售后（退款异常）', 'overdue', null, 1], ['待结算', 0, '冻结期已满，有进行中的售后（退款异常）', 'overdue', null, 1], ['待结算', 0, '冻结期已满，有进行中的售后（退款异常）', 'overdue', null, 1]),
+  R('JS2026111120053001', '2026-11-11 20:05:30', '2026110418221501', '墨石斋', '端石 · 螭龙纹长方砚', '砚友0002', 270000, '2026-11-18 20:05:30',
+    ['可结算', 0, '', 'gq-settleable'], ['可结算', 0, '', 'gq-settleable'], SET('gq-settled', PC3)),
+  R('JS2026111018253001', '2026-11-10 18:25:30', '2026110311085201', '青石居', '乌金石 · 荷塘清趣储水茶盘 600×400（无底座）', '砚友0002', 128000, '2026-11-17 18:25:30',
+    ['可结算', 0, '', 'gq-settleable'], ['可结算', 0, '', 'gq-settleable'], ['可结算', 0, '', 'gq-settleable']),
+  R('JS2026110916002001', '2026-11-09 16:00:20', '2026110210300501', '青石居', '歙石 · 金星罗纹门字砚（4 寸 / 歙石）× 3', '砚友0002', 84000, '2026-11-16 16:00:20',
+    ['可结算', 0, '', 'gq-settleable'], ['可结算', 0, '', 'gq-settleable'], ['可结算', 0, '', 'gq-settleable']),
+  R('JS2026110711302001', '2026-11-07 11:30:20', '2026103115204001', '墨石斋', '端溪麻子坑 · 荷鱼随形砚', '砚友0001', 380000, '2026-11-14 11:30:20',
+    SET('gq-settled', PC1), SET('gq-settled', PC1), SET('gq-settled', PC1)),
+  R('JS2026110614100501', '2026-11-06 14:10:05', '2026103009121001', '青石居', '歙石 · 金星罗纹门字砚（6 寸 / 歙石）× 1', '砚友0002', 36000, '2026-11-13 14:10:05',
+    ['已取消', 36000, '订单已全部退款', 'canceled'], ['已取消', 36000, '订单已全部退款', 'canceled'], ['已取消', 36000, '订单已全部退款', 'canceled']),
+  R('JS2026110509153001', '2026-11-05 09:15:30', '2026102908401501', '青石居', '乌金石 · 荷塘清趣储水茶盘 600×400（无底座）', '砚友0002', 128000, '2026-11-12 09:15:30',
+    SET('gq-settled', PC2), SET('gq-settled', PC2), SET('gq-settled', PC2))
+];
+var SHOPS = ['墨石斋', '青石居', '端州石艺坊'];
+/* 订单口径（分）：[平台代收总额, 售后已退款总额]，按 6.13 全部已支付订单计算（0.4.1） */
+var DAISHOU = {
+  /* V0.2 · 2026-11-25 收尾对齐：订单 2026112016201801 实付按分册 C 计 ¥3,484.00（另有 ¥168.00 发货前退款） */
+  sa: { '': [5078400, 1930800], '墨石斋': [4546400, 1894800], '青石居': [532000, 36000], '端州石艺坊': [0, 0] },
+  sb: { '': [5374400, 2298800], '墨石斋': [4714400, 2262800], '青石居': [660000, 36000], '端州石艺坊': [0, 0] },
+  sc: { '': [5374400, 2978800], '墨石斋': [4714400, 2942800], '青石居': [660000, 36000], '端州石艺坊': [0, 0] }
+};
+var sel = {}, DATA = [], snap = 'sa';
+function fee(base, bp) { return Math.floor((base * bp + 5000) / 10000); }
+function m(c) { return Proto.money(c / 100); }
+function rate(bp) { return (bp / 100).toFixed(2).replace(/\.?0+$/, '') + '%'; }
+function skey(s) { return 'ops.settle.' + s; }
+function store(s) { return Proto.store(skey(s)) || { settled: {}, batches: [] }; }
+function load() {
+  var st = store(snap);
+  DATA = BASE.map(function (r) {
+    var x = r.s[snap], o = Object.assign({}, r, { st: x[0], ref: x[1], sub: x[2], d: x[3], batch: x[4] && x[4][0], stime: x[4] && x[4][1], warn: !!x[5] }), y = st.settled[r.no];
+    if (y) { o.st = '已结算'; o.batch = y.batch; o.stime = y.time; o.d = 'gq-settled'; o.sub = ''; }
+    o.base = o.pay - o.ref; o.fee = fee(o.base, o.bp); o.get = o.base - o.fee; return o;
+  });
+}
+function frozen(shop) { return Proto.state() === 'frozen' && shop === '墨石斋'; }
+function v(id) { return document.getElementById(id).value.trim(); }
+function filtered() {
+  var shop = v('f-shop'), st = v('f-st'), from = v('f-from'), to = v('f-to');
+  return DATA.filter(function (r) {
+    if (shop && r.shop !== shop) return false; if (st && r.st !== st) return false;
+    if (from && r.gen.slice(0, 10) < from) return false; if (to && r.gen.slice(0, 10) > to) return false; return true;
+  }).sort(function (a, b) { return a.gen < b.gen ? 1 : -1; });
+}
+function selectable(r) { return r.st === '可结算' && !frozen(r.shop); }
+function it(label, val, sp) { return '<div class="it">' + label + (sp ? '<span class="sprint">' + sp + '</span>' : '') + '<b>' + val + '</b></div>'; }
+function sums(rows) {
+  var t = { n: rows.length, pay: 0, ref: 0, base: 0, fee: 0, get: 0, by: { '待结算': [0, 0], '可结算': [0, 0], '已结算': [0, 0], '已取消': [0, 0] }, sfee: 0 };
+  rows.forEach(function (r) { t.pay += r.pay; t.ref += r.ref; t.base += r.base; t.fee += r.fee; t.get += r.get; t.by[r.st][0]++; t.by[r.st][1] += r.get; if (r.st === '已结算') t.sfee += r.fee; });
+  document.getElementById('sum-a').innerHTML = it('记录笔数', t.n + ' 笔') + it('实付合计', m(t.pay)) + it('已退款合计', m(t.ref), 'S2') + it('结算基数合计', m(t.base), 'S2') + it('佣金合计', m(t.fee)) + it('商家应得合计', m(t.get));
+  document.getElementById('sum-b').innerHTML = it('待结算（' + t.by['待结算'][0] + ' 笔）', m(t.by['待结算'][1])) + it('可结算（' + t.by['可结算'][0] + ' 笔）', m(t.by['可结算'][1])) + it('已结算（' + t.by['已结算'][0] + ' 笔）', m(t.by['已结算'][1])) + it('已取消（' + t.by['已取消'][0] + ' 笔）', m(t.by['已取消'][1])) + it('已结算佣金', m(t.sfee));
+  var d = Proto.state() === 'empty' ? [0, 0] : DAISHOU[snap][v('f-shop')];
+  document.getElementById('sum-c').innerHTML = it('平台代收总额', m(d[0])) + it('售后已退款总额', m(d[1]));
+}
+function stCell(r) {
+  var cls = r.st === '已结算' || r.st === '已取消' ? 'tag tag-weak' : 'tag', sub = '';
+  if (r.st === '待结算') sub = '<div class="stsub' + (r.warn || /售后/.test(r.sub) ? ' warn' : '') + '">' + r.sub + '</div>';
+  if (r.st === '可结算') sub = frozen(r.shop) ? '<div class="stsub warn">店铺已冻结，暂停结算</div>' : '<div class="stsub">冻结期已满，可执行结算</div>';
+  if (r.st === '已结算') sub = '<div class="stsub">' + r.stime + '<br>批次 <a href="PG-232-settle-batches.html#batch=' + r.batch + '">' + r.batch + '</a></div>';
+  if (r.st === '已取消') sub = '<div class="stsub">' + r.sub + '</div>';
+  return '<span class="' + cls + '">' + r.st + '</span>' + (r.st !== '待结算' ? '<span class="sprint">S2</span>' : '') + sub;
+}
+function detail(r) {
+  var d = r.d; if (r.st === '可结算' && frozen(r.shop)) d = 'gq-frozen';
+  return 'PG-231-settlement-detail.html' + (d && d !== 'normal' ? '#state=' + d : '');
+}
+function render() {
+  var shopSel = document.getElementById('f-shop'), cur = shopSel.value;
+  shopSel.innerHTML = '<option value="">全部店铺</option>' + SHOPS.map(function (s) { return '<option value="' + s + '"' + (s === cur ? ' selected' : '') + '>' + s + (frozen(s) ? '（已冻结）' : '') + '</option>'; }).join('');
+  document.getElementById('snap-label').textContent = '快照 ' + SNAPNAME[snap] + (Proto.state() === 'frozen' ? ' · 墨石斋已冻结（S4）' : '');
+  var stt = Proto.state();
+  if (stt === 'empty') { sums([]); return; }
+  if (['normal', 'sb', 'sc', 'frozen', 'filterempty'].indexOf(stt) < 0) return;
+  var rows = filtered(); sums(rows);
+  if (!rows.length) { if (stt !== 'filterempty') { window._prev = stt; Proto.setState('filterempty'); } return; }
+  if (stt === 'filterempty') { Proto.setState(window._prev || 'normal'); return; }
+  document.getElementById('rows').innerHTML = rows.map(function (r) {
+    var ok = selectable(r), why = r.st === '可结算' ? '店铺已冻结，暂停结算' : '仅「可结算」的记录可以结算';
+    return '<tr class="' + (r.g1 ? 'is-g1' : '') + '"><td class="ck"><input type="checkbox" data-no="' + r.no + '"' + (ok ? '' : ' disabled title="' + why + '"') + (sel[r.no] && ok ? ' checked' : '') + '></td>' +
+      '<td><a class="no" href="' + detail(r) + '">' + r.no + '</a><div class="meta">' + r.gen + '</div></td>' +
+      '<td><span class="no">' + r.order + '</span><div class="meta">' + r.shop + ' · ' + Proto.esc(r.goods) + '</div></td>' +
+      '<td>' + stCell(r) + '</td>' +
+      '<td class="num">' + m(r.pay) + '</td><td class="num">' + m(r.ref) + (r.ref && r.st !== '已取消' && r.adj ? '<div class="meta">含冲减</div>' : '') + '</td>' +
+      '<td class="num"><b>' + m(r.base) + '</b></td><td class="num">' + m(r.fee) + '<div class="meta">' + rate(r.bp) + '</div></td><td class="num"><b>' + m(r.get) + '</b></td>' +
+      '<td class="nowrap">' + r.due.slice(0, 10) + '<br>' + r.due.slice(11) + '</td><td class="ops"><a href="' + detail(r) + '">详情</a></td></tr>';
+  }).join('');
+  document.getElementById('total').textContent = '共 ' + rows.length + ' 条';
+  updSel();
+}
+function selList() { return DATA.filter(function (r) { return sel[r.no] && selectable(r); }); }
+function updSel() {
+  var l = selList(), amt = l.reduce(function (s, r) { return s + r.get; }, 0);
+  document.getElementById('sel-n').textContent = l.length; document.getElementById('sel-amt').textContent = m(amt);
+  document.getElementById('btn-settle').disabled = !l.length; document.getElementById('settle-tip').style.display = l.length ? 'none' : '';
+  var shop = v('f-shop'), a = document.getElementById('sel-shop');
+  var cand = DATA.filter(function (r) { return r.shop === shop && selectable(r); });
+  a.classList.toggle('hidden', !shop || !cand.length);
+  a.textContent = '选中「' + shop + '」全部可结算记录（' + cand.length + ' 笔）';
+  var boxes = document.querySelectorAll('#rows input[data-no]:not([disabled])');
+  document.getElementById('ck-all').checked = boxes.length > 0 && Array.prototype.every.call(boxes, function (b) { return b.checked; });
+}
+function openL1() {
+  var l = selList(), g = {};
+  l.forEach(function (r) { g[r.shop] = g[r.shop] || [0, 0]; g[r.shop][0]++; g[r.shop][1] += r.get; });
+  var total = l.reduce(function (s, r) { return s + r.get; }, 0), shops = Object.keys(g);
+  document.getElementById('l1-main').innerHTML = '将结算 <b>' + l.length + '</b> 笔可结算记录，商家应得合计 <b>' + m(total) + '</b>：';
+  document.getElementById('l1-rows').innerHTML = shops.map(function (s) { return '<tr><td>' + s + '</td><td class="num">' + g[s][0] + ' 笔</td><td class="num">' + m(g[s][1]) + '</td></tr>'; }).join('');
+  document.getElementById('l1-m').textContent = shops.length;
+  Proto.open('l1-settle');
+}
+document.getElementById('l1-ok').addEventListener('click', function () {
+  var btn = this;
+  Proto.submit(btn, function () {
+    var s = store(snap), l = selList();
+    if (document.getElementById('sim-race').checked) {   /* 并发：整批不执行（D-Q2） */
+      var r0 = l[0], bno = BNO[snap] + '99';
+      s.settled[r0.no] = { batch: bno, time: NOW[snap], by: '运营管理员（ops02）' };
+      s.batches.push({ no: bno, shop: r0.shop, by: '运营管理员（ops02）', time: s.settled[r0.no].time, recs: [[r0.no, r0.order, r0.base, r0.fee, r0.get]] });
+      Proto.store(skey(snap), s); delete sel[r0.no]; document.getElementById('sim-race').checked = false;
+      Proto.close('l1-settle'); load(); render(); Proto.toast('部分记录已被结算', 'err'); return;
+    }
+    var g = {}, seq = s.batches.length + 1, made = [];
+    l.forEach(function (r) { (g[r.shop] = g[r.shop] || []).push(r); });
+    Object.keys(g).forEach(function (shop) {
+      var bno = BNO[snap] + (seq < 10 ? '0' : '') + seq++;
+      g[shop].forEach(function (r) { s.settled[r.no] = { batch: bno, time: NOW[snap], by: '运营管理员（admin）' }; delete sel[r.no]; });
+      s.batches.push({ no: bno, shop: shop, by: '运营管理员（admin）', time: NOW[snap], recs: g[shop].map(function (r) { return [r.no, r.order, r.base, r.fee, r.get]; }) });
+      made.push(bno);
+    });
+    Proto.store(skey(snap), s); Proto.close('l1-settle'); load(); render();
+    Proto.toast('已结算 ' + l.length + ' 笔，生成 ' + made.length + ' 个结算批次：' + made.join('、'), 'ok', 3500);   /* PM-M13：列出全部批次号 */
+    document.getElementById('done-text').textContent = '已结算 ' + l.length + ' 笔，生成 ' + made.length + ' 个结算批次：' + made.join('、') + '（演示期未实际打款）';
+    document.getElementById('done-bar').classList.remove('hidden');
+  }, 800, '处理中…');
+});
+function check() { var bad = v('f-from') && v('f-to') && v('f-from') > v('f-to'); document.getElementById('date-err').style.display = bad ? 'block' : 'none'; return !bad; }
+function baseState() { var s = Proto.state(); return s === 'filterempty' ? (window._prev || 'normal') : s; }
+function resetF() { ['f-shop', 'f-st', 'f-from', 'f-to'].forEach(function (id) { document.getElementById(id).value = ''; }); sel = {}; check(); Proto.setState(baseState()); render(); }
+document.getElementById('btn-q').addEventListener('click', function () { if (!check()) return; sel = {}; if (Proto.state() === 'filterempty') Proto.setState(baseState()); render(); });
+document.getElementById('btn-r').addEventListener('click', resetF);
+document.getElementById('btn-settle').addEventListener('click', openL1);
+document.getElementById('sel-shop').addEventListener('click', function () { var shop = v('f-shop'); DATA.forEach(function (r) { if (r.shop === shop && selectable(r)) sel[r.no] = true; }); render(); });
+document.getElementById('ck-all').addEventListener('change', function () { var on = this.checked; document.querySelectorAll('#rows input[data-no]:not([disabled])').forEach(function (b) { sel[b.getAttribute('data-no')] = on; }); render(); });
+document.addEventListener('change', function (e) { var b = e.target.closest('#rows input[data-no]'); if (!b) return; sel[b.getAttribute('data-no')] = b.checked; updSel(); });
+if (Proto.param('filter') === 'settleable') document.getElementById('f-st').value = '可结算';
+Proto.init({
+  end: 'ops',
+  id: 'PG-230', name: '结算台账', reqs: 'REQ-036、REQ-037（S2）、REQ-042（S4）', sprint: '1A',
+  nav: 'PG-230',
+  states: [['normal', 'S-A 默认（11-21 15:10）'], ['sb', '11-26 快照（S-B）'], ['sc', '11-30 快照（S-C）'], ['frozen', '店铺已冻结（S4）'], ['empty', '空数据'], ['filterempty', '筛选无结果'], 'loading', ['error', '加载失败'], 'noauth'],
+  onState: function (s) {
+    if (s !== 'filterempty') window._prev = null;
+    if (SNAP[s] && SNAP[s] !== snap) { snap = SNAP[s]; sel = {}; document.getElementById('done-bar').classList.add('hidden'); }
+    if (['normal', 'sb', 'sc', 'frozen', 'empty'].indexOf(s) >= 0) { load(); setTimeout(render, 0); }
+  }
+});
+if (Proto.param('filter') === 'settleable') document.getElementById('f-st').value = '可结算';
+render();
+</script>
+</body>
+</html>

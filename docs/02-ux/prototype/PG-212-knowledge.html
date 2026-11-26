@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PG-212 通用知识条目</title>
+<!-- 分包 D · ops（V0.2）。说明见 docs/02-ux/pages/ops.md「PG-212」；条目字段口径见 0.4.4（分包 D 主责）。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<style>
+  .tbl .nm { font-weight: bold; }
+  .tbl .meta { font-size: 12px; color: var(--c-sub); }
+  .tbl .ops a.dis { color: var(--c-weak); cursor: not-allowed; text-decoration: none; }
+  .base-line { font-size: 13px; margin-bottom: 12px; }
+</style>
+</head>
+<body>
+<div id="shell-top"></div>
+<nav id="shell-side"></nav>
+
+<main class="a-main">
+  <div class="a-crumb"><a href="PG-202-ops-home.html">首页</a> / 通用知识条目</div>
+  <div class="a-head"><h1>通用知识条目</h1><a class="btn btn-primary" href="PG-213-knowledge-edit.html#state=new">新建条目</a></div>
+
+  <div data-state="normal filterempty">
+    <div class="filter-bar">
+      <label>关键词</label><input class="ipt" style="max-width:220px" id="f-kw" maxlength="50" placeholder="标题或别名（支持扩展区汉字）">
+      <label>分类</label><select class="ipt" style="max-width:200px" id="f-cat"></select>
+      <label>状态</label><select class="ipt ipt-sm" id="f-st"><option value="">全部</option><option>草稿</option><option>已发布</option><option>已下线</option></select>
+      <button class="btn btn-primary" id="btn-q">查询</button><button class="btn" id="btn-r">重置</button>
+    </div>
+    <div class="base-line" id="base-line"></div>
+  </div>
+
+  <div class="tbl-wrap" data-state="normal"><table class="tbl">
+    <thead><tr><th>标题</th><th>分类</th><th>别名 / 关键词</th><th>状态</th><th>出处</th><th>更新日期</th><th>最后操作</th><th>操作</th></tr></thead>
+    <tbody id="rows"></tbody></table></div>
+  <div class="pager" data-state="normal" id="pager"></div>
+  <div class="anno anno-block mt8" data-state="normal">「更新日期」= 当前发布内容的最近一次发布日期（草稿为最后保存日期），保存修订稿不改变（0.4.4）。已发布条目编辑后生成修订稿，标「有修订稿」，发布前买家端和导购仍使用原内容（REQ-013 规则 1）。只有草稿可以删除（规则 2）。按最后操作时间倒序，每页 20 条。关键词检索支持 Unicode 扩展区汉字：输入「𠮷」可查到条目「𠮷羊铭」（NFR-017，PM-M14）。</div>
+
+  <div data-state="loading"><div class="filter-bar"><div class="sk w60"></div></div><div class="card"><div class="sk h40"></div><div class="sk h40"></div><div class="sk h40"></div></div></div>
+  <div class="ps" data-state="empty"><div class="ps-ico">空</div><div class="ps-title">暂无知识条目</div><div class="ps-desc">新建并发布的条目会被 AI 导购引用，并可在买家端条目详情页查看</div><div class="ps-actions"><a class="btn btn-primary" href="PG-213-knowledge-edit.html#state=new">新建条目</a></div></div>
+  <div class="ps" data-state="filterempty"><div class="ps-ico">空</div><div class="ps-title">没有符合条件的条目</div><div class="ps-actions"><button class="btn" onclick="resetF()">重置筛选</button></div></div>
+  <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">网络或服务异常</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+  <div class="ps" data-state="noauth"><div class="ps-ico">锁</div><div class="ps-title">登录已过期，请重新登录</div><div class="ps-desc">连续 2 小时没有操作已自动退出，登录后将回到本页</div><div class="ps-actions"><a class="btn btn-primary" href="PG-201-ops-login.html#state=expired&redirect=PG-212-knowledge.html">重新登录</a></div></div>
+</main>
+
+<script src="assets/proto.js"></script>
+<script>
+var CATS = ['名砚与产地', '坑口', '石品花纹', '形制', '雕刻题材与寓意', '制作工艺', '石茶盘与摆件', '使用与保养', '历史与典故'];
+var A = '运营管理员（admin）';
+function E(t, c, al, st, src, upd, last, op, extra) { return Object.assign({ t: t, c: c, al: al, st: st, src: src, upd: upd, last: last, op: op }, extra || {}); }
+var DATA = [
+  E('端砚', '名砚与产地', '端溪砚、端石砚', '已发布', 2, '2026-11-18', '2026-11-18 10:12:40', '发布'),
+  E('歙砚', '名砚与产地', '歙州砚、龙尾砚', '已发布', 2, '2026-11-18', '2026-11-18 10:15:02', '发布'),
+  E('洮砚', '名砚与产地', '洮河砚、洮河绿石砚', '已发布', 1, '2026-11-17', '2026-11-17 16:40:11', '发布'),
+  E('澄泥砚', '名砚与产地', '澄泥', '已发布', 2, '2026-11-17', '2026-11-17 16:45:30', '发布'),
+  E('麻子坑', '坑口', '麻子坑石', '已发布', 2, '2026-11-16', '2026-11-21 10:30:12', '保存修订稿', { rev: true, edit: 'revision' }),
+  E('坑仔岩', '坑口', '坑仔、康子岩', '已发布', 1, '2026-11-16', '2026-11-16 11:02:09', '发布'),
+  E('老坑', '坑口', '水岩、皇岩', '已下线', 1, '2026-11-16', '2026-11-20 16:12:40', '下线', { edit: 'offline' }),
+  E('宋坑', '坑口', '宋坑石', '已发布', 1, '2026-11-16', '2026-11-16 11:20:44', '发布'),
+  E('鱼脑冻', '石品花纹', '鱼脑、冻', '已发布', 2, '2026-11-18', '2026-11-18 10:20:15', '发布', { edit: 'published' }),
+  E('蕉叶白', '石品花纹', '蕉白', '已发布', 1, '2026-11-18', '2026-11-18 10:26:51', '发布'),
+  E('石眼', '石品花纹', '鸲鹆眼', '已发布', 2, '2026-11-18', '2026-11-18 10:31:09', '发布'),
+  E('青花', '石品花纹', '', '已发布', 1, '2026-11-17', '2026-11-17 15:05:00', '发布'),
+  E('火捺', '石品花纹', '火黯', '已发布', 1, '2026-11-17', '2026-11-17 15:10:26', '发布'),
+  E('金星', '石品花纹', '歙石金星', '草稿', 0, '2026-11-21', '2026-11-21 09:05:33', '保存草稿', { edit: 'normal' }),
+  E('随形砚', '形制', '随形', '已发布', 1, '2026-11-15', '2026-11-15 14:00:12', '发布'),
+  E('门字砚', '形制', '门字式', '已发布', 1, '2026-11-15', '2026-11-15 14:06:40', '发布'),
+  E('淌池砚', '形制', '淌池', '已发布', 1, '2026-11-15', '2026-11-15 14:11:18', '发布'),
+  E('蝙蝠纹', '雕刻题材与寓意', '蝠纹、福纹', '已发布', 2, '2026-11-15', '2026-11-15 15:20:31', '发布'),
+  E('鱼纹', '雕刻题材与寓意', '年年有余', '已发布', 1, '2026-11-15', '2026-11-15 15:26:02', '发布'),
+  E('鹿纹', '雕刻题材与寓意', '鹿、禄', '已发布', 1, '2026-11-15', '2026-11-15 15:31:47', '发布'),
+  E('竹纹', '雕刻题材与寓意', '竹报平安', '已发布', 1, '2026-11-15', '2026-11-15 15:36:20', '发布'),
+  E('𠮷羊铭', '雕刻题材与寓意', '吉羊、吉祥铭', '已发布', 1, '2026-11-19', '2026-11-19 11:06:40', '发布', { edit: 'rare' }),
+  E('端砚制作技艺', '制作工艺', '端砚工序', '已发布', 2, '2026-11-14', '2026-11-14 10:02:55', '发布'),
+  E('砚台打磨与上蜡', '制作工艺', '打磨、上蜡', '已发布', 1, '2026-11-14', '2026-11-14 10:10:08', '发布'),
+  E('歙砚制作技艺', '制作工艺', '歙砚工序', '草稿', 1, '2026-11-20', '2026-11-20 17:22:10', '保存草稿', { edit: 'normal' }),
+  E('乌金石茶盘', '石茶盘与摆件', '乌金石', '已发布', 1, '2026-11-14', '2026-11-14 11:00:41', '发布'),
+  E('储水式与排水式', '石茶盘与摆件', '储水式、排水式', '已发布', 1, '2026-11-14', '2026-11-14 11:08:19', '发布'),
+  E('石雕山子', '石茶盘与摆件', '山子', '已发布', 1, '2026-11-14', '2026-11-14 11:15:33', '发布'),
+  E('新砚开墨', '使用与保养', '开墨、去蜡', '已发布', 1, '2026-11-13', '2026-11-13 16:20:05', '发布'),
+  E('研墨方法', '使用与保养', '研墨', '已发布', 1, '2026-11-13', '2026-11-13 16:26:44', '发布'),
+  E('用后清洗', '使用与保养', '洗砚', '已发布', 1, '2026-11-13', '2026-11-13 16:31:10', '发布'),
+  E('石茶盘清洁', '使用与保养', '茶盘保养', '已发布', 1, '2026-11-13', '2026-11-13 16:35:52', '发布'),
+  E('米芾与《砚史》', '历史与典故', '砚史', '已发布', 1, '2026-11-12', '2026-11-12 14:40:00', '发布'),
+  E('苏易简与《文房四谱》', '历史与典故', '文房四谱', '已发布', 1, '2026-11-12', '2026-11-12 14:48:36', '发布'),
+  E('高似孙与《砚笺》', '历史与典故', '砚笺', '草稿', 1, '2026-11-19', '2026-11-19 09:50:27', '保存草稿', { edit: 'normal' })
+];
+var page = 1, SIZE = 20;
+function v(id) { return document.getElementById(id).value.trim(); }
+function catOptions() {
+  document.getElementById('f-cat').innerHTML = '<option value="">全部分类</option>' + CATS.map(function (c) {
+    var n = DATA.filter(function (r) { return r.c === c && r.st === '已发布'; }).length; return '<option value="' + c + '">' + c + '（已发布 ' + n + '）</option>';
+  }).join('');
+}
+function baseLine() {
+  var pub = DATA.filter(function (r) { return r.st === '已发布'; }).length;
+  var ok = CATS.every(function (c) { return DATA.filter(function (r) { return r.c === c && r.st === '已发布'; }).length >= 2; });
+  document.getElementById('base-line').innerHTML = '共 ' + DATA.length + ' 条：已发布 ' + pub + ' 条 · 草稿 ' + DATA.filter(function (r) { return r.st === '草稿'; }).length + ' 条 · 已下线 ' + DATA.filter(function (r) { return r.st === '已下线'; }).length + ' 条 <span class="anno">G-5（1）内容基线：已发布 ≥ 30 条且每个分类 ≥ 2 条——' + (pub >= 30 && ok ? '已满足' : '未满足') + '（标注，非产品内容）</span>';
+}
+function rowsF() {
+  var kw = v('f-kw'), c = v('f-cat'), st = v('f-st');
+  return DATA.filter(function (r) {
+    if (kw && r.t.indexOf(kw) < 0 && r.al.indexOf(kw) < 0) return false;
+    if (c && r.c !== c) return false; if (st && r.st !== st) return false; return true;
+  }).sort(function (a, b) { return a.last < b.last ? 1 : -1; });
+}
+function tag(st) { return '<span class="tag' + (st === '草稿' || st === '已下线' ? ' tag-weak' : '') + '">' + st + '</span>'; }
+function editUrl(r) { return 'PG-213-knowledge-edit.html' + (r.edit && r.edit !== 'normal' ? '#state=' + r.edit : r.st === '已发布' ? '#state=published' : r.st === '已下线' ? '#state=offline' : ''); }
+function render() {
+  catOptions(); baseLine();
+  if (Proto.state() !== 'normal' && Proto.state() !== 'filterempty') return;
+  var rows = rowsF();
+  if (!rows.length) { Proto.setState('filterempty'); return; }
+  if (Proto.state() === 'filterempty') Proto.setState('normal');
+  var pages = Math.ceil(rows.length / SIZE); if (page > pages) page = pages;
+  var list = rows.slice((page - 1) * SIZE, page * SIZE);
+  document.getElementById('rows').innerHTML = list.map(function (r) {
+    var i = DATA.indexOf(r), ops = '<a href="' + editUrl(r) + '">编辑</a>';
+    if (r.st === '草稿') ops += '<a data-act-pub="' + i + '">发布</a><a data-act-del="' + i + '">删除</a>';
+    if (r.st === '已发布') ops += '<a data-act-off="' + i + '">下线</a><a href="PG-045-knowledge-entry.html#entry=' + encodeURIComponent(r.t) + '" target="_blank">买家端查看</a>';
+    if (r.st === '已下线') ops += '<a data-act-repub="' + i + '">重新发布</a>';
+    if (r.st !== '草稿') ops += '<a class="dis" title="已发布或已下线的条目不能删除，可以下线">删除</a>';
+    return '<tr><td><a class="nm plain" href="' + editUrl(r) + '">' + Proto.esc(r.t) + '</a>' + (r.rev ? ' <span class="tag tag-dash">有修订稿</span>' : '') + '</td><td>' + r.c + '</td><td>' + (r.al || '<span class="weak">—</span>') + '</td><td>' + tag(r.st) + '</td>' +
+      '<td>' + (r.src ? r.src + ' 条' : '<span class="weak">未填写</span>') + '</td><td class="nowrap">' + r.upd + '</td><td class="nowrap"><div>' + r.last + '</div><div class="meta">' + r.op + ' · ' + A + '</div></td><td class="ops">' + ops + '</td></tr>';
+  }).join('');
+  var h = '<span class="weak">共 ' + rows.length + ' 条</span><a class="' + (page === 1 ? 'is-disabled' : '') + '" data-pg="' + (page - 1) + '">上一页</a>';
+  for (var p = 1; p <= pages; p++) h += '<a class="' + (p === page ? 'on' : '') + '" data-pg="' + p + '">' + p + '</a>';
+  h += '<a class="' + (page === pages ? 'is-disabled' : '') + '" data-pg="' + (page + 1) + '">下一页</a>';
+  document.getElementById('pager').innerHTML = h;
+}
+function resetF() { ['f-kw', 'f-cat', 'f-st'].forEach(function (id) { document.getElementById(id).value = ''; }); page = 1; Proto.setState('normal'); render(); }
+document.getElementById('btn-q').addEventListener('click', function () { page = 1; Proto.setState('normal'); render(); });
+document.getElementById('btn-r').addEventListener('click', resetF);
+document.addEventListener('click', function (e) {
+  var el;
+  if ((el = e.target.closest('[data-pg]'))) { page = +el.getAttribute('data-pg'); render(); return; }
+  if ((el = e.target.closest('[data-act-pub]')) || (el = e.target.closest('[data-act-repub]'))) {
+    var re = el.hasAttribute('data-act-repub'), r = DATA[+el.getAttribute(re ? 'data-act-repub' : 'data-act-pub')];
+    if (!r.src) { Proto.toast('请至少填写 1 条出处', 'err'); return; }   /* REQ-013-AC2：状态保持草稿 */
+    Proto.confirm({ title: re ? '确认重新发布？' : '确认发布条目？', content: '发布后买家可通过条目详情页查看「' + Proto.esc(r.t) + '」，AI 导购在 5 分钟内开始引用。',
+      onOk: function () { r.st = '已发布'; r.upd = '2026-11-21'; r.last = '2026-11-21 15:10:00'; r.op = re ? '重新发布' : '发布'; render(); Proto.toast(re ? '已重新发布' : '已发布', 'ok'); } });
+    return;
+  }
+  if ((el = e.target.closest('[data-act-off]'))) {
+    var r2 = DATA[+el.getAttribute('data-act-off')];
+    Proto.confirm({ title: '确认下线条目？', content: '下线后买家打开「' + Proto.esc(r2.t) + '」显示「该条目已下线」，导购在 5 分钟内不再引用；条目保留，可重新发布。', okText: '下线', danger: true,
+      onOk: function () { r2.st = '已下线'; r2.last = '2026-11-21 15:10:00'; r2.op = '下线'; render(); Proto.toast('已下线', 'ok'); } });
+    return;
+  }
+  if ((el = e.target.closest('[data-act-del]'))) {
+    var i = +el.getAttribute('data-act-del');
+    Proto.confirm({ title: '确认删除草稿？', content: '删除「' + Proto.esc(DATA[i].t) + '」后不可恢复。', okText: '删除', danger: true,
+      onOk: function () { DATA.splice(i, 1); render(); Proto.toast('已删除', 'ok'); } });
+    return;
+  }
+  if ((el = e.target.closest('a.dis'))) { e.preventDefault(); Proto.toast('已发布或已下线的条目不能删除，可以下线', 'err'); }
+});
+Proto.init({
+  end: 'ops',
+  id: 'PG-212', name: '通用知识条目', reqs: 'REQ-013', sprint: '1A',
+  nav: 'PG-212',
+  states: ['normal', 'loading', ['empty', '空数据'], ['filterempty', '筛选无结果'], ['error', '加载失败'], 'noauth'],
+  onState: function (s) { if (s === 'normal') setTimeout(render, 0); }
+});
+render();
+</script>
+</body>
+</html>

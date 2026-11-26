@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PG-240 商品监管</title>
+<!-- 分包 D · ops（V0.2）。说明见 docs/02-ux/pages/ops.md「PG-240」；监管结果口径见 0.4.3 与 ux-spec 5.7.4（D 主责）。商品数据按 ux-spec 6.13.3。整页 Sprint 4。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<style>
+  .tbl td, .tbl th { padding: 8px 8px; }
+  .tbl .pimg { width: 48px; height: 48px; flex: none; font-size: 10px; }
+  .tbl .pcell { display: flex; gap: 8px; align-items: flex-start; }
+  .tbl .nm { font-weight: bold; }
+  .tbl .meta { font-size: 12px; color: var(--c-sub); }
+  .tbl .why { font-size: 12px; margin-top: 2px; }
+  .drawer { width: 600px; }
+  .ops-tbl td:nth-child(1) { white-space: nowrap; width: 140px; }
+  .effects { margin: 8px 0 0; padding-left: 18px; font-size: 13px; }
+  .effects li { margin-bottom: 4px; }
+</style>
+</head>
+<body>
+<div id="shell-top"></div>
+<nav id="shell-side"></nav>
+
+<main class="a-main">
+  <div class="a-crumb"><a href="PG-202-ops-home.html">首页</a> / 商品监管</div>
+  <div class="a-head"><h1>商品监管<span class="sprint">S4</span></h1></div>
+
+  <div data-state="normal filterempty">
+    <div class="filter-bar">
+      <label>店铺</label><select class="ipt ipt-sm" id="f-shop"><option value="">全部店铺</option><option>墨石斋</option><option>青石居</option><option>端州石艺坊</option></select>
+      <label>类目</label><select class="ipt ipt-sm" id="f-cat"><option value="">全部类目</option><option>砚台</option><option>石茶盘（茶海）</option><option>案头摆件</option></select>
+      <label>状态</label><select class="ipt ipt-sm" id="f-st"><option value="">全部状态</option><option>在售</option><option>已锁定</option><option>已售出</option><option>已下架</option><option>违规下架</option><option>草稿</option></select>
+      <label>类型</label><select class="ipt ipt-sm" id="f-type"><option value="">全部</option><option>孤品</option><option>标准品</option></select>
+      <input class="ipt" style="max-width:200px" id="f-kw" maxlength="60" placeholder="商品名称关键词">
+      <button class="btn btn-primary" id="btn-q">查询</button><button class="btn" id="btn-r">重置</button>
+    </div>
+  </div>
+
+  <div class="tbl-wrap" data-state="normal"><table class="tbl">
+    <thead><tr><th>商品</th><th>店铺</th><th>类目</th><th class="num">价格</th><th class="num">库存</th><th>状态</th><th>上架时间</th><th>操作</th></tr></thead>
+    <tbody id="rows"></tbody></table></div>
+  <div class="pager" data-state="normal"><span class="weak" id="total"></span><a class="is-disabled">上一页</a><a class="on">1</a><a class="is-disabled">下一页</a></div>
+  <div class="anno anno-block mt8" data-state="normal">快照 S-A（2026-11-21 15:10:00），商品归属与状态按 ux-spec 6.13.3（墨石斋的蕉叶白随形砚此时为已售出：订单 2026112110582001 已付款、发货前退款尚未完成）。关键词检索支持扩展区汉字，如输入「𠮷」可查到「端石 · 𠮷羊铭门字砚」（NFR-017）。全平台商品（不含已删除）。可违规下架：在售、已下架、已锁定、已售出的孤品，在售、已下架的标准品；草稿不提供（REQ-042 规则 1、4.2.2）。确认弹窗按商品当前状态列出连带影响；解除违规后孤品按是否仍有未全额退款的已支付订单回到「已售出」或「已下架」，标准品回到「已下架」。每次操作写入该商品的操作记录（详情抽屉），商家收到站内消息。</div>
+
+  <div data-state="loading"><div class="filter-bar"><div class="sk w60"></div></div><div class="card"><div class="sk h40"></div><div class="sk h40"></div><div class="sk h40"></div></div></div>
+  <div class="ps" data-state="empty"><div class="ps-ico">空</div><div class="ps-title">暂无商品</div></div>
+  <div class="ps" data-state="filterempty"><div class="ps-ico">空</div><div class="ps-title">没有符合条件的商品</div><div class="ps-actions"><button class="btn" onclick="resetF()">重置筛选</button></div></div>
+  <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">网络或服务异常</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+  <div class="ps" data-state="noauth"><div class="ps-ico">锁</div><div class="ps-title">登录已过期，请重新登录</div><div class="ps-desc">连续 2 小时没有操作已自动退出，登录后将回到本页</div><div class="ps-actions"><a class="btn btn-primary" href="PG-201-ops-login.html#state=expired&redirect=PG-240-product-supervise.html">重新登录</a></div></div>
+</main>
+
+<!-- PG-240-L1 商品监管详情抽屉（新增编号） -->
+<div class="ov" id="l1-prod"><div class="mask"></div><div class="drawer">
+  <div class="drawer-hd"><span id="p-title"></span><button class="x-btn" data-close>×</button></div>
+  <div class="drawer-bd" id="p-bd"></div>
+  <div class="drawer-ft" id="p-ft"></div>
+</div></div>
+
+<script src="assets/proto.js"></script>
+<script>
+var A = '运营管理员（admin）';
+function P(name, type, shop, cat, price, stock, st, on, ex) { return Object.assign({ name: name, type: type, shop: shop, cat: cat, price: price, stock: stock, st: st, on: on, log: [] }, ex || {}); }
+/* 快照 S-A（2026-11-21 15:10:00），商品归属与状态按 ux-spec 6.13.3 */
+var DATA = [
+  P('端溪麻子坑 蝠寿双全随形砚', '孤品', '墨石斋', '砚台', '¥6,800.00', 1, '已售出', '2026-11-18 10:00:00', { paid: '2026112114351201（已完成）', arch: 'V1（生效中）', attr: '端石 · 220 × 160 × 35 毫米 · 1350 克 · 随形 · 配砚盒', g1: true }),
+  P('端溪老坑 · 蕉叶白随形砚', '孤品', '墨石斋', '砚台', '¥3,680.00', 1, '已售出', '2026-11-12 11:00:00', { paid: '2026112110582001（待发货，有进行中的发货前退款 SH2026112111300001）', arch: 'V1（生效中）', attr: '端石 · 随形' }),
+  P('端溪坑仔岩 · 青花荷叶砚', '孤品', '墨石斋', '砚台', '¥12,800.00', 1, '在售', '2026-11-12 11:05:00', { arch: 'V1（生效中），V2 待审核', attr: '端石 · 荷叶式' }),
+  P('端石 · 松鹤延年山子', '孤品', '墨石斋', '案头摆件', '¥2,980.00', 1, '在售', '2026-11-13 16:00:00', { arch: 'V1（生效中）', attr: '端石山子' }),
+  P('端石 · 卧牛镇纸', '孤品', '墨石斋', '案头摆件', '¥1,680.00', 1, '在售', '2026-11-15 10:00:00', { arch: 'V1（生效中）', attr: '端石镇纸' }),
+  P('端石 · 远山笔山', '孤品', '墨石斋', '案头摆件', '¥580.00', 1, '在售', '2026-11-15 10:20:00', { arch: 'V1（生效中）', attr: '端石笔山' }),
+  P('端石 · 𠮷羊铭门字砚', '孤品', '墨石斋', '砚台', '¥1,980.00', 1, '在售', '2026-11-16 09:30:00', { arch: 'V1（生效中）', attr: '端石 · 门字砚（商品名含扩展区汉字「𠮷」，NFR-017 示例，来自分册 A）' }),
+  P('端石 · 素面淌池砚（习字款）', '标准品', '墨石斋', '砚台', '¥168.00 起', 40, '在售', '2026-11-08 09:00:00', { arch: 'V1（生效中）', attr: '端石 · 尺寸 267 × 178 × 30 毫米（按最大规格）；规格 6 寸 ¥168.00 / 8 寸 ¥238.00' }),
+  P('端溪宋坑 · 云纹抄手砚', '孤品', '墨石斋', '砚台', '¥3,200.00', 1, '违规下架', '2026-11-14 15:00:00', { why: '商品描述含「宋代古砚」字样，暗示文物属性（平台只售现代工艺品）', vt: '2026-11-16 11:30:00', arch: '无生效版本（草稿 V1，违规下架期间不能提交）', attr: '端石 · 210 × 130 × 60 毫米 · 抄手',
+    log: [['2026-11-16 11:30:00', A, '违规下架', '原因：商品描述含「宋代古砚」字样，暗示文物属性（平台只售现代工艺品）；状态：在售 → 违规下架']] }),
+  P('端溪梅花坑 · 竹节随形砚', '孤品', '墨石斋', '砚台', '¥2,400.00', 1, '已下架', '2026-11-05 10:00:00', { arch: 'V1（已通过，商品下架期间不纳入知识库）', attr: '端石 · 200 × 140 × 32 毫米', note: '订单 2026110714205001 在已发货阶段退货退款完成，转为已下架' }),
+  P('端石 · 太平有象镇纸', '孤品', '墨石斋', '案头摆件', '¥1,860.00', 1, '已下架', '2026-11-03 09:30:00', { arch: '无生效版本（V1 已于 2026-11-17 14:00:00 下线）', attr: '端石镇纸', note: '曾产生订单 2026111711403001（买家取消 · 不想买了），商家已下架；已产生订单的商品不能删除（ux-spec 6.13.3，分册 C）' }),
+  P('端溪梅花坑 · 石眼云月砚', '孤品', '墨石斋', '砚台', '¥5,600.00', 1, '已售出', '2026-11-01 10:00:00', { paid: '2026110614250801（已完成）', arch: 'V1（生效中）' }),
+  P('端溪宋坑 · 古琴式砚', '孤品', '墨石斋', '砚台', '¥4,200.00', 1, '已售出', '2026-11-01 10:10:00', { paid: '2026111014102201（已完成，已退款 ¥600.00）', arch: 'V1（生效中）' }),
+  P('端石 · 螭龙纹长方砚', '孤品', '墨石斋', '砚台', '¥2,700.00', 1, '已售出', '2026-10-28 09:30:00', { paid: '2026110418221501（已完成）', arch: 'V1（生效中）' }),
+  P('端溪麻子坑 · 荷鱼随形砚', '孤品', '墨石斋', '砚台', '¥3,800.00', 1, '已售出', '2026-10-25 14:00:00', { paid: '2026103115204001（已完成）', arch: 'V1（生效中）' }),
+  P('乌金石 · 云龙随形茶盘', '孤品', '青石居', '石茶盘（茶海）', '¥4,600.00', 1, '已锁定', '2026-11-13 16:10:00', { pending: '2026112115012001', arch: 'V1（生效中）', attr: '乌金石 · 排水式' }),
+  P('歙石 · 金星罗纹门字砚', '标准品', '青石居', '砚台', '¥280.00 起', 26, '在售', '2026-11-01 09:00:00', { arch: 'V1（生效中），V2 待审核', attr: '歙石 · 尺寸 200 × 133 × 25 毫米（按最大规格）；规格 4 寸 / 6 寸 × 歙石 / 端石（端石规格已售罄）' }),
+  P('乌金石 · 荷塘清趣储水茶盘 600×400', '标准品', '青石居', '石茶盘（茶海）', '¥1,280.00 起', 8, '在售', '2026-10-20 09:00:00', { arch: '无生效版本（V1 已驳回）', attr: '乌金石 · 储水式；规格 无底座 ¥1,280.00 / 鸡翅木底座 ¥1,580.00' }),
+  P('端石 · 貔貅镇纸（升值收藏款）', '孤品', '青石居', '案头摆件', '¥1,680.00', 1, '违规下架', '2026-11-10 15:00:00', { why: '商品名称和描述含「升值收藏」「保值首选」等投资性宣传用语，请修改后由平台复核解除', vt: '2026-11-19 11:00:00', arch: '无', attr: '端石镇纸',
+    log: [['2026-11-19 11:00:00', A, '违规下架', '原因：商品名称和描述含「升值收藏」「保值首选」等投资性宣传用语，请修改后由平台复核解除；状态：在售 → 违规下架']] })
+];
+function v(id) { return document.getElementById(id).value.trim(); }
+function canDown(r) { return r.type === '孤品' ? ['在售', '已下架', '已锁定', '已售出'].indexOf(r.st) >= 0 : ['在售', '已下架'].indexOf(r.st) >= 0; }
+function tag(st) { return '<span class="tag' + (st === '违规下架' || st === '已锁定' || st === '已售出' ? ' tag-dark' : st === '已下架' || st === '草稿' ? ' tag-weak' : '') + '">' + st + '</span>'; }
+function buyerUrl(r) { return 'PG-004-product-detail.html' + (r.st === '违规下架' || r.st === '已下架' ? '#state=offshelf' : r.st === '已锁定' ? '#state=locked' : r.st === '已售出' ? '#state=sold' : ''); }
+function render() {
+  if (Proto.state() !== 'normal' && Proto.state() !== 'filterempty') return;
+  var sh = v('f-shop'), c = v('f-cat'), st = v('f-st'), ty = v('f-type'), kw = v('f-kw');
+  var rows = DATA.filter(function (r) { return (!sh || r.shop === sh) && (!c || r.cat === c) && (!st || r.st === st) && (!ty || r.type === ty) && (!kw || r.name.indexOf(kw) >= 0); })
+    .sort(function (a, b) { return a.on < b.on ? 1 : -1; });
+  if (!rows.length) { Proto.setState('filterempty'); return; }
+  if (Proto.state() === 'filterempty') Proto.setState('normal');
+  document.getElementById('rows').innerHTML = rows.map(function (r) {
+    var i = DATA.indexOf(r), op = '<a data-p="' + i + '">详情</a>';
+    if (r.st === '违规下架') op += '<a data-up="' + i + '">解除违规</a>'; else if (canDown(r)) op += '<a data-down="' + i + '">违规下架</a>';
+    return '<tr><td><div class="pcell"><div class="img-ph pimg"><span>主图</span></div><div><a class="nm plain" data-p="' + i + '">' + Proto.esc(r.name) + '</a><div class="meta">' + r.type + '</div></div></div></td>' +
+      '<td>' + r.shop + '</td><td>' + r.cat + '</td><td class="num">' + r.price + '</td><td class="num">' + r.stock + '</td>' +
+      '<td>' + tag(r.st) + (r.why ? '<div class="why"><b>原因：</b>' + Proto.esc(r.why) + '</div><div class="meta">平台于 ' + r.vt + ' 下架</div>' : '') + (r.pending ? '<div class="meta">待支付订单 ' + r.pending + '</div>' : '') + (r.note ? '<div class="meta">' + r.note + '</div>' : '') + '</td>' +
+      '<td class="nowrap">' + r.on + '</td><td class="ops">' + op + '</td></tr>';
+  }).join('');
+  document.getElementById('total').textContent = '共 ' + rows.length + ' 条';
+}
+function effects(r) {
+  var li = ['买家端显示「该商品已下架」；商家不能自行重新上架，商家后台显示下架原因'];
+  if (r.st === '已锁定') li.push('该商品有 1 笔待支付订单（' + r.pending + '），将在向支付通道确认未付款后自动取消；确认已付款的按支付成功继续履约');
+  else if (r.st === '已售出') li.push('已支付订单 ' + r.paid + ' 继续履约和售后，不受影响');
+  else li.push('该商品没有待支付订单');
+  li.push('该商品的文化档案在 5 分钟内退出知识库，AI 导购不再引用；导购以该商品为上下文时自动解除并提示「该商品已下架」');
+  li.push('商家将收到站内消息「您的商品「' + r.name + '」已被平台违规下架，原因：{原因}」');
+  return '<ul class="effects">' + li.map(function (x) { return '<li>' + Proto.esc(x) + '</li>'; }).join('') + '</ul>';
+}
+function down(i) {
+  var r = DATA[i];
+  Proto.confirm({ title: '违规下架「' + r.name + '」', content: '当前状态：' + r.st + '。下架后：' + effects(r), okText: '违规下架', danger: true,
+    reason: { label: '下架原因', min: 5, max: 500 },
+    onOk: function (why) {
+      r.log.unshift(['2026-11-21 15:10:00', A, '违规下架', '原因：' + why + '；状态：' + r.st + ' → 违规下架' + (r.st === '已锁定' ? '；待支付订单 ' + r.pending + ' 已自动取消' : '')]);
+      if (r.st === '已锁定') { r.pendingDone = r.pending; r.pending = null; }
+      r.prev = r.st; r.st = '违规下架'; r.why = why; r.vt = '2026-11-21 15:10:00';
+      Proto.close('l1-prod'); render(); Proto.toast('已违规下架', 'ok');
+    } });
+}
+function up(i) {
+  var r = DATA[i], to = r.type === '孤品' && r.paid ? '已售出' : '已下架';
+  Proto.confirm({ title: '解除违规？', okText: '解除违规',
+    content: to === '已售出' ? '该孤品仍有未全额退款的已支付订单（' + Proto.esc(r.paid) + '），解除后回到「已售出」。' : '解除后商品回到「已下架」，商家可以重新上架；文化档案在商品重新上架后纳入知识库。',
+    onOk: function () { r.log.unshift(['2026-11-21 15:10:00', A, '解除违规', '状态：违规下架 → ' + to]); r.st = to; r.why = null; Proto.close('l1-prod'); render(); Proto.toast('已解除违规', 'ok'); } });
+}
+function openP(i) {
+  var r = DATA[i];
+  document.getElementById('p-title').innerHTML = Proto.esc(r.name) + ' <span class="small weak">PG-240-L1</span>';
+  document.getElementById('p-bd').innerHTML =
+    '<div class="row mb16"><div class="img-ph" style="width:120px;height:120px"><span>主图</span></div><div class="img-ph" style="width:72px;height:72px"><span>2</span></div><div class="img-ph" style="width:72px;height:72px"><span>3</span></div></div>' +
+    '<dl class="kv mb16"><dt>状态</dt><dd>' + tag(r.st) + '</dd>' + (r.why ? '<dt>违规原因</dt><dd>' + Proto.esc(r.why) + '（平台于 ' + r.vt + ' 下架）</dd>' : '') +
+    '<dt>类型 / 类目</dt><dd>' + r.type + ' · ' + r.cat + '</dd><dt>店铺</dt><dd>' + r.shop + '</dd><dt>价格 / 库存</dt><dd>' + r.price + ' · ' + r.stock + '</dd>' +
+    '<dt>类目属性</dt><dd>' + (r.attr || '—') + '</dd><dt>商品描述</dt><dd class="small">（商家自由编写，不经审核，不属于知识库）摘要：' + (r.g1 ? '此砚选用麻子坑石料，石质细腻，下墨均匀……' : '……') + '</dd>' +
+    '<dt>文化档案</dt><dd>' + (r.arch || '—') + (r.arch && r.arch.indexOf('V') === 0 ? ' · <a href="PG-211-archive-review-detail.html#state=approved" target="_blank">查看</a>' : '') + '</dd>' +
+    '<dt>关联订单</dt><dd>' + (r.pending ? '待支付 1 笔（' + r.pending + '）' : r.pendingDone ? '待支付订单 ' + r.pendingDone + ' 已自动取消' : '待支付 0 笔') + (r.paid ? '；已支付 ' + Proto.esc(r.paid) : '') + '</dd>' +
+    '<dt>上架时间</dt><dd>' + r.on + '</dd></dl>' +
+    '<a class="btn btn-sm" href="' + buyerUrl(r) + '" target="_blank">在买家端查看（新窗口）</a>' +
+    '<div class="section-title">操作记录 <span class="small weak">按时间倒序（6.17）</span></div>' +
+    '<table class="tbl ops-tbl"><thead><tr><th>时间</th><th>操作人</th><th>操作</th><th>说明</th></tr></thead><tbody>' +
+    (r.log.length ? r.log.map(function (x) { return '<tr><td>' + x[0] + '</td><td>' + x[1] + '</td><td>' + x[2] + '</td><td>' + Proto.esc(x[3]) + '</td></tr>'; }).join('') : '<tr><td colspan="4" class="weak center">暂无监管记录</td></tr>') + '</tbody></table>';
+  document.getElementById('p-ft').innerHTML = (r.st === '违规下架' ? '<button class="btn btn-primary" data-up="' + i + '">解除违规</button>' : canDown(r) ? '<button class="btn btn-danger" data-down="' + i + '">违规下架</button>' : '') + '<button class="btn" data-close>关闭</button>';
+  Proto.open('l1-prod');
+}
+function resetF() { ['f-shop', 'f-cat', 'f-st', 'f-type', 'f-kw'].forEach(function (id) { document.getElementById(id).value = ''; }); Proto.setState('normal'); render(); }
+document.getElementById('btn-q').addEventListener('click', function () { Proto.setState('normal'); render(); });
+document.getElementById('btn-r').addEventListener('click', resetF);
+document.addEventListener('click', function (e) {
+  var el;
+  if ((el = e.target.closest('[data-down]'))) { down(+el.getAttribute('data-down')); return; }
+  if ((el = e.target.closest('[data-up]'))) { up(+el.getAttribute('data-up')); return; }
+  if ((el = e.target.closest('[data-p]'))) openP(+el.getAttribute('data-p'));
+});
+Proto.init({
+  end: 'ops',
+  id: 'PG-240', name: '商品监管', reqs: 'REQ-042 规则 1', sprint: 'S4',
+  nav: 'PG-240',
+  states: ['normal', 'loading', ['empty', '空数据'], ['filterempty', '筛选无结果'], ['error', '加载失败'], 'noauth'],
+  onState: function (s) { if (s === 'normal') setTimeout(render, 0); }
+});
+render();
+</script>
+</body>
+</html>

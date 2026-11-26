@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PG-260 佣金与业务参数</title>
+<!-- 分包 D · ops。说明见 docs/02-ux/pages/ops.md「PG-260」。只开放 P-08、P-01～P-06、P-09（REQ-038 规则 1、2）。整页 Sprint 3。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<style>
+  .tbl td, .tbl th { padding: 9px 10px; vertical-align: middle; }
+  .tbl .pid { font-family: var(--mono); font-weight: bold; }
+  .tbl .meta { font-size: 12px; color: var(--c-sub); }
+  .edit-row td { background: #f6f6f6; }
+  .edit-box { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .edit-box .ipt { width: 100px; }
+  .edit-box select.ipt { width: 80px; }
+  .edit-err { width: 100%; font-size: 12px; font-weight: bold; }
+  .edit-err::before { content: "✕ "; }
+</style>
+</head>
+<body>
+<div id="shell-top"></div>
+<nav id="shell-side"></nav>
+
+<main class="a-main">
+  <div class="a-crumb"><a href="PG-202-ops-home.html">首页</a> / 佣金与业务参数</div>
+  <div class="a-head"><h1>佣金与业务参数<span class="sprint">S3</span></h1></div>
+
+  <div data-state="normal editing">
+    <div class="notice">修改只影响之后新开始的计时或之后支付成功的订单；已在计时中的订单、售后单按原值执行。测试和演示环境可以把时长设到分钟级（C-07）。其余参数（P-07、P-10～P-18）由技术人员按环境配置，本页不提供修改。</div>
+    <div class="tbl-wrap"><table class="tbl">
+      <thead><tr><th>编号</th><th>参数</th><th>当前值</th><th>可调范围</th><th>生效规则</th><th>操作</th></tr></thead>
+      <tbody id="rows"></tbody></table></div>
+
+    <div class="section-title">修改历史 <span class="small weak">按时间倒序（REQ-038 规则 3、6.17）</span></div>
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>时间</th><th>操作人</th><th>参数</th><th>修改前</th><th>修改后</th></tr></thead><tbody id="his"></tbody></table></div>
+    <div class="pager"><span class="weak" id="his-total"></span><a class="is-disabled">上一页</a><a class="on">1</a><a class="is-disabled">下一页</a></div>
+    <div class="anno anno-block mt8">一次只编辑一行；点「保存」先校验范围，通过后确认框显示修改前后的值（6.2）。时长类参数可选分钟 / 小时 / 天，换算后校验；佣金比例最多 2 位小数。切换到「编辑中（含错误）」状态可查看 P-08 输入 35 的提示（REQ-038-AC3）。</div>
+  </div>
+
+  <div data-state="loading"><div class="card"><div class="sk h40"></div><div class="sk h40"></div><div class="sk h40"></div><div class="sk h40"></div></div></div>
+  <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">网络或服务异常</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+  <div class="ps" data-state="noauth"><div class="ps-ico">锁</div><div class="ps-title">登录已过期，请重新登录</div><div class="ps-desc">连续 2 小时没有操作已自动退出，登录后将回到本页</div><div class="ps-actions"><a class="btn btn-primary" href="PG-201-ops-login.html#state=expired&redirect=PG-260-params.html">重新登录</a></div></div>
+</main>
+
+<script src="assets/proto.js"></script>
+<script>
+var A = '运营管理员（admin）', MIN = 1, HOUR = 60, DAY = 1440;
+/* 时长类以「分钟」为单位存储；min/max 为可调范围（分钟） */
+var PARAMS = [
+  { id: 'P-08', name: '佣金比例', kind: 'pct', val: 5, range: '0%–30%，最多 2 位小数', rule: '只影响之后支付成功的订单；已支付订单使用支付成功时的比例快照', msg: '佣金比例需在 0%–30% 之间' },
+  { id: 'P-01', name: '支付时限', kind: 'dur', val: 30, min: 1, max: 120, range: '1–120 分钟', rule: '只影响之后提交的订单', msg: '支付时限需在 1–120 分钟之间', units: ['分钟', '小时'] },
+  { id: 'P-02', name: '自动确认收货（自发货起）', kind: 'dur', val: 10 * DAY, min: 1, max: 30 * DAY, range: '1 分钟–30 天', rule: '只影响之后发货的订单', msg: '自动确认收货需在 1 分钟–30 天之间' },
+  { id: 'P-03', name: '售后申请期限（自确认收货起）', kind: 'dur', val: 7 * DAY, min: 1, max: 30 * DAY, range: '1 分钟–30 天', rule: '只影响之后完成的订单；结算冻结期 P-07 与本参数相同', msg: '售后申请期限需在 1 分钟–30 天之间' },
+  { id: 'P-04', name: '商家处理售后时限（到期自动同意）', kind: 'dur', val: 48 * HOUR, min: 1, max: 7 * DAY, range: '1 分钟–7 天', rule: '只影响之后提交的售后申请', msg: '商家处理售后时限需在 1 分钟–7 天之间' },
+  { id: 'P-05', name: '买家寄回退货时限（到期自动关闭）', kind: 'dur', val: 7 * DAY, min: 1, max: 15 * DAY, range: '1 分钟–15 天', rule: '只影响之后进入「待买家退货」的售后单', msg: '买家寄回退货时限需在 1 分钟–15 天之间' },
+  { id: 'P-06', name: '商家确认收到退货时限（到期自动确认）', kind: 'dur', val: 10 * DAY, min: 1, max: 15 * DAY, range: '1 分钟–15 天', rule: '只影响之后进入「待商家收货」的售后单', msg: '商家确认收到退货时限需在 1 分钟–15 天之间' },
+  { id: 'P-09', name: '同一买家待支付订单上限', kind: 'cnt', val: 5, min: 1, max: 20, range: '1–20 笔', rule: '下单时校验，已有待支付订单不受影响', msg: '待支付订单上限需为 1–20 笔' }
+];
+var HIS = [
+  ['2026-11-20 10:15:03', A, 'P-04 商家处理售后时限', '24 小时', '48 小时'],
+  ['2026-11-18 14:02:47', A, 'P-01 支付时限', '15 分钟', '30 分钟'],
+  ['2026-11-18 14:00:12', A, 'P-09 同一买家待支付订单上限', '3 笔', '5 笔']
+];
+var editing = null, errMsg = '';
+function fmt(p, v) {
+  if (p.kind === 'pct') return String(+v).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '') + '%';
+  if (p.kind === 'cnt') return v + ' 笔';
+  if (v % DAY === 0) return v / DAY + ' 天'; if (v % HOUR === 0) return v / HOUR + ' 小时'; return v + ' 分钟';
+}
+function unitOf(v) { return v % DAY === 0 ? '天' : v % HOUR === 0 ? '小时' : '分钟'; }
+function render() {
+  document.getElementById('rows').innerHTML = PARAMS.map(function (p, i) {
+    var ed = editing === i, op;
+    if (ed) {
+      var u = unitOf(p.val), num = p.kind === 'dur' ? p.val / ({ '天': DAY, '小时': HOUR, '分钟': MIN })[u] : p.val;
+      var units = p.units || ['分钟', '小时', '天'];
+      op = '<div class="edit-box"><input class="ipt" id="e-val" value="' + (window._draft != null ? window._draft : num) + '" maxlength="6">' +
+        (p.kind === 'dur' ? '<select class="ipt" id="e-unit">' + units.map(function (x) { return '<option' + (x === (window._unit || u) ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select>' : '<span>' + (p.kind === 'pct' ? '%' : '笔') + '</span>') +
+        '<button class="btn btn-primary btn-sm" id="e-save">保存</button><button class="btn btn-sm" id="e-cancel">取消</button>' +
+        (errMsg ? '<div class="edit-err">' + errMsg + '</div>' : '') + '</div>';
+    } else op = '<a data-edit="' + i + '"' + (editing !== null ? ' class="is-disabled" style="color:#999;pointer-events:none"' : '') + '>修改</a>';
+    return '<tr class="' + (ed ? 'edit-row' : '') + '"><td class="pid">' + p.id + '</td><td>' + p.name + '</td><td><b>' + fmt(p, p.val) + '</b></td><td>' + p.range + '</td><td class="meta">' + p.rule + '</td><td style="min-width:250px">' + op + '</td></tr>';
+  }).join('');
+  document.getElementById('his').innerHTML = HIS.length ? HIS.map(function (h) { return '<tr><td class="nowrap">' + h[0] + '</td><td>' + h[1] + '</td><td>' + h[2] + '</td><td>' + h[3] + '</td><td><b>' + h[4] + '</b></td></tr>'; }).join('') : '<tr><td colspan="5" class="weak center">暂无修改记录</td></tr>';
+  document.getElementById('his-total').textContent = '共 ' + HIS.length + ' 条';
+}
+function validate(p, raw, unit) {
+  if (raw === '') return [null, '请输入' + p.name];
+  if (p.kind === 'pct') {
+    if (!/^\d+(\.\d+)?$/.test(raw)) return [null, '请输入数字'];
+    if (/\.\d{3,}$/.test(raw)) return [null, '最多 2 位小数'];
+    var x = +raw; if (x < 0 || x > 30) return [null, p.msg]; return [x, ''];
+  }
+  if (!/^\d+$/.test(raw) || +raw < 1) return [null, '请输入正整数'];
+  var val = p.kind === 'dur' ? +raw * ({ '天': DAY, '小时': HOUR, '分钟': MIN })[unit] : +raw;
+  if (val < p.min || val > p.max) return [null, p.msg];
+  return [val, ''];
+}
+document.addEventListener('click', function (e) {
+  var el;
+  if ((el = e.target.closest('[data-edit]'))) { editing = +el.getAttribute('data-edit'); errMsg = ''; window._draft = null; window._unit = null; render(); document.getElementById('e-val').focus(); return; }
+  if (e.target.closest('#e-cancel')) { editing = null; errMsg = ''; Proto.setState('normal'); render(); return; }
+  if (e.target.closest('#e-save')) {
+    var p = PARAMS[editing], raw = document.getElementById('e-val').value.trim(), unit = document.getElementById('e-unit') ? document.getElementById('e-unit').value : '';
+    window._draft = raw; window._unit = unit || null;
+    var r = validate(p, raw, unit); errMsg = r[1];
+    if (!errMsg && r[0] === p.val) errMsg = '与当前值相同';
+    if (errMsg) { render(); return; }
+    var before = fmt(p, p.val), after = fmt(p, r[0]);
+    Proto.confirm({ title: '确认修改参数？', content: '<b>' + p.name + '（' + p.id + '）：' + before + ' → ' + after + '</b><p class="small mt8">' + (p.kind === 'pct' ? '只影响之后支付成功的订单；已支付订单使用支付成功时的比例快照。' : '修改只影响之后新开始的计时，已在计时中的订单和售后单按原值执行。') + '</p>',
+      onOk: function () { HIS.unshift(['2026-11-21 15:10:00', A, p.id + ' ' + p.name, before, after]); p.val = r[0]; editing = null; errMsg = ''; window._draft = null; Proto.setState('normal'); render(); Proto.toast('已保存', 'ok'); } });
+  }
+});
+Proto.init({
+  end: 'ops',
+  id: 'PG-260', name: '佣金与业务参数', reqs: 'REQ-038', sprint: 'S3',
+  nav: 'PG-260',
+  states: [['normal', '默认'], ['editing', '编辑中（含错误）'], 'loading', ['error', '加载失败'], 'noauth'],
+  onState: function (s) {
+    if (s === 'editing') { editing = 0; window._draft = '35'; errMsg = '佣金比例需在 0%–30% 之间'; render(); }
+    if (s === 'normal') render();
+  }
+});
+</script>
+</body>
+</html>

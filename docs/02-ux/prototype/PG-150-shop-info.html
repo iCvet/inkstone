@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PG-150 店铺信息 — 商家后台原型</title>
+<!-- 分包 C · merchant  V0.1（2026-11-23）。说明见 docs/02-ux/pages/merchant.md「PG-150」。Sprint 3。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<style>
+  .form { max-width: 900px; }
+  .form-row { grid-template-columns: 150px 1fr; }
+  .ro { padding-top: 6px; }
+  .logo-box { display: flex; gap: 12px; align-items: flex-end; }
+  .logo-box .img-ph { width: 96px; height: 96px; }
+  .addr { display: flex; gap: 12px; align-items: flex-start; border: 1px solid var(--c-line); border-radius: var(--radius); padding: 10px 12px; margin-bottom: 8px; background: #fff; }
+  .addr .grow .small { margin-top: 2px; }
+  .addr .ops a { margin-left: 10px; }
+  .bottom-bar { position: sticky; bottom: 0; background: #fff; border: 1px solid var(--c-line); padding: 10px 16px; display: flex; gap: 8px; align-items: center; z-index: 20; }
+  .modal .ipt { max-width: 100%; }
+  .addr-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+</style>
+</head>
+<body>
+<div id="shell-top"></div>
+<nav id="shell-side"></nav>
+
+<main class="a-main">
+  <div class="a-crumb"><a href="PG-104-merchant-home.html">首页</a> / 店铺信息</div>
+  <div class="a-head"><h1>店铺信息<span class="sprint">S3</span></h1><a class="btn" href="PG-005-shop.html">查看买家端店铺主页</a></div>
+
+  <div data-state="loading"><div class="card"><div class="sk w40"></div><div class="sk h40"></div><div class="sk h120"></div><div class="sk h120"></div></div></div>
+  <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">请检查网络后重试</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+  <div class="ps" data-state="noauth"><div class="ps-ico">锁</div><div class="ps-title" id="na-t">店铺已冻结，暂不能使用该功能</div><div class="ps-desc" id="na-d">冻结原因：店铺介绍冒用「博物馆」名义，待提供证明。冻结期间不能修改店铺信息；解除冻结后恢复。</div><div class="ps-actions" id="na-a"><a class="btn" href="PG-104-merchant-home.html">返回首页</a></div></div>
+
+  <div data-state="normal single">
+    <div class="notice-warn">店铺介绍不作为 AI 导购文化讲解的依据。匠人师承、获奖等信息如需被导购讲解，请写入商品文化档案并提交审核。</div>
+    <div class="card" id="sform">
+      <div class="form">
+        <div class="section-title">基本信息（只读）</div>
+        <div class="form-row"><div class="lbl">店铺名称</div><div class="ctl ro"><b>墨石斋</b> <span class="tag">营业中</span></div></div>
+        <div class="form-row"><div class="lbl">主体信息</div><div class="ctl ro">个体工商户 · 肇庆市端州区墨石斋砚雕工作室</div></div>
+        <div class="form-row"><div class="lbl">收款账户</div><div class="ctl ro">肇庆市端州区墨石斋砚雕工作室 · 示例银行肇庆端州支行 · 6222 **** **** 5678<div class="form-tip">店铺名称、主体信息、收款账户首期不提供修改入口，确需修改请联系平台线下处理（REQ-041 规则 3）。演示期收款账户为示例数据，不打款</div></div></div>
+
+        <div class="section-title">店铺展示（修改即时生效，无需审核，平台事后监管）</div>
+        <div class="form-row"><div class="lbl">店铺 Logo</div><div class="ctl"><div class="logo-box"><div class="img-ph" id="logo"><span>墨石斋 Logo</span></div><div><button class="btn btn-sm" onclick="Proto.toast('原型：选择图片')">更换 Logo</button>
+          <div class="small mt8">模拟：<a onclick="logoErr('Logo 需为 jpg / png 格式')">上传 gif</a>｜<a onclick="logoErr('Logo 不能超过 2MB')">上传 3MB 图片</a>｜<a onclick="logoErr('Logo 需为正方形，边长不小于 200 像素')">上传 300 × 180 图片</a></div></div></div>
+          <div class="form-tip">jpg / png，≤ 2MB，正方形，边长 ≥ 200 像素</div><div class="form-err"></div></div></div>
+        <div class="form-row"><div class="lbl">店铺简介</div><div class="ctl"><textarea class="ipt" rows="3" maxlength="500" data-counter>墨石斋位于广东肇庆端州，专注端砚与石雕小件的手工制作，选料以麻子坑、坑仔岩石料为主，每件孤品均为实物拍摄、一物一价。</textarea><div class="form-tip">≤ 500 字</div></div></div>
+        <div class="form-row"><div class="lbl">匠人 / 工作室故事</div><div class="ctl"><textarea class="ipt" rows="5" maxlength="2000" data-counter>工作室由匠人梁砚生创办，从事端砚雕刻二十余年，擅长依石形构图的随形砚和山子摆件。工作室坚持手工开坯、雕刻与打磨，作品配木盒出售。</textarea><div class="form-tip">≤ 2000 字；不属于知识库，AI 导购不复述（A-21、REQ-041-AC3）</div></div></div>
+        <div class="form-row"><div class="lbl">客服在线时间说明</div><div class="ctl"><input class="ipt ipt-sm" maxlength="50" value="每日 9:00–21:00" style="max-width:260px"><div class="form-tip">≤ 50 字，只作展示；实际在线状态以客服工作台的在线 / 离线为准（REQ-024 规则 5）</div></div></div>
+
+        <div class="section-title">退货地址</div>
+        <div class="form-row"><div class="lbl">退货地址</div><div class="ctl"><div id="addrs"></div><button class="btn btn-sm" id="b-add" onclick="openAddr(-1)">＋ 新增退货地址</button><span class="small weak" id="addr-cnt"></span>
+          <div class="form-tip">最多 5 个，其中 1 个为默认；同意退货退款时默认使用默认地址，可改选其他地址（REQ-035 规则 2）</div></div></div>
+      </div>
+    </div>
+    <div class="bottom-bar"><button class="btn btn-primary" data-submit="600" data-after-toast="已保存，买家端店铺主页即时生效">保存</button><span class="small weak">退货地址的新增、编辑、删除在弹层内单独保存</span></div>
+  </div>
+</main>
+
+<!-- PG-150-L1 退货地址编辑（新增 / 编辑共用；字段与校验同 REQ-003） -->
+<div class="ov" id="addr-ov" data-static>
+  <div class="mask"></div>
+  <div class="modal" role="dialog">
+    <div class="modal-hd"><span id="a-title">新增退货地址</span><button class="x-btn" data-close>×</button></div>
+    <div class="modal-bd"><div class="form-v" id="a-form">
+      <div class="form-row"><div class="lbl req">收货人</div><div class="ctl"><input class="ipt" id="a-name" maxlength="20" data-required="请填写收货人" data-minlen="2" data-maxlen="20" data-len-msg="收货人需为 2–20 字"></div></div>
+      <div class="form-row"><div class="lbl req">手机号</div><div class="ctl"><input class="ipt" id="a-phone" maxlength="11" data-required="请填写手机号" data-pattern="^1\d{10}$" data-pattern-msg="请输入正确的手机号"></div></div>
+      <div class="form-row"><div class="lbl req">所在地区</div><div class="ctl"><select class="ipt" id="a-region" data-required="请选择所在地区"><option value="">省 / 市 / 区县</option><option>广东省 / 肇庆市 / 端州区</option><option>广东省 / 肇庆市 / 高要区</option><option>江西省 / 上饶市 / 婺源县</option></select></div></div>
+      <div class="form-row"><div class="lbl req">详细地址</div><div class="ctl"><input class="ipt" id="a-detail" maxlength="100" data-required="请填写详细地址" data-minlen="5" data-maxlen="100" data-len-msg="详细地址需为 5–100 字"></div></div>
+      <div class="form-row"><div class="ctl"><label class="check"><input type="checkbox" id="a-def">设为默认退货地址</label></div></div>
+    </div></div>
+    <div class="modal-ft"><button class="btn" data-close>取消</button><button class="btn btn-primary" onclick="saveAddr(this)">保存</button></div>
+  </div>
+</div>
+
+<script src="assets/proto.js"></script>
+<script>
+var MS = Proto.mstate(), editI = -1;
+var A0 = [
+  { n: '梁砚生', p: '13800000101', r: '广东省 / 肇庆市 / 端州区', d: '宋城一路 12 号 墨石斋工作室', def: 1 },
+  { n: '梁砚生', p: '13800000101', r: '广东省 / 肇庆市 / 高要区', d: '金渡镇砚坑路 3 号 墨石斋仓库', def: 0 }
+], A = [];
+function renderAddr() {
+  document.getElementById('addrs').innerHTML = A.map(function (a, i) {
+    return '<div class="addr"><div class="grow"><b>' + a.n + '</b>　' + a.p + (a.def ? ' <span class="tag">默认</span>' : '') + '<div class="small">' + a.r.replace(/ \/ /g, ' ') + ' ' + a.d + '</div></div><div class="ops small nowrap">' +
+      (a.def ? '' : '<a onclick="setDef(' + i + ')">设为默认</a>') + '<a onclick="openAddr(' + i + ')">编辑</a><a onclick="delAddr(' + i + ')">删除</a></div></div>';
+  }).join('');
+  document.getElementById('b-add').disabled = A.length >= 5;
+  document.getElementById('addr-cnt').textContent = '　已有 ' + A.length + ' / 5 个';
+}
+function setDef(i) { A.forEach(function (a, j) { a.def = j === i ? 1 : 0; }); renderAddr(); Proto.toast('已设为默认退货地址', 'ok'); }
+function delAddr(i) {
+  if (A.length <= 1) return Proto.toast('至少保留 1 个退货地址', 'err');   /* REQ-041-AC2 */
+  Proto.confirm({ title: '确认删除退货地址？', content: '删除后不可恢复；已同意的售后单仍使用当时确认的退货地址。' + (A[i].def ? '删除的是默认地址，其余第 1 个地址将自动设为默认。' : ''), okText: '删除', danger: true,
+    onOk: function () { var wasDef = A[i].def; A.splice(i, 1); if (wasDef) A[0].def = 1; renderAddr(); Proto.toast('已删除', 'ok'); } });
+}
+function openAddr(i) {
+  if (i < 0 && A.length >= 5) return Proto.toast('最多保存 5 个退货地址', 'err');
+  editI = i; var a = i >= 0 ? A[i] : { n: '', p: '', r: '', d: '', def: 0 };
+  document.getElementById('a-title').textContent = i >= 0 ? '编辑退货地址' : '新增退货地址';
+  document.getElementById('a-name').value = a.n; document.getElementById('a-phone').value = a.p; document.getElementById('a-region').value = a.r; document.getElementById('a-detail').value = a.d; document.getElementById('a-def').checked = !!a.def;
+  Proto.clearErrors(document.getElementById('a-form')); Proto.open('addr-ov');
+}
+function saveAddr(btn) {
+  var errs = Proto.validate('#a-form', { summary: false }); if (errs.length) { errs[0].el.focus(); return; }
+  Proto.submit(btn, function () {
+    var a = { n: document.getElementById('a-name').value.trim(), p: document.getElementById('a-phone').value.trim(), r: document.getElementById('a-region').value, d: document.getElementById('a-detail').value.trim(), def: document.getElementById('a-def').checked ? 1 : 0 };
+    if (editI >= 0) A[editI] = a; else A.push(a);
+    if (a.def) A.forEach(function (x) { if (x !== a) x.def = 0; }); if (!A.some(function (x) { return x.def; })) A[0].def = 1;
+    Proto.close('addr-ov'); renderAddr(); Proto.toast('已保存', 'ok');
+  }, 500, '保存中…');
+}
+function logoErr(msg) { Proto.fieldError(document.getElementById('logo'), msg); }
+Proto.init({
+  end: 'merchant',
+  id: 'PG-150', name: '店铺信息', reqs: 'REQ-041、REQ-042（冻结受限 S4）', sprint: 'S3',
+  nav: 'PG-150',
+  states: [['normal', '正常（2 个退货地址）'], ['single', '只有 1 个退货地址'], 'loading', 'error', ['noauth', '无权限（冻结 / 申请人）']],
+  onReady: function () {
+    if (MS === 'applicant') { document.getElementById('na-t').textContent = '入驻申请审核通过后开通'; document.getElementById('na-d').textContent = '审核通过前，您只能查看和编辑入驻申请'; document.getElementById('na-a').innerHTML = '<a class="btn btn-primary" href="PG-103-settle-apply.html">查看入驻申请</a>'; }
+    if (MS === 'frozen' || MS === 'applicant') Proto.setState('noauth');
+  },
+  onState: function (s) { if (s === 'normal' || s === 'single') { A = JSON.parse(JSON.stringify(s === 'single' ? [A0[0]] : A0)); renderAddr(); } }
+});
+</script>
+</body>
+</html>

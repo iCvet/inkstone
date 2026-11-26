@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PG-063 桌面通知（示意）</title>
+<!-- 分包 B · buyer-service V0.2（2026-11-24：通知示例按 ux-spec 6.13 的 S-B 事件，售后通知只写状态名，PM-B12）。Sprint 4。Windows 系统通知的示意页（REQ-045），不是网页内容。说明见 docs/02-ux/pages/buyer-service.md PG-063。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<style>
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 16px 24px 40px; }
+  .desk { position: relative; width: 100%; aspect-ratio: 16 / 9; min-height: 420px; background: repeating-linear-gradient(135deg, #d9d9d9, #d9d9d9 14px, #e4e4e4 14px, #e4e4e4 28px); border: 2px solid #333; overflow: hidden; }
+  .desk .win { position: absolute; left: 6%; top: 8%; width: 46%; height: 52%; background: #fff; border: 1px solid #555; }
+  .desk .win .bar { height: 22px; background: #444; color: #fff; font-size: 11px; padding: 2px 8px; }
+  .desk .win .bd { padding: 10px; font-size: 12px; color: var(--c-sub); }
+  .desk .win.min { display: none; }
+  .taskbar { position: absolute; left: 0; right: 0; bottom: 0; height: 36px; background: #2b2b2b; color: #ddd; font-size: 12px; display: flex; align-items: center; gap: 12px; padding: 0 12px; }
+  .taskbar .app { border-bottom: 2px solid #fff; padding: 2px 8px; }
+  .taskbar .tray { margin-left: auto; display: flex; gap: 10px; align-items: center; }
+  .toasts { position: absolute; right: 12px; bottom: 46px; display: flex; flex-direction: column; gap: 8px; width: 340px; max-width: calc(100% - 24px); }
+  .nt { background: #fff; border: 1px solid #333; box-shadow: 0 4px 12px rgba(0,0,0,.25); padding: 10px 12px; cursor: pointer; text-decoration: none; display: block; }
+  .nt .app { font-size: 11px; color: var(--c-sub); display: flex; gap: 6px; align-items: center; }
+  .nt .app .ico { width: 14px; height: 14px; border: 1px solid #333; display: inline-block; }
+  .nt .ti { font-weight: bold; font-size: 14px; margin-top: 4px; }
+  .nt .ct { font-size: 12px; color: #444; }
+  .nt:hover { outline: 2px solid #000; }
+  .note { margin-top: 12px; }
+  @media (max-width: 767px) { .wrap { padding: 12px; } .desk { aspect-ratio: auto; min-height: 560px; } .desk .win { width: 80%; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="row-between mb8"><h1>桌面通知（Windows 系统通知示意）<span class="sprint">S4</span></h1><span class="anno">客户端在前台、最小化或在系统托盘中运行时弹出；点击通知 → 客户端窗口前置并打开对应页面</span></div>
+
+  <div class="desk">
+    <div class="win min" id="win"><div class="bar">砚台文化电商平台 · Windows 客户端</div><div class="bd" id="win-bd">客户端窗口（已前置）</div></div>
+    <div class="toasts" id="toasts"></div>
+    <div class="taskbar"><span>开始</span><span class="app" id="tb-app">砚台文化电商平台</span><span class="tray"><span id="tray">托盘：砚台文化电商平台 ●</span><span>22:20</span></span></div>
+  </div>
+
+  <div class="note" id="note"></div>
+  <div class="card mt16">
+    <div class="card-title">通知事件与文案（只显示事件和商品名称，不显示金额和地址，REQ-045 规则 4）</div>
+    <table class="tbl">
+      <tr><th>事件</th><th>通知标题</th><th>通知内容</th><th>点击后打开</th><th>设置开关</th></tr>
+      <tr><td>商家回复了客服消息或留言</td><td>墨石斋回复了您</td><td>端溪麻子坑 蝠寿双全随形砚（会话的当前商品；无商品时为「点击查看回复」）</td><td>PG-042 该店铺会话</td><td>客服消息</td></tr>
+      <tr><td>同一会话 1 分钟内多条回复</td><td>墨石斋回复了您（3 条新消息）</td><td>同上，合并为一条</td><td>PG-042</td><td>客服消息</td></tr>
+      <tr><td>订单已发货</td><td>您的订单已发货</td><td>端石 · 卧牛镇纸（2026-11-25 09:12:40）</td><td>PG-021 订单详情</td><td>订单通知</td></tr>
+      <tr><td>待支付订单剩余 5 分钟</td><td>订单即将超时，请尽快支付</td><td>端石 · 远山笔山（截止 2026-11-26 22:25:30，22:20:30 弹出）</td><td>PG-012 收银台</td><td>订单通知</td></tr>
+      <tr><td>售后状态变化</td><td>售后进度更新：{状态名}（如「商家已同意退货退款」）</td><td>端石 · 卧牛镇纸（SH2026112609300001，2026-11-26 15:12:40）；只写状态名，不带金额</td><td>PG-023 售后详情</td><td>售后通知</td></tr>
+    </table>
+  </div>
+</div>
+
+<script src="assets/proto.js"></script>
+<script>
+/* [标题, 内容（只有商品名）, 点击打开, 页面名, 弹出时刻]；订单与售后示例按 ux-spec 6.13（PM-B12：售后只写状态名、不带金额） */
+var N = {
+  cs: ['墨石斋回复了您', '端溪麻子坑 蝠寿双全随形砚', 'PG-042-chat.html#shop=moshizhai', '会话', '20:19'],
+  cs3: ['墨石斋回复了您（3 条新消息）', '端溪麻子坑 蝠寿双全随形砚', 'PG-042-chat.html#shop=moshizhai', '会话', '20:19'],
+  ship: ['您的订单已发货', '端石 · 卧牛镇纸', 'PG-021-order-detail.html#order=2026112418201145', '订单详情', '09:12'],
+  pay: ['订单即将超时，请尽快支付', '端石 · 远山笔山', 'PG-012-cashier.html#order=2026112621553018', '收银台', '22:20'],
+  as: ['售后进度更新：商家已同意退货退款', '端石 · 卧牛镇纸', 'PG-023-aftersale-detail.html#as=SH2026112609300001', '售后详情', '15:12']
+};
+var SHOW = {
+  normal: [['cs', 'ship', 'pay', 'as'], '客户端最小化时依次弹出 4 类通知，每条单独弹出（REQ-045-AC1、AC3）。'],
+  merged: [['cs3'], '同一会话 1 分钟内的多条回复合并为一条通知（REQ-045 异常与边界）。'],
+  cateoff: [['cs', 'pay', 'as'], '买家在客户端设置中关闭了「订单通知」：发货时不弹出桌面通知，站内消息中仍有「您的订单已发货」（REQ-045-AC2）。'],
+  dnd: [[], 'Windows 勿扰模式（专注助手）开启：不弹出通知，事件照常进入站内消息（REQ-045 规则 3）。'],
+  sysoff: [[], '系统禁止了客户端通知：不弹出；客户端设置页提示「系统通知权限未开启」并说明开启方法（见 PG-062）。'],
+  notrunning: [[], '客户端没有运行：不弹出，之后启动也不补发；买家在消息中心（PG-043）查看（REQ-045 规则 5）。']
+};
+function esc(s) { return Proto.esc(s); }
+function render(s) {
+  var cfg = SHOW[s] || SHOW.normal;
+  document.getElementById('toasts').innerHTML = cfg[0].map(function (k) { var n = N[k];
+    return '<a class="nt" onclick="openN(\'' + k + '\')"><div class="app"><span class="ico"></span>砚台文化电商平台 · ' + n[4] + '</div><div class="ti">' + esc(n[0]) + '</div><div class="ct">' + esc(n[1]) + '</div></a>'; }).join('');
+  document.getElementById('note').innerHTML = '<div class="notice">' + esc(cfg[1]) + '</div>';
+  document.getElementById('win').classList.add('min');
+  var off = s === 'notrunning';
+  document.getElementById('tb-app').style.display = off ? 'none' : ''; document.getElementById('tray').style.display = off ? 'none' : '';
+}
+function openN(k) {
+  var n = N[k], w = document.getElementById('win');
+  w.classList.remove('min'); document.getElementById('win-bd').innerHTML = '客户端窗口已前置，正在打开「' + esc(n[3]) + '」… <a href="' + n[2] + '">进入页面原型 ›</a>';
+  document.getElementById('toasts').innerHTML = '';
+}
+Proto.init({
+  end: 'buyer', noShell: true, noGuide: true,
+  id: 'PG-063', name: '桌面通知（示意）', reqs: 'REQ-045', sprint: 'S4',
+  states: [['normal', '4 类通知'], ['merged', '合并通知'], ['cateoff', '关闭订单通知'], ['dnd', '勿扰模式'], ['sysoff', '系统禁止通知'], ['notrunning', '客户端未运行']],
+  onState: function (s) { if (document.getElementById('toasts')) render(s); }
+});
+</script>
+</body>
+</html>

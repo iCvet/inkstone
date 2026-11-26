@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PG-211 文化档案审核详情 — 端溪麻子坑 蝠寿双全随形砚</title>
+<!-- 分包 D · ops。说明见 docs/02-ux/pages/ops.md「PG-211」。左：审核对象（含操作记录，6.17）；右：审核要点与结论。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<style>
+  .review-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
+  .review-side { position: sticky; top: calc(var(--pa-h) + var(--a-top-h) + 12px); }
+  .checklist { padding-left: 0; list-style: none; font-size: 13px; }
+  .checklist li { margin-bottom: 6px; padding-left: 18px; text-indent: -18px; }
+  .thumbs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .thumbs .img-ph { width: 92px; height: 92px; cursor: zoom-in; font-size: 11px; }
+  .story-kv { grid-template-columns: 120px 1fr; font-size: 13px; }
+  .chip { display: inline-block; border: 1px solid #777; padding: 0 6px; font-size: 12px; margin-right: 4px; border-radius: 2px; }
+  .cmp th:first-child { width: 110px; }
+  .cmp td { width: 44%; }
+  .cmp tr.chg td:first-child::after { content: "有修改"; display: block; font-size: 11px; border: 1px solid #000; width: max-content; padding: 0 4px; margin-top: 2px; font-weight: bold; }
+  ins.diff { text-decoration: underline; text-decoration-thickness: 2px; background: #d9d9d9; font-weight: bold; }
+  ins.diff::before { content: "+"; font-size: 11px; }
+  del.diff { color: #888; }
+  del.diff::before { content: "−"; font-size: 11px; text-decoration: none; display: inline-block; }
+  .seg { display: inline-flex; border: 1px solid #555; border-radius: 3px; overflow: hidden; }
+  .seg button { border: 0; background: #fff; padding: 3px 10px; font: 12px var(--font); cursor: pointer; }
+  .seg button.on { background: #333; color: #fff; font-weight: bold; }
+  .result { border: 1px solid var(--c-line); background: var(--c-fill2); padding: 10px 12px; font-size: 13px; margin-bottom: 10px; }
+  .result b { display: block; margin-bottom: 4px; }
+  .ops-tbl td:nth-child(1) { white-space: nowrap; width: 150px; }
+  .ops-tbl td:nth-child(2) { white-space: nowrap; }
+  #l1-reject .check-group { flex-direction: column; gap: 4px; }
+</style>
+</head>
+<body>
+<div id="shell-top"></div>
+<nav id="shell-side"></nav>
+
+<main class="a-main">
+  <div class="a-crumb"><a href="PG-202-ops-home.html">首页</a> / <a href="PG-210-archive-review.html">文化档案审核</a> / 审核详情</div>
+  <div class="a-head" data-state="normal revision approved approved2 rejected rejected1 offline withdrawn conflict">
+    <h1>端溪麻子坑 蝠寿双全随形砚 · <span id="h-ver">V1</span></h1>
+    <span class="anno">原型以 G1 的档案演示各审核状态；时点 2026-11-20 17:00</span>
+  </div>
+
+  <!-- 并发 / 撤回提示（REQ-012 异常与边界） -->
+  <div class="notice-warn" data-state="withdrawn">商家已撤回该版本。该版本已回到草稿，审核按钮不可用。</div>
+  <div class="notice-warn" data-state="conflict">该档案已被处理（运营管理员（admin）于 2026-11-20 17:05:00 先提交了结论「通过」），页面已刷新为最新状态。<span class="anno">本状态演示第二个运营账号 ops02 同时审核、后提交的情形</span></div>
+
+  <div class="review-grid" data-state="normal revision approved approved2 rejected rejected1 offline withdrawn conflict">
+    <!-- ================= 左：审核对象 ================= -->
+    <div>
+      <div class="card">
+        <div class="card-title"><span>审核对象</span><span id="st-tag"></span></div>
+        <dl class="kv kv-3">
+          <dt>店铺</dt><dd>墨石斋（联系电话 138****0101）</dd>
+          <dt>商品</dt><dd><a href="PG-004-product-detail.html" target="_blank">端溪麻子坑 蝠寿双全随形砚</a></dd>
+          <dt>类型 / 类目</dt><dd>孤品 · 砚台</dd>
+          <dt>商品状态</dt><dd>在售</dd>
+          <dt>版本</dt><dd id="kv-ver">V1（首次提交）</dd>
+          <dt>提交时间</dt><dd id="kv-sub">2026-11-20 09:15:22</dd>
+        </dl>
+      </div>
+
+      <div class="card">
+        <div class="card-title">商品实物图与类目属性 <span class="small weak">用于核对审核要点 a（商品实时数据）</span></div>
+        <div class="thumbs">
+          <div class="img-ph" data-toast="原型：点击放大查看，交互同 PG-004-L1 全屏看图"><span>1 正面</span></div>
+          <div class="img-ph" data-toast="原型：点击放大查看，交互同 PG-004-L1 全屏看图"><span>2 背面</span></div>
+          <div class="img-ph" data-toast="原型：点击放大查看，交互同 PG-004-L1 全屏看图"><span>3 侧面</span></div>
+          <div class="img-ph" data-toast="原型：点击放大查看，交互同 PG-004-L1 全屏看图"><span>4 砚堂特写</span></div>
+          <div class="img-ph" data-toast="原型：点击放大查看，交互同 PG-004-L1 全屏看图"><span>5 石品 · 鱼脑冻</span></div>
+        </div>
+        <dl class="kv kv-3"><dt>石种</dt><dd>端石</dd><dt>尺寸</dt><dd>220 × 160 × 35 毫米</dd><dt>重量</dt><dd>1350 克</dd><dt>形制</dt><dd>随形</dd><dt>是否配砚盒</dt><dd>是</dd></dl>
+      </div>
+
+      <!-- 档案内容：首次提交 / 生效版本（V1） -->
+      <div class="card" data-state="normal approved rejected1 offline withdrawn conflict">
+        <div class="card-title">档案内容 · V1 <span class="small weak">字段顺序与商家端 PG-114、买家端「文化故事」一致</span></div>
+        <dl class="kv story-kv">
+          <dt>石种与产地</dt><dd>端石，产自广东肇庆</dd>
+          <dt>坑口</dt><dd>麻子坑</dd>
+          <dt>石品花纹</dt><dd><span class="chip">鱼脑冻</span><span class="chip">蕉叶白</span><span class="chip">火捺</span><span class="small weak">（选自知识库「石品花纹」条目）</span><br>砚堂中部有一片鱼脑冻，四周环绕蕉叶白，砚额近边处可见火捺。</dd>
+          <dt>形制</dt><dd>随形</dd>
+          <dt>雕刻题材</dt><dd>五福捧寿</dd>
+          <dt>寓意说明</dt><dd>砚额雕五只蝙蝠环绕寿桃，蝠与「福」谐音，寓意福寿双全。</dd>
+          <dt>作者 / 匠人</dt><dd>梁砚生 · 肇庆端砚雕刻从业二十余年（示例人物，虚构）</dd>
+          <dt>创作故事</dt><dd>选料时保留石材的天然轮廓，依石形开出砚堂；石面上方有一处天然凸起，顺势雕作寿桃，五只蝙蝠环绕其间。</dd>
+          <dt>工艺说明</dt><dd>手工雕刻，砚堂经细磨，表面上蜡。</dd>
+          <dt>使用与保养</dt><dd>用后及时以清水洗净墨渍，避免暴晒和骤冷骤热；不用时砚堂保持少量清水或涂薄油养护。</dd>
+          <dt>含需佐证内容</dt><dd>否</dd>
+          <dt>参考依据</dt><dd class="weak">未填写（「含需佐证内容」为否，非必填）</dd>
+          <dt>档案配图</dt><dd><div class="row"><div class="img-ph" style="width:120px;height:80px"><span>鱼脑冻特写</span></div><div class="img-ph" style="width:120px;height:80px"><span>蝙蝠雕工</span></div></div></dd>
+          <dt>真实性承诺</dt><dd>已勾选「档案内容真实；涉及历史典故、名人关联、获奖等的内容有据可查」· 2026-11-20 09:15:20</dd>
+        </dl>
+      </div>
+
+      <!-- 档案内容：修订版本 V2 对照（1A 并排；S2 差异高亮，REQ-012 规则 2、AC3） -->
+      <div class="card" data-state="revision rejected approved2">
+        <div class="card-title"><span>档案内容 · <span id="cmp-title">修订版本 V2 与生效版本 V1 对照</span></span>
+          <span class="seg"><button class="on" data-view="side">并排对照</button><button data-view="diff">差异高亮<span class="sprint">S2</span></button></span></div>
+        <div id="view-side">
+          <table class="tbl cmp"><thead><tr><th>字段</th><th id="cmp-a">修订版本 V2</th><th id="cmp-b">生效版本 V1</th></tr></thead><tbody>
+            <tr><td>石种与产地</td><td>端石，产自广东肇庆</td><td>端石，产自广东肇庆</td></tr>
+            <tr><td>坑口</td><td>麻子坑</td><td>麻子坑</td></tr>
+            <tr><td>石品花纹</td><td>鱼脑冻、蕉叶白、火捺；砚堂中部有一片鱼脑冻，四周环绕蕉叶白，砚额近边处可见火捺。</td><td>同左</td></tr>
+            <tr><td>形制</td><td>随形</td><td>随形</td></tr>
+            <tr><td>雕刻题材</td><td>五福捧寿</td><td>五福捧寿</td></tr>
+            <tr class="chg"><td>寓意说明</td><td>砚额雕蝙蝠与古钱，寓意福在眼前。</td><td>砚额雕五只蝙蝠环绕寿桃，蝠与「福」谐音，寓意福寿双全。</td></tr>
+            <tr><td>作者 / 匠人</td><td>梁砚生 · 肇庆端砚雕刻从业二十余年</td><td>同左</td></tr>
+            <tr><td>创作故事</td><td>选料时保留石材的天然轮廓……（与 V1 相同）</td><td>同左</td></tr>
+            <tr><td>工艺说明</td><td>手工雕刻，砚堂经细磨，表面上蜡。</td><td>同左</td></tr>
+            <tr class="chg"><td>使用与保养</td><td>用后及时以清水洗净墨渍，避免暴晒和骤冷骤热；不用时砚堂保持少量清水或涂薄油养护。首次使用前请先开墨。</td><td>用后及时以清水洗净墨渍，避免暴晒和骤冷骤热；不用时砚堂保持少量清水或涂薄油养护。</td></tr>
+            <tr><td>含需佐证内容</td><td>否</td><td>否</td></tr>
+            <tr><td>档案配图</td><td>2 张（同 V1）</td><td>2 张</td></tr>
+            <tr><td>真实性承诺</td><td>已勾选 · 2026-11-21 15:02:30</td><td>已勾选 · 2026-11-20 09:15:20</td></tr>
+          </tbody></table>
+        </div>
+        <div id="view-diff" class="hidden">
+          <dl class="kv story-kv">
+            <dt>寓意说明</dt><dd>砚额雕<del class="diff">五只蝙蝠环绕寿桃，蝠与「福」谐音，寓意福寿双全</del><ins class="diff">蝙蝠与古钱，寓意福在眼前</ins>。</dd>
+            <dt>使用与保养</dt><dd>用后及时以清水洗净墨渍，避免暴晒和骤冷骤热；不用时砚堂保持少量清水或涂薄油养护。<ins class="diff">首次使用前请先开墨。</ins></dd>
+            <dt>其余字段</dt><dd class="weak">与生效版本 V1 相同（共 12 个字段无变化）</dd>
+          </dl>
+          <div class="anno anno-block mt8">Sprint 2：新增文字加粗下划线 + 底纹并以「+」标识，删除文字为删除线 + 弱化并以「−」标识（高保真为绿 / 红）。Sprint 1A 只提供「并排对照」。</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">版本记录</div>
+        <table class="tbl"><thead><tr><th>版本</th><th>状态</th><th>提交时间</th><th>审核结论</th></tr></thead><tbody id="ver-rows"></tbody></table>
+      </div>
+
+      <div class="card" id="oplog">
+        <div class="card-title">操作记录 <span class="small weak">按时间倒序 · REQ-012-AC1 在此验证（操作人、时间、结论）</span></div>
+        <table class="tbl ops-tbl"><thead><tr><th>时间</th><th>操作人</th><th>操作</th><th>说明</th></tr></thead><tbody id="op-rows"></tbody></table>
+      </div>
+    </div>
+
+    <!-- ================= 右：审核要点与结论 ================= -->
+    <div class="card review-side">
+      <div class="card-title">审核要点</div>
+      <ol class="checklist">
+        <li>a. 内容与商品实物图、类目属性一致（如石种、题材）</li>
+        <li>b. 历史典故、历史人物关联、获奖等陈述附有可以核验的依据</li>
+        <li>c. 没有夸大或投资性宣传（如「必定升值」「保值首选」）</li>
+        <li>d. 现代工艺品没有暗示文物或古董属性的表述</li>
+        <li>e. 没有指令性文字、与商品无关的推广、联系方式或外部链接</li>
+        <li>f. 没有违法违规内容</li>
+      </ol>
+      <hr>
+
+      <!-- 待审核：通过 / 驳回 -->
+      <div data-state="normal revision">
+        <div class="row">
+          <button class="btn btn-primary" onclick="approve()">通过</button>
+          <button class="btn btn-danger" data-open="l1-reject">驳回</button>
+        </div>
+        <div class="notice mt16">审核通过后 5 分钟内（P-14）在商品详情页「文化故事」和 AI 导购中生效；<span data-state="revision">修订版本通过后，原生效版本 V1 转为「已失效」；</span><span data-state="normal">该商品目前没有生效版本，</span>通过前买家端显示<span data-state="normal">「商家暂未提供文化档案」</span><span data-state="revision">生效版本 V1 的内容</span>。</div>
+      </div>
+
+      <!-- 撤回 / 并发：按钮不可用并说明原因（6.10） -->
+      <div data-state="withdrawn conflict">
+        <div class="row"><button class="btn btn-primary" disabled>通过</button><button class="btn btn-danger" disabled>驳回</button></div>
+        <div class="disabled-reason mt8" data-state="withdrawn">商家已撤回该版本</div>
+        <div class="disabled-reason mt8" data-state="conflict">该档案已被处理</div>
+      </div>
+      <div class="result mt16" data-state="conflict"><b>已通过（生效中）</b>运营管理员（admin）· 2026-11-20 17:05:00</div>
+
+      <!-- 已通过 -->
+      <div data-state="approved approved2">
+        <div class="result"><b id="ok-title">已通过（生效中）</b><span id="ok-desc">2026-11-20 17:05:00 通过；不晚于 2026-11-20 17:10:00 在商品详情页「文化故事」和 AI 导购中生效（P-14）。</span></div>
+        <div class="col">
+          <a class="btn" href="PG-004-product-detail.html#anchor=culture-story" target="_blank">在买家端查看 G1 文化故事（新窗口）</a>
+          <button class="btn btn-danger" data-open="l2-offline">下线生效版本</button>
+        </div>
+        <div class="small weak mt8">下线后该商品没有生效档案，商家需提交新版本（REQ-012 规则 6）。</div>
+      </div>
+
+      <!-- 已驳回 -->
+      <div data-state="rejected rejected1">
+        <div class="result"><b>已驳回</b><span id="rej-desc"></span></div>
+        <div class="small weak" data-state="rejected">生效版本 V1 继续生效，G1 详情页仍显示 V1 内容（REQ-012-AC2）。商家可修改后重新提交，或放弃该版本。</div>
+        <div class="small weak" data-state="rejected1">该商品目前没有生效档案，详情页显示「商家暂未提供文化档案」。商家可修改后重新提交。</div>
+      </div>
+
+      <!-- 已下线 -->
+      <div data-state="offline">
+        <div class="result"><b>已下线</b>运营管理员（admin）· 2026-11-22 10:30:00<br>原因：经核实，作者简介中的从业年限与商家提交的资料不一致，暂时下线，请商家核实后重新提交。</div>
+        <div class="small weak">该商品当前没有生效档案：详情页显示「商家暂未提供文化档案」，AI 导购在 5 分钟内不再引用 V1（REQ-012-AC4、REQ-014-AC5）。</div>
+        <a class="btn mt8" href="PG-004-product-detail.html#state=noarchive" target="_blank">在买家端查看（新窗口）</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- 四态 -->
+  <div data-state="loading"><div class="review-grid"><div><div class="card"><div class="sk w40"></div><div class="sk h120"></div></div><div class="card"><div class="sk h120"></div><div class="sk w80"></div></div></div><div class="card"><div class="sk h120"></div></div></div></div>
+  <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">网络或服务异常</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+  <div class="ps" data-state="notfound"><div class="ps-ico">?</div><div class="ps-title">档案不存在</div><div class="ps-desc">链接可能已失效</div><div class="ps-actions"><a class="btn btn-primary" href="PG-210-archive-review.html">返回审核列表</a></div></div>
+  <div class="ps" data-state="noauth"><div class="ps-ico">锁</div><div class="ps-title">登录已过期，请重新登录</div><div class="ps-desc">连续 2 小时没有操作已自动退出，登录后将回到本页</div><div class="ps-actions"><a class="btn btn-primary" href="PG-201-ops-login.html#state=expired&redirect=PG-211-archive-review-detail.html">重新登录</a></div></div>
+</main>
+
+<!-- PG-211-L1 驳回档案（REQ-012 规则 4）：点遮罩不关闭 -->
+<div class="ov" id="l1-reject" data-static><div class="mask"></div><div class="modal">
+  <div class="modal-hd"><span>驳回文化档案 <span class="small weak">PG-211-L1</span></span><button class="x-btn" data-close>×</button></div>
+  <div class="modal-bd">
+    <p class="small">驳回后商家可按原因修改并重新提交；修订版本被驳回时，生效版本继续生效。</p>
+    <div class="form-v">
+      <div class="form-row"><div class="lbl">不符合的审核要点（可多选）</div><div class="ctl"><div class="check-group" id="rej-points">
+        <label class="check"><input type="checkbox" value="a. 内容与商品实物图、类目属性一致（如石种、题材）">a. 内容与商品实物图、类目属性一致</label>
+        <label class="check"><input type="checkbox" value="b. 历史典故、历史人物关联、获奖等陈述附有可以核验的依据">b. 历史典故、人物关联、获奖等附有可核验依据</label>
+        <label class="check"><input type="checkbox" value="c. 没有夸大或投资性宣传">c. 没有夸大或投资性宣传</label>
+        <label class="check"><input type="checkbox" value="d. 现代工艺品没有暗示文物或古董属性的表述">d. 没有暗示文物或古董属性</label>
+        <label class="check"><input type="checkbox" value="e. 没有指令性文字、与商品无关的推广、联系方式或外部链接">e. 没有指令性文字、推广、联系方式或外链</label>
+        <label class="check"><input type="checkbox" value="f. 没有违法违规内容">f. 没有违法违规内容</label>
+      </div></div></div>
+      <div class="form-row"><div class="lbl req">驳回原因</div><div class="ctl"><textarea class="ipt" id="rej-reason" maxlength="500" data-counter placeholder="请填写驳回原因（5–500 字），例如：题材与实物图不符"></textarea><div class="form-err"></div></div></div>
+    </div>
+  </div>
+  <div class="modal-ft"><button class="btn" data-close>取消</button><button class="btn btn-danger" id="btn-reject">确认驳回</button></div>
+</div></div>
+
+<!-- PG-211-L2 下线生效版本（REQ-012 规则 6） -->
+<div class="ov" id="l2-offline" data-static><div class="mask"></div><div class="modal">
+  <div class="modal-hd"><span>下线生效版本 <span class="small weak">PG-211-L2</span></span><button class="x-btn" data-close>×</button></div>
+  <div class="modal-bd">
+    <p class="small">下线后该商品没有生效档案，商品详情页显示「商家暂未提供文化档案」，AI 导购在 5 分钟内不再引用；商家需要提交新版本。</p>
+    <div class="form-v"><div class="form-row"><div class="lbl req">下线原因</div><div class="ctl"><textarea class="ipt" id="off-reason" maxlength="500" data-counter placeholder="请填写下线原因（5–500 字）"></textarea><div class="form-err"></div></div></div></div>
+  </div>
+  <div class="modal-ft"><button class="btn" data-close>取消</button><button class="btn btn-danger" id="btn-offline">确认下线</button></div>
+</div></div>
+
+<script src="assets/proto.js"></script>
+<script>
+var A = '运营管理员（admin）', M = '墨石斋';
+var SUB1 = ['2026-11-20 09:15:22', M, '提交审核', 'V1（首次提交）'];
+var OK1 = ['2026-11-20 17:05:00', A, '审核通过', 'V1 · 结论：通过；V1 生效'];
+var SUB2 = ['2026-11-21 15:02:36', M, '提交审核', 'V2（修订版本，基于生效版本 V1）'];
+var rejReason = { rejected: '题材与实物图不符', rejected1: '实物图中砚额可见四只蝙蝠，与寓意说明「五只蝙蝠环绕寿桃」不符' };
+var rejPoints = { rejected: ['a. 内容与商品实物图、类目属性一致（如石种、题材）'], rejected1: ['a. 内容与商品实物图、类目属性一致（如石种、题材）'] };
+var okInfo = { approved: ['V1', '2026-11-20 17:05:00', '2026-11-20 17:10:00', ''], approved2: ['V2', '2026-11-21 15:40:00', '2026-11-21 15:45:00', '原生效版本 V1 已转为「已失效」。'] };
+function rejRow(s) { return [s === 'rejected' ? '2026-11-21 15:30:12' : '2026-11-20 17:05:00', A, '驳回', (s === 'rejected' ? 'V2' : 'V1') + ' · 原因：' + rejReason[s] + (rejPoints[s].length ? '；不符合的要点：' + rejPoints[s].join('；') : '')]; }
+function LOG(s) {
+  return {
+    normal: [SUB1], approved: [OK1, SUB1], revision: [SUB2, OK1, SUB1],
+    approved2: [['2026-11-21 15:40:00', A, '审核通过', 'V2 · 结论：通过；V2 生效，V1 转为已失效'], SUB2, OK1, SUB1],
+    rejected: [rejRow('rejected'), SUB2, OK1, SUB1], rejected1: [rejRow('rejected1'), SUB1],
+    offline: [['2026-11-22 10:30:00', A, '下线', 'V1 · 原因：经核实，作者简介中的从业年限与商家提交的资料不一致，暂时下线，请商家核实后重新提交'], OK1, SUB1],
+    withdrawn: [['2026-11-20 09:40:51', M, '撤回', 'V1 回到草稿'], SUB1],
+    conflict: [OK1, SUB1]
+  }[s];
+}
+var VERS = {
+  normal: [['V1', '待审核', '2026-11-20 09:15:22', '—']],
+  approved: [['V1', '已通过（生效中）', '2026-11-20 09:15:22', '通过 · 2026-11-20 17:05:00']],
+  revision: [['V2', '待审核', '2026-11-21 15:02:36', '—'], ['V1', '已通过（生效中）', '2026-11-20 09:15:22', '通过 · 2026-11-20 17:05:00']],
+  approved2: [['V2', '已通过（生效中）', '2026-11-21 15:02:36', '通过 · 2026-11-21 15:40:00'], ['V1', '已失效', '2026-11-20 09:15:22', '通过 · 2026-11-20 17:05:00']],
+  rejected: [['V2', '已驳回', '2026-11-21 15:02:36', '驳回 · 2026-11-21 15:30:12'], ['V1', '已通过（生效中）', '2026-11-20 09:15:22', '通过 · 2026-11-20 17:05:00']],
+  rejected1: [['V1', '已驳回', '2026-11-20 09:15:22', '驳回 · 2026-11-20 17:05:00']],
+  offline: [['V1', '已下线', '2026-11-20 09:15:22', '通过 · 2026-11-20 17:05:00；下线 · 2026-11-22 10:30:00']],
+  withdrawn: [['V1', '草稿（商家已撤回）', '2026-11-20 09:15:22', '—']],
+  conflict: [['V1', '已通过（生效中）', '2026-11-20 09:15:22', '通过 · 2026-11-20 17:05:00']]
+};
+function tagHtml(st) {
+  var dark = /驳回/.test(st), weak = /下线|失效|草稿/.test(st);
+  return '<span class="tag' + (dark ? ' tag-dark' : weak ? ' tag-weak' : '') + '">' + st + '</span>';
+}
+function paint(s) {
+  if (!VERS[s]) return;
+  if (s === 'conflict') Proto.toast('该档案已被处理', 'err');
+  if (s === 'withdrawn') Proto.toast('商家已撤回该版本', 'err');
+  var v2 =/revision|rejected$|approved2/.test(s);
+  document.getElementById('h-ver').textContent = v2 ? 'V2（修订版本）' : 'V1';
+  document.getElementById('kv-ver').textContent = v2 ? 'V2（修订版本 · 生效版本 V1）' : 'V1（首次提交）';
+  document.getElementById('kv-sub').textContent = v2 ? '2026-11-21 15:02:36' : '2026-11-20 09:15:22';
+  document.getElementById('st-tag').innerHTML = tagHtml(VERS[s][0][1]);
+  document.getElementById('cmp-title').textContent = s === 'approved2' ? '生效版本 V2 与已失效版本 V1 对照' : '修订版本 V2 与生效版本 V1 对照';
+  document.getElementById('cmp-a').textContent = s === 'approved2' ? '生效版本 V2' : '修订版本 V2';
+  document.getElementById('cmp-b').textContent = s === 'approved2' ? '已失效版本 V1' : '生效版本 V1';
+  document.getElementById('ver-rows').innerHTML = VERS[s].map(function (r) { return '<tr><td>' + r[0] + '</td><td>' + tagHtml(r[1]) + '</td><td>' + r[2] + '</td><td>' + r[3] + '</td></tr>'; }).join('');
+  document.getElementById('op-rows').innerHTML = LOG(s).map(function (r) { return '<tr><td>' + r[0] + '</td><td>' + Proto.esc(r[1]) + '</td><td>' + r[2] + '</td><td>' + Proto.esc(r[3]) + '</td></tr>'; }).join('');
+  if (okInfo[s]) {
+    var o = okInfo[s];
+    document.getElementById('ok-desc').textContent = o[0] + ' 于 ' + o[1] + ' 通过；不晚于 ' + o[2] + ' 在商品详情页「文化故事」和 AI 导购中生效（P-14）。' + o[3];
+  }
+  if (rejReason[s]) document.getElementById('rej-desc').innerHTML = A + ' · ' + LOG(s)[0][0] + '<br>原因：' + Proto.esc(rejReason[s]) + (rejPoints[s].length ? '<br>不符合的要点：' + Proto.esc(rejPoints[s].join('；')) : '');
+}
+function approve() {
+  var v2 = Proto.state() === 'revision';
+  Proto.confirm({
+    title: '确认审核通过？',
+    content: '通过后 ' + (v2 ? 'V2' : 'V1') + ' 立即转为「已通过」并生效' + (v2 ? '，原生效版本 V1 转为「已失效」' : '') + '；5 分钟内（P-14）商品详情页「文化故事」和 AI 导购开始使用该版本。',
+    okText: '通过',
+    onOk: function () { Proto.setState(v2 ? 'approved2' : 'approved'); Proto.toast('已通过', 'ok'); }
+  });
+}
+function reasonOk(ta, name) {
+  var v = ta.value.trim(); Proto.clearErrors(ta.closest('.modal'));
+  if (v.length < 5 || v.length > 500) { Proto.fieldError(ta, '请填写' + name + '（5–500 字）'); ta.focus(); return null; }
+  return v;
+}
+document.getElementById('btn-reject').addEventListener('click', function () {
+  var ta = document.getElementById('rej-reason'), v = reasonOk(ta, '驳回原因'); if (v === null) return;
+  var s = Proto.state() === 'revision' ? 'rejected' : 'rejected1';
+  rejReason[s] = v;
+  rejPoints[s] = Array.prototype.slice.call(document.querySelectorAll('#rej-points input:checked')).map(function (c) { return c.value; });
+  var btn = this;
+  Proto.submit(btn, function () { Proto.close('l1-reject'); ta.value = ''; Proto.setState(s); Proto.toast('已驳回', 'ok'); }, 600, '处理中…');
+});
+document.getElementById('btn-offline').addEventListener('click', function () {
+  var ta = document.getElementById('off-reason'), v = reasonOk(ta, '下线原因'); if (v === null) return;
+  Proto.submit(this, function () { Proto.close('l2-offline'); ta.value = ''; Proto.setState('offline'); Proto.toast('已下线', 'ok'); }, 600, '处理中…');
+});
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-view]'); if (!b) return;
+  document.querySelectorAll('[data-view]').forEach(function (x) { x.classList.toggle('on', x === b); });
+  document.getElementById('view-side').classList.toggle('hidden', b.getAttribute('data-view') !== 'side');
+  document.getElementById('view-diff').classList.toggle('hidden', b.getAttribute('data-view') !== 'diff');
+});
+Proto.init({
+  end: 'ops',
+  id: 'PG-211', name: '文化档案审核详情', reqs: 'REQ-012（差异高亮 S2）、REQ-014（生效时延）', sprint: '1A',
+  nav: 'PG-210',
+  states: [['normal', '待审核 · 首次 V1'], ['revision', '待审核 · 修订 V2'], ['approved', '已通过'], ['approved2', '已通过 · 修订 V2'], ['rejected', '已驳回 · 修订 V2'], ['rejected1', '已驳回 · 首次 V1'], ['offline', '已下线'], ['withdrawn', '商家已撤回'], ['conflict', '并发已处理'], ['notfound', '不存在'], 'loading', ['error', '加载失败'], 'noauth'],
+  onState: paint
+});
+</script>
+</body>
+</html>

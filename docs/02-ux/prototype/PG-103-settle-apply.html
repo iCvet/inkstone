@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PG-103 入驻申请（填写与状态） — 商家后台原型</title>
+<!-- 分包 C · merchant  V0.1（2026-11-21）。说明见 docs/02-ux/pages/merchant.md「PG-103」。Sprint 3。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<style>
+  .fz-dis { opacity: .4; pointer-events: none; cursor: not-allowed; }
+  .st-card { display: flex; gap: 16px; align-items: flex-start; }
+  .st-card .grow h3 { margin-bottom: 4px; }
+  .form { max-width: 860px; }
+  .form-row { grid-template-columns: 150px 1fr; }
+  .addr-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-width: 560px; }
+  .addr-grid .ipt { max-width: none; }
+  .upload-group { display: flex; gap: 20px; flex-wrap: wrap; }
+  .upload-group .cap { font-size: 12px; color: var(--c-sub); margin-bottom: 4px; }
+  .bottom-bar { position: sticky; bottom: 0; background: #fff; border: 1px solid var(--c-line); padding: 10px 16px; display: flex; gap: 8px; align-items: center; z-index: 20; }
+  .is-readonly .upload-add, .is-readonly .rm { display: none; }
+  .reason-box { border: 2px dashed #000; background: #fff; padding: 10px 14px; margin: 8px 0 0; }
+</style>
+</head>
+<body>
+<div id="shell-top"></div>
+<nav id="shell-side"></nav>
+
+<main class="a-main">
+  <div class="a-crumb">入驻申请</div>
+  <div class="a-head"><h1>入驻申请<span class="sprint">S3</span></h1><span class="tag" id="st-tag">草稿</span></div>
+
+  <!-- 非申请人身份打开本页（店铺已开通的商家） -->
+  <div class="ps" data-state="noauth"><div class="ps-ico">✓</div><div class="ps-title">您的店铺已开通</div><div class="ps-desc">入驻申请已通过，店铺信息请在「店铺信息」中维护</div><div class="ps-actions"><a class="btn btn-primary" href="PG-104-merchant-home.html">返回首页</a><button class="btn" onclick="Proto.store('mstate','applicant');location.reload()">原型：切换为「入驻申请人」查看本页</button></div></div>
+  <div data-state="loading"><div class="card"><div class="sk h40 w60"></div><div class="sk"></div></div><div class="card"><div class="sk w40"></div><div class="sk h40"></div><div class="sk h40"></div><div class="sk h120"></div></div></div>
+  <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">请检查网络后重试</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+
+  <div data-state="empty normal pending rejected approved">
+    <!-- 状态卡片 -->
+    <div class="card">
+      <div class="steps" id="steps"><div class="st done">注册申请账号</div><div class="st" id="s2">填写入驻资料</div><div class="st" id="s3">等待平台审核</div><div class="st" id="s4">审核结果</div></div>
+      <div data-state="empty"><h3>请填写入驻资料</h3><div class="sub">资料可以随时「保存草稿」，填写完整后「提交审核」。一个申请账号只能提交一个店铺的申请（REQ-039 规则 5）。</div></div>
+      <div data-state="normal"><h3>草稿 · 尚未提交</h3><div class="sub">上次保存：2026-12-01 20:15:42。填写完整后点击底部「提交审核」。</div></div>
+      <div data-state="pending" class="st-card"><div class="grow"><h3>待审核</h3><div class="sub">已于 2026-12-02 09:15:20 提交，平台审核期间资料不能修改；如需修改，请先撤回。</div></div>
+        <button class="btn" data-confirm-title="确认撤回入驻申请？" data-confirm="撤回后申请回到草稿，可以修改后重新提交。" data-after-state="normal" data-after-toast="已撤回，申请回到草稿">撤回申请</button></div>
+      <div data-state="rejected"><h3>已驳回 · 请修改后重新提交</h3>
+        <div class="reason-box"><b>驳回原因：</b>营业执照不清晰<div class="small weak mt8">驳回时间 2026-12-02 16:40:11 · 运营管理员（admin）</div></div>
+        <div class="sub mt8">「已驳回」没有期限，可以不限次数修改后重新提交（4.2.5）。</div>
+        <div class="anno anno-block mt8">驳回结果的通知落点就是本状态卡（原因 + 时间）：申请人没有消息中心，顶栏不显示消息入口；审核通过的站内消息在重新登录为商家后于 PG-131 可见（REQ-040 规则 4，PM-M08）。</div></div>
+      <div data-state="approved" class="st-card"><div class="grow"><h3>已通过 · 店铺「歙韵堂」已开通</h3><div class="sub">审核通过时间 2026-12-03 15:22:48。请重新登录后使用商家后台全部功能；申请资料中的店铺名称、介绍和退货地址已成为店铺的初始信息（REQ-039 规则 6）。</div></div>
+        <button class="btn btn-primary" onclick="Proto.store('mstate','open');location.href='PG-101-merchant-login.html'">重新登录</button></div>
+      <div class="anno anno-block mt8" data-state="approved">原型中开通后的店铺以「墨石斋」代表（重新登录用 13800000101）。</div>
+    </div>
+
+    <!-- 申请表单 -->
+    <div class="card" id="apply-form">
+      <div class="card-title">入驻资料 <span class="small weak">* 为必填；演示环境的资质只使用示例图片，收款账户可填示例数据（C-05）</span></div>
+      <div class="form">
+        <div class="section-title">店铺信息</div>
+        <div class="form-row"><div class="lbl req">店铺名称</div><div class="ctl"><input class="ipt" id="f-name" maxlength="20" data-counter data-required="请填写店铺名称" data-minlen="2" data-maxlen="20" data-len-msg="店铺名称需为 2–20 字" data-v="歙韵堂"><div class="form-tip">2–20 字，全平台唯一；开通后不能自行修改</div></div></div>
+        <div class="form-row"><div class="lbl req">主营类目</div><div class="ctl"><div class="check-group" id="g-cat"><label class="check"><input type="checkbox" data-v="1">砚台</label><label class="check"><input type="checkbox">石茶盘（茶海）</label><label class="check"><input type="checkbox" data-v="1">案头摆件</label></div></div></div>
+        <div class="form-row"><div class="lbl req">工作室 / 匠人介绍</div><div class="ctl"><textarea class="ipt" id="f-intro" rows="4" maxlength="2000" data-counter data-required="请填写工作室 / 匠人介绍" data-minlen="50" data-maxlen="2000" data-len-msg="工作室 / 匠人介绍需为 50–2000 字" data-v="歙韵堂位于江西婺源，由两位歙砚雕刻匠人创办，主要制作歙石门字砚、随形砚和案头小件。选料以罗纹、金星石料为主，坚持手工开坯与打磨，作品以素雅实用为特色，欢迎书画爱好者选购。"></textarea><div class="form-tip">用于平台审核，并作为店铺的初始简介；不作为 AI 导购文化讲解的依据（A-21）</div></div></div>
+        <div class="form-row"><div class="lbl req">代表作品图</div><div class="ctl"><div class="upload-list" id="u-works"></div><div class="form-tip">3–9 张，jpg / png，单张 ≤ 10MB</div><div class="form-err"></div></div></div>
+
+        <div class="section-title">主体与资质</div>
+        <div class="form-row"><div class="lbl req">主体类型</div><div class="ctl"><div class="radio-group" id="g-type"><label class="check"><input type="radio" name="type" value="个人" onchange="typeChg()">个人</label><label class="check"><input type="radio" name="type" value="个体工商户" data-v="1" onchange="typeChg()">个体工商户</label><label class="check"><input type="radio" name="type" value="企业" onchange="typeChg()">企业</label></div><div class="form-tip">演示期三类主体都可以入驻（Q-10）</div></div></div>
+        <div class="form-row"><div class="lbl req">主体名称</div><div class="ctl"><input class="ipt" id="f-subj" maxlength="50" data-counter data-required="请填写主体名称" data-minlen="2" data-maxlen="50" data-len-msg="主体名称需为 2–50 字" data-v="婺源县歙韵堂砚雕工作室"><div class="form-tip">个人填写经营者姓名；个体工商户、企业填写营业执照上的名称</div></div></div>
+        <div class="form-row" id="box-lic"><div class="lbl req" id="lbl-lic">资质证明 · 营业执照</div><div class="ctl"><div class="upload-list" id="u-lic"></div><div class="form-tip">个体工商户、企业必传；主体类型为「个人」时不需要。图片，jpg / png，单张 ≤ 10MB，最多 3 张</div></div></div>
+        <div class="form-row"><div class="lbl req">资质证明 · 经营者身份证明</div><div class="ctl"><div class="upload-list" id="u-id"></div><div class="form-tip">所有主体类型必传。图片，jpg / png，单张 ≤ 10MB，最多 3 张；<b>演示环境只使用示例图片，不上传真实证件</b></div></div></div>
+        <div class="form-row"><div class="lbl req">联系人</div><div class="ctl"><input class="ipt ipt-sm" id="f-contact" maxlength="20" data-required="请填写联系人姓名" data-minlen="2" data-maxlen="20" data-len-msg="联系人姓名需为 2–20 字" data-v="汪砚青"></div></div>
+        <div class="form-row"><div class="lbl req">联系手机</div><div class="ctl"><input class="ipt ipt-sm" id="f-mobile" maxlength="11" data-required="请填写联系手机" data-pattern="^1\d{10}$" data-pattern-msg="请输入正确的手机号" data-v="13955556688"></div></div>
+
+        <div class="section-title">退货地址与收款</div>
+        <div class="form-row"><div class="lbl req">退货地址</div><div class="ctl">
+          <div class="addr-grid">
+            <input class="ipt" id="f-rname" maxlength="20" placeholder="收货人（2–20 字）" data-required="请填写收货人" data-minlen="2" data-maxlen="20" data-len-msg="收货人需为 2–20 字" data-v="汪砚青">
+            <input class="ipt" id="f-rphone" maxlength="11" placeholder="手机号" data-required="请填写手机号" data-pattern="^1\d{10}$" data-pattern-msg="请输入正确的手机号" data-v="13955556688">
+            <select class="ipt" id="f-region" data-required="请选择所在地区"><option value="">省 / 市 / 区县</option><option data-v="1">江西省 / 上饶市 / 婺源县</option><option>广东省 / 肇庆市 / 端州区</option></select>
+            <input class="ipt" id="f-raddr" maxlength="100" placeholder="详细地址（5–100 字）" data-required="请填写详细地址" data-minlen="5" data-maxlen="100" data-len-msg="详细地址需为 5–100 字" data-v="紫阳镇砚山路 8 号">
+          </div><div class="form-tip">格式同买家收货地址（REQ-003）；只支持中国大陆地址</div></div></div>
+        <div class="form-row"><div class="lbl req">收款账户</div><div class="ctl">
+          <div class="addr-grid">
+            <input class="ipt" id="f-bname" maxlength="50" placeholder="户名" data-required="请填写户名" data-v="婺源县歙韵堂砚雕工作室">
+            <input class="ipt" id="f-bank" maxlength="50" placeholder="开户行" data-required="请填写开户行" data-v="示例银行婺源支行">
+            <input class="ipt" id="f-bno" maxlength="30" placeholder="账号" data-required="请填写账号" data-v="6222 0000 0000 1234">
+          </div>
+          <div class="notice-demo small mt8">演示期可以填写示例数据，系统不做真实校验，也不打款</div></div></div>
+        <div class="form-row"><div class="lbl"></div><div class="ctl"><label class="check"><input type="checkbox" id="f-agree" data-required="请先阅读并同意入驻协议" data-v="1">我已阅读并同意<a href="PG-054-agreement.html#doc=settle" target="_blank">《商家入驻协议》</a></label></div></div>
+      </div>
+    </div>
+
+    <!-- 操作记录（ux-spec 6.17：申请人可见提交、撤回、审核结论与原因） -->
+    <div class="card" data-state="normal pending rejected approved">
+      <div class="card-title">操作记录</div>
+      <table class="tbl"><thead><tr><th style="width:170px">时间</th><th style="width:180px">操作人</th><th style="width:110px">操作</th><th>说明</th></tr></thead><tbody id="log-body"></tbody></table>
+    </div>
+
+    <div class="bottom-bar" data-state="empty normal rejected">
+      <button class="btn" data-submit="500" data-after-toast="草稿已保存" onclick="saveDraft()">保存草稿</button>
+      <button class="btn btn-primary" onclick="submitApply(this)" id="btn-submit">提交审核</button>
+      <span class="small weak">保存草稿不校验必填项；提交时校验全部字段并在顶部列出问题</span>
+      <span class="grow"></span><a class="small" onclick="setName('墨石斋')">模拟：店铺名称填写已被使用的「墨石斋」</a>
+    </div>
+  </div>
+</main>
+
+<script src="assets/proto.js"></script>
+<script>
+var MS = Proto.mstate();
+var LOGS = {
+  normal: [['2026-12-01 20:15:42', '申请人（歙韵堂）', '保存草稿', '—']],
+  pending: [['2026-12-02 09:15:20', '申请人（歙韵堂）', '提交审核', '—'], ['2026-12-01 20:15:42', '申请人（歙韵堂）', '保存草稿', '—']],
+  rejected: [['2026-12-02 16:40:11', '运营管理员（admin）', '驳回', '原因：营业执照不清晰'], ['2026-12-02 09:15:20', '申请人（歙韵堂）', '提交审核', '—'], ['2026-12-01 20:15:42', '申请人（歙韵堂）', '保存草稿', '—']],
+  approved: [['2026-12-03 15:22:48', '运营管理员（admin）', '通过', '店铺「歙韵堂」已开通，状态为营业中'], ['2026-12-03 10:05:37', '申请人（歙韵堂）', '重新提交', '已更换营业执照照片'], ['2026-12-02 16:40:11', '运营管理员（admin）', '驳回', '原因：营业执照不清晰'], ['2026-12-02 09:15:20', '申请人（歙韵堂）', '提交审核', '—']]
+};
+var TAG = { empty: ['草稿', 'tag-weak'], normal: ['草稿', 'tag-weak'], pending: ['待审核', ''], rejected: ['已驳回', 'tag-dark'], approved: ['已通过', 'tag-weak'] };
+function imgs(id, n, label, max) {
+  var el = document.getElementById(id), h = '';
+  for (var i = 0; i < n; i++) h += '<div class="img-ph upload-item"><span>' + label + (n > 1 ? ' ' + (i + 1) : '') + '</span></div>';
+  if (n < max) h += '<div class="upload-add" onclick="addImg(\'' + id + '\',\'' + label + '\',' + max + ')">＋<br>上传</div>';
+  el.innerHTML = h; el.setAttribute('data-n', n);
+}
+function addImg(id, label, max) { var n = +document.getElementById(id).getAttribute('data-n') + 1; imgs(id, n, label, max); }
+function fillForm(on) {
+  Proto.$$('#apply-form [data-v]').forEach(function (el) {
+    if (el.type === 'checkbox' || el.type === 'radio') el.checked = on; else if (el.tagName === 'OPTION') el.selected = on; else el.value = on ? el.getAttribute('data-v') : '';
+  });
+  if (!on) document.getElementById('f-region').selectedIndex = 0;
+  imgs('u-works', on ? 4 : 0, '作品图', 9); imgs('u-lic', on ? 1 : 0, '营业执照（示例）', 3); imgs('u-id', on ? 1 : 0, '身份证明（示例）', 3);
+  Proto.$$('[data-counter]').forEach(function (el) { el.dispatchEvent(new Event('input')); });
+  typeChg();
+}
+function typeChg() { var t = document.querySelector('input[name="type"]:checked'), p = t && t.value === '个人'; document.getElementById('box-lic').style.opacity = p ? .4 : 1; document.getElementById('lbl-lic').classList.toggle('req', !p); }
+function setName(v) { document.getElementById('f-name').value = v; Proto.toast('已填入「' + v + '」，点击「提交审核」查看服务端校验'); }
+function saveDraft() { /* 保存草稿不校验必填（6.14） */ }
+function submitApply(btn) {
+  var scope = document.getElementById('apply-form');
+  var errs = Proto.validate(scope);
+  var extra = [];
+  if (!Proto.$$('#g-cat input:checked').length) extra.push(['#g-cat', '主营类目', '请至少选择 1 个主营类目']);
+  if (!document.querySelector('input[name="type"]:checked')) extra.push(['#g-type', '主体类型', '请选择主体类型']);
+  var n = +document.getElementById('u-works').getAttribute('data-n'); if (n < 3) extra.push(['#u-works', '代表作品图', '请上传 3–9 张代表作品图']);
+  var t = document.querySelector('input[name="type"]:checked');
+  if ((!t || t.value !== '个人') && +document.getElementById('u-lic').getAttribute('data-n') < 1) extra.push(['#u-lic', '资质证明', '请上传营业执照']);
+  if (+document.getElementById('u-id').getAttribute('data-n') < 1) extra.push(['#u-id', '资质证明', '请上传经营者身份证明']);
+  extra.forEach(function (x) { Proto.fieldError(document.querySelector(x[0]), x[2]); });
+  if (errs.length || extra.length) {
+    if (!errs.length) { var box = document.createElement('div'); box.className = 'err-summary'; box.innerHTML = '<b>以下 ' + extra.length + ' 项需要修改：</b><ol>' + extra.map(function (x) { return '<li>' + x[1] + '：' + x[2] + '</li>'; }).join('') + '</ol>'; scope.insertBefore(box, scope.firstChild); box.scrollIntoView({ block: 'center' }); }
+    else { var ol = scope.querySelector('.err-summary ol'); extra.forEach(function (x) { var li = document.createElement('li'); li.textContent = x[1] + '：' + x[2]; ol.appendChild(li); }); scope.querySelector('.err-summary b').textContent = '以下 ' + (errs.length + extra.length) + ' 项需要修改：'; }
+    return;
+  }
+  Proto.submit(btn, function () {
+    if (document.getElementById('f-name').value.trim() === '墨石斋') { Proto.fieldError('#f-name', '店铺名称已被使用'); document.getElementById('f-name').scrollIntoView({ block: 'center' }); return; }
+    Proto.toast('已提交审核', 'ok'); Proto.setState('pending');
+  });
+}
+Proto.init({
+  end: 'merchant',
+  id: 'PG-103', name: '入驻申请（填写与状态）', reqs: 'REQ-039、REQ-040（驳回原因）', sprint: 'S3',
+  nav: 'PG-103',
+  states: [['empty', '空数据（新申请）'], ['normal', '草稿'], ['pending', '待审核'], ['rejected', '已驳回'], ['approved', '已通过'], 'loading', 'error', ['noauth', '无权限（已开通商家）']],
+  defaultState: 'normal',
+  onReady: function () { if (MS !== 'applicant') Proto.setState('noauth'); },
+  onState: function (s) {
+    var tg = TAG[s] || TAG.normal, el = document.getElementById('st-tag');
+    el.textContent = tg[0]; el.className = 'tag ' + tg[1]; el.style.display = TAG[s] ? '' : 'none';
+    fillForm(s !== 'empty');
+    var ro = s === 'pending' || s === 'approved';
+    var f = document.getElementById('apply-form'); f.classList.toggle('is-readonly', ro);
+    Proto.$$('input,select,textarea', f).forEach(function (x) { x.disabled = ro; });
+    Proto.clearErrors(f);
+    var cur = { empty: 's2', normal: 's2', pending: 's3', rejected: 's4', approved: 's4' }[s];
+    ['s2', 's3', 's4'].forEach(function (id, i) { var e = document.getElementById(id); var idx = ['s2', 's3', 's4'].indexOf(cur); e.className = 'st' + (i < idx ? ' done' : i === idx ? ' cur' : ''); });
+    document.getElementById('log-body').innerHTML = (LOGS[s] || []).map(function (r) { return '<tr><td class="nowrap">' + r[0] + '</td><td>' + r[1] + '</td><td>' + r[2] + '</td><td>' + r[3] + '</td></tr>'; }).join('');
+  }
+});
+</script>
+</body>
+</html>

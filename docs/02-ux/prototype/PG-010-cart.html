@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PG-010 购物车 — 砚台文化电商平台</title>
+<!-- 分包 A · buyer-trade V0.1（2026-11-21）。说明见 docs/02-ux/pages/buyer-trade.md「PG-010 购物车」。需登录（ux-spec 6.9）。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<link rel="stylesheet" href="assets/buyer-widgets.css">
+<style>
+  .cart-head { display: grid; grid-template-columns: 28px minmax(0, 1fr) 110px 120px 110px 60px; gap: 12px; padding: 8px 16px; font-size: 12px; color: var(--c-sub); }
+  .cart-group { background: #fff; border: 1px solid var(--c-line); border-radius: var(--radius); margin-bottom: 12px; }
+  .cart-group .g-hd { display: flex; gap: 8px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--c-line2); font-weight: bold; }
+  .cart-item { display: grid; grid-template-columns: 28px minmax(0, 1fr) 110px 120px 110px 60px; gap: 12px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--c-line2); }
+  .cart-item:last-child { border-bottom: 0; }
+  .cart-item .info { display: flex; gap: 10px; min-width: 0; }
+  .cart-item .info .img-ph { width: 80px; height: 80px; flex: none; }
+  .cart-item .nm { font-size: 13px; }
+  .cart-item .spec { font-size: 12px; color: var(--c-sub); }
+  .cart-item .chg { font-size: 12px; font-weight: bold; }
+  .cart-item.is-off .info .img-ph { opacity: .5; }
+  .cart-item.is-off .nm { color: var(--c-weak); }
+  .stepper { display: inline-flex; border: 1px solid #777; }
+  .stepper button { width: 30px; border: 0; background: #f2f2f2; cursor: pointer; font-size: 14px; }
+  .stepper button[disabled] { color: #bbb; cursor: not-allowed; }
+  .stepper input { width: 40px; text-align: center; border: 0; border-left: 1px solid #ccc; border-right: 1px solid #ccc; height: 28px; font: 13px var(--font); }
+  .settle-bar { position: sticky; bottom: 0; z-index: 20; display: flex; align-items: center; gap: 16px; background: #fff; border: 1px solid var(--c-line); border-radius: var(--radius); padding: 10px 16px; box-shadow: 0 -2px 6px rgba(0,0,0,.08); }
+  .settle-bar .total b { font-size: 20px; }
+  .m-label { display: none; }
+  /* 主体 768–1000px：单价列并入商品信息，避免挤压 */
+  @container device (min-width: 768px) and (max-width: 1000px) {
+    .cart-head, .cart-item { grid-template-columns: 28px minmax(0, 1fr) 110px 100px 56px; }
+    .cart-head .c-price, .cart-item .c-price { display: none; }
+    .cart-item .m-label { display: block; }
+  }
+  @container device (max-width: 767px) {
+    .cart-head { display: none; }
+    .cart-item { grid-template-columns: 24px minmax(0, 1fr); gap: 8px; padding: 10px 12px; }
+    .cart-item .info .img-ph { width: 72px; height: 72px; }
+    .cart-item .c-price, .cart-item .c-sub { display: none; }
+    .cart-item .c-qty, .cart-item .c-del { grid-column: 2; }
+    .cart-item .c-qty { display: flex; justify-content: space-between; align-items: center; }
+    .cart-item .c-del { text-align: right; margin-top: -4px; }
+    .cart-item .m-label { display: block; }
+    .cart-group .g-hd { padding: 8px 12px; }
+    .settle-bar { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="device"><div class="device-scroll">
+  <div id="shell-header"></div>
+
+  <main class="b-main">
+    <div class="row-between mb16"><h1 style="margin:0">购物车<span class="small weak" id="cart-cnt">（7）</span></h1>
+      <span class="small weak d-only">加入购物车不锁定库存，价格和状态以实时数据为准（REQ-025 规则 3、5）</span></div>
+
+    <div data-state="normal">
+      <div class="cart-head"><span></span><span>商品</span><span class="c-price">单价</span><span>数量</span><span>小计</span><span>操作</span></div>
+      <div id="cart-list"></div>
+
+      <!-- 已失效商品：已售出、已下架（含违规下架、店铺冻结）、已售罄，不可勾选（REQ-025 规则 5、REQ-042 规则 2a） -->
+      <div class="cart-group" id="invalid-box">
+        <div class="g-hd"><span class="grow">失效商品（<span id="inv-cnt">2</span>）</span><button class="btn btn-sm" id="clear-invalid">清除失效商品</button></div>
+        <div id="invalid-list"></div>
+      </div>
+
+      <div class="anno anno-block">规则：按店铺分组；孤品数量固定为 1、同一孤品只能有 1 条；标准品数量 1 ～ min(可售库存, 99)，超过时提示「已达库存上限」；购物车最多 50 条（加入时提示「购物车已满（50 件），请先清理」）。勾选后点「结算」进入确认订单页（PG-011，按店铺分组、提交后拆单）。孤品被他人拍下后显示「已被拍下」、不可勾选（REQ-025-AC1）；价格变化显示「比加入时降价 / 涨价 ¥X」（REQ-025-AC2）。</div>
+
+      <!-- 电脑宽度：结算栏（随页面底部吸附）；手机宽度改为底部固定操作栏 -->
+      <div class="settle-bar mt16">
+        <label class="check"><input type="checkbox" id="ck-all"><span>全选</span></label>
+        <a class="btn btn-sm btn-text" id="del-sel">删除选中</a>
+        <span class="grow"></span>
+        <span class="small">已选 <b id="sel-n">4</b> 件</span>
+        <span class="total">合计（不含运费，全场包邮）：<b id="sum">¥4,180.00</b></span>
+        <button class="btn btn-primary btn-lg" id="settle">结算</button>
+      </div>
+    </div>
+
+    <!-- 空数据 -->
+    <div class="ps" data-state="empty"><div class="ps-ico">空</div><div class="ps-title">购物车是空的</div><div class="ps-desc">去挑一方好砚，或者问问 AI 导购</div><div class="ps-actions"><a class="btn btn-primary" href="PG-001-home.html">去逛逛</a><button class="btn" onclick="BuyerWidgets.guide.open()">问问 AI 导购</button></div></div>
+    <!-- 加载中（未登录直接打开时：骨架 + 登录弹窗） -->
+    <div data-state="loading noauth"><div class="card"><div class="sk w40"></div><div class="sk h40"></div><div class="sk h40"></div></div><div class="card"><div class="sk w40"></div><div class="sk h40"></div></div></div>
+    <div class="anno anno-block" data-state="noauth">未登录直接打开本页：先显示骨架并弹出登录框（PG-050）；登录后加载本人购物车；关闭登录框回到上一页，没有上一页时回到首页（ux-spec 6.9）。切换标注条「身份：游客」可查看。</div>
+    <!-- 加载失败 -->
+    <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">网络或服务异常，请稍后重试</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+  </main>
+
+  <div id="shell-footer"></div>
+
+  <!-- 手机底部固定操作栏：结算（NFR-016） -->
+  <div class="b-bottombar" data-state="normal">
+    <label class="check"><input type="checkbox" id="ck-all-m"><span>全选</span></label>
+    <span class="grow right small">合计 <b id="sum-m" style="font-size:16px">¥4,180.00</b></span>
+    <button class="btn btn-primary btn-lg" id="settle-m">结算（<span id="sel-n-m">4</span>）</button>
+  </div>
+</div></div>
+
+<script src="assets/proto.js"></script>
+<script src="assets/buyer-widgets.js"></script>
+<script>
+var $ = Proto.$, $$ = Proto.$$, money = Proto.money, esc = Proto.esc;
+/* 购物车示例（2026-11-21 15:10 结算前，ux-spec 6.13.3 / 6.13.7）：墨石斋 1 条、青石居 3 条（含已被拍下的云龙随形茶盘）、失效 3 条。
+   pr 为实时单价，was 为加入时单价。结算后生成合并支付示例 2026112115100101 / 2026112115100102（PG-011～PG-013） */
+var CART = [
+  { shop: '墨石斋', items: [
+    { id: 'yw', n: '端石 · 云蝠纹门字砚', spec: '孤品 · 数量固定为 1', u: true, pr: 2180, q: 1, ck: true }
+  ] },
+  { shop: '青石居', items: [
+    { id: 's1', n: '歙石 · 金星罗纹门字砚', spec: '尺寸：6 寸（200×133×25 毫米）；石种：歙石', pr: 360, q: 2, stock: 3, ck: true },
+    { id: 's2', n: '乌金石 · 荷塘清趣储水茶盘 600×400', spec: '底座：无底座', pr: 1280, was: 1320, q: 1, stock: 12, ck: true },
+    { id: 'yl', n: '乌金石 · 云龙随形茶盘', spec: '孤品 · 数量固定为 1', u: true, pr: 4600, q: 1, locked: true }
+  ] }
+];
+var INVALID = [
+  { id: 'x0', shop: '墨石斋', n: '端溪老坑 · 蕉叶白随形砚', spec: '孤品', why: '商品已售出', pr: 3680 },
+  { id: 'x1', shop: '青石居', n: '歙石 · 双龙戏珠砚', spec: '孤品', why: '商品已下架', pr: 2680 },
+  { id: 'x2', shop: '青石居', n: '澄泥 · 鹅形砚（入门款）', spec: '款式：素面', why: '商品已售罄', pr: 236 }
+];
+function all() { var a = []; CART.forEach(function (g) { a = a.concat(g.items); }); return a; }
+function itemHTML(it) {
+  var off = it.locked;
+  var qty = it.u ? '<span class="small">× 1</span>' :
+    '<span class="stepper"><button data-dec="' + it.id + '"' + (it.q <= 1 ? ' disabled' : '') + '>−</button><input value="' + it.q + '" readonly><button data-inc="' + it.id + '">+</button></span>';
+  return '<div class="cart-item' + (off ? ' is-off' : '') + '">' +
+    '<input type="checkbox" data-ck="' + it.id + '"' + (it.ck && !off ? ' checked' : '') + (off ? ' disabled title="已被拍下，不可勾选"' : '') + '>' +
+    '<div class="info"><a class="img-ph" href="PG-004-product-detail.html' + (off ? '#state=locked' : it.u ? '' : '#state=standard') + '"><span>主图</span></a><div class="grow">' +
+      '<a class="nm clamp2 plain" href="PG-004-product-detail.html' + (off ? '#state=locked' : it.u ? '' : '#state=standard') + '">' + esc(it.n) + '</a>' +
+      '<div class="spec">' + esc(it.spec) + (it.stock && it.stock <= 10 ? ' · 仅剩 ' + it.stock + ' 件' : '') + '</div>' +
+      (it.u ? '<span class="tag tag-dark">孤品</span> ' : '') + (off ? '<span class="tag tag-dark">已被拍下</span>' : '') +
+      (it.was ? '<div class="chg">比加入时' + (it.pr < it.was ? '降价 ' : '涨价 ') + money(Math.abs(it.was - it.pr)) + '</div>' : '') +
+      '<div class="m-label"><b>' + money(it.pr) + '</b></div>' +
+    '</div></div>' +
+    '<div class="c-price">' + money(it.pr) + '</div>' +
+    '<div class="c-qty">' + qty + '</div>' +
+    '<div class="c-sub bold">' + money(it.pr * it.q) + '</div>' +
+    '<div class="c-del"><a class="small" data-del="' + it.id + '">删除</a></div></div>';
+}
+function render() {
+  $('#cart-list').innerHTML = CART.filter(function (g) { return g.items.length; }).map(function (g, gi) {
+    var sel = g.items.filter(function (i) { return !i.locked; });
+    var allOn = sel.length && sel.every(function (i) { return i.ck; });
+    return '<div class="cart-group"><div class="g-hd"><input type="checkbox" data-gck="' + esc(g.shop) + '"' + (allOn ? ' checked' : '') + (sel.length ? '' : ' disabled') + '><span>' + esc(g.shop) + '</span><span class="small weak">全场包邮</span></div>' +
+      g.items.map(itemHTML).join('') + '</div>';
+  }).join('');
+  $('#invalid-list').innerHTML = INVALID.map(function (it) {
+    return '<div class="cart-item is-off"><input type="checkbox" disabled title="已失效，不可勾选"><div class="info"><div class="img-ph"><span>主图</span></div><div class="grow"><div class="nm clamp2">' + esc(it.n) + '</div><div class="spec">' + esc(it.shop + ' · ' + it.spec) + '</div><span class="tag tag-weak">已失效</span> <span class="small weak">' + esc(it.why) + '</span></div></div>' +
+      '<div class="c-price weak">' + money(it.pr) + '</div><div class="c-qty"></div><div class="c-sub"></div><div class="c-del"><a class="small" data-del="' + it.id + '">删除</a></div></div>';
+  }).join('');
+  $('#invalid-box').style.display = INVALID.length ? '' : 'none';
+  $('#inv-cnt').textContent = INVALID.length;
+  var chosen = all().filter(function (i) { return i.ck && !i.locked; }), sum = 0, n = 0;
+  chosen.forEach(function (i) { sum += i.pr * i.q; n += i.q; });
+  $('#sum').textContent = $('#sum-m').textContent = money(sum);
+  $('#sel-n').textContent = $('#sel-n-m').textContent = n;
+  var selectable = all().filter(function (i) { return !i.locked; });
+  $('#ck-all').checked = $('#ck-all-m').checked = selectable.length > 0 && selectable.every(function (i) { return i.ck; });
+  $('#cart-cnt').textContent = '（' + (all().length + INVALID.length) + '）';
+  if (!all().length && !INVALID.length && Proto.state() === 'normal') Proto.setState('empty');
+}
+function find(id) { return all().filter(function (i) { return i.id === id; })[0]; }
+function remove(ids) {
+  CART.forEach(function (g) { g.items = g.items.filter(function (i) { return ids.indexOf(i.id) < 0; }); });
+  INVALID = INVALID.filter(function (i) { return ids.indexOf(i.id) < 0; }); render();
+}
+document.addEventListener('change', function (e) {
+  var t = e.target;
+  if (t.hasAttribute('data-ck')) { find(t.getAttribute('data-ck')).ck = t.checked; render(); }
+  else if (t.hasAttribute('data-gck')) { CART.forEach(function (g) { if (g.shop === t.getAttribute('data-gck')) g.items.forEach(function (i) { if (!i.locked) i.ck = t.checked; }); }); render(); }
+  else if (t.id === 'ck-all' || t.id === 'ck-all-m') { all().forEach(function (i) { if (!i.locked) i.ck = t.checked; }); render(); }
+});
+document.addEventListener('click', function (e) {
+  var t = e.target.closest('[data-inc],[data-dec],[data-del],#clear-invalid,#del-sel,#settle,#settle-m'); if (!t) return;
+  if (t.hasAttribute('data-inc')) { var a = find(t.getAttribute('data-inc')); if (a.q >= Math.min(a.stock, 99)) return Proto.toast('已达库存上限', 'err'); a.q++; return render(); }
+  if (t.hasAttribute('data-dec')) { var b = find(t.getAttribute('data-dec')); if (b.q > 1) { b.q--; render(); } return; }
+  if (t.hasAttribute('data-del')) { var id = t.getAttribute('data-del');
+    return Proto.confirm({ title: '确认删除该商品？', content: '删除后需要重新从商品详情页加入。', okText: '删除', danger: true, onOk: function () { remove([id]); Proto.toast('已删除', 'ok'); } }); }
+  if (t.id === 'clear-invalid') return Proto.confirm({ title: '确认清除失效商品？', content: '将从购物车中移除 ' + INVALID.length + ' 件失效商品。', okText: '清除', danger: true, onOk: function () { INVALID = []; render(); Proto.toast('已清除失效商品', 'ok'); } });
+  if (t.id === 'del-sel') {
+    var ids = all().filter(function (i) { return i.ck && !i.locked; }).map(function (i) { return i.id; });
+    if (!ids.length) return Proto.toast('请选择要删除的商品', 'err');
+    return Proto.confirm({ title: '确认删除选中的 ' + ids.length + ' 件商品？', content: '删除后需要重新从商品详情页加入。', okText: '删除', danger: true, onOk: function () { remove(ids); Proto.toast('已删除', 'ok'); } });
+  }
+  if (t.id === 'settle' || t.id === 'settle-m') {
+    if (!all().some(function (i) { return i.ck && !i.locked; })) return Proto.toast('请选择要结算的商品', 'err');
+    Proto.submit(t, function () { location.href = 'PG-011-checkout.html#state=cart'; }, 400, '处理中…');
+  }
+});
+/* 需登录页面：未登录先显示骨架并弹出登录框，关闭登录框回到上一页（ux-spec 6.9）——建议并入 proto.js */
+function guard() {
+  if (Proto.user()) return;
+  var want = Proto.state(); Proto.setState('loading', true);
+  BuyerWidgets.login.open({ onSuccess: function () { Proto.setState(want === 'loading' || want === 'noauth' ? 'normal' : want); } });
+  var x = document.querySelector('#login-ov [data-close]');
+  if (x) x.onclick = function () { if (history.length > 1) history.back(); else location.href = 'PG-001-home.html'; };
+}
+Proto.init({
+  end: 'buyer',
+  id: 'PG-010', name: '购物车', reqs: 'REQ-025、REQ-027（结算入口）、REQ-010、REQ-042（已失效 S4）', sprint: 'S2',
+  nav: '',
+  states: ['normal', 'empty', 'loading', 'error', ['noauth', '未登录']],
+  guide: null,
+  onReady: function () { render(); guard(); },
+  onUser: function (u) { if (!u) guard(); }
+});
+</script>
+</body>
+</html>

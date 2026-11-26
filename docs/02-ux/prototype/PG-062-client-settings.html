@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PG-062 客户端设置</title>
+<!-- 分包 B · buyer-service V0.1（2026-11-23）。Sprint 4。仅在 Windows 客户端中可用。说明见 docs/02-ux/pages/buyer-service.md PG-062。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<link rel="stylesheet" href="assets/buyer-widgets.css">
+<style>
+  .set-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--c-line2); }
+  .set-row:last-child { border-bottom: 0; }
+  .set-row .grow small { display: block; color: var(--c-weak); font-size: 12px; }
+  .set-row.sub { padding-left: 24px; }
+  .set-row.is-off { opacity: .45; }
+  .sw { position: relative; width: 44px; height: 24px; border: 2px solid #333; border-radius: 12px; background: #fff; cursor: pointer; flex: none; }
+  .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #999; transition: left .15s; }
+  .sw.on { background: #333; }
+  .sw.on::after { left: 22px; background: #fff; }
+  .sw[aria-disabled="true"] { cursor: not-allowed; }
+</style>
+</head>
+<body>
+<div class="device"><div class="device-scroll">
+  <div id="shell-header"></div>
+
+  <main class="b-main" style="max-width:860px">
+    <div class="b-breadcrumb"><a href="PG-001-home.html">首页</a> &gt; <a href="PG-051-account.html">个人中心</a> &gt; 客户端设置</div>
+    <h1 class="mb16">客户端设置<span class="sprint">S4</span></h1>
+
+    <!-- 网页中访问：不可用（入口只在客户端显示） -->
+    <div class="ps web-only"><div class="ps-ico">—</div><div class="ps-title">该页面仅在 Windows 客户端中可用</div><div class="ps-desc">安装客户端后可以设置桌面通知</div>
+      <div class="ps-actions"><a class="btn btn-primary" href="PG-060-client-download.html">下载 Windows 客户端</a></div>
+      <div class="anno mt16">原型中可在标注条切换「运行：PC 客户端」查看设置内容</div></div>
+
+    <div class="client-only">
+      <div data-state="loading"><div class="card"><div class="sk h40"></div><div class="sk h40"></div><div class="sk h40"></div></div></div>
+      <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">设置读取失败，请稍后重试</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+
+      <div data-state="normal sysoff alloff">
+        <div class="notice-warn" data-state="sysoff"><b>系统通知权限未开启</b>：客户端无法弹出桌面通知。开启方法：打开 Windows「设置 › 系统 › 通知」，在应用列表中找到「砚台文化电商平台」并打开开关。<a data-goto-state="normal">我已开启，重新检测</a></div>
+        <div class="card">
+          <div class="card-title">桌面通知<span class="small weak">修改后立即生效</span></div>
+          <div class="set-row"><div class="grow"><b>接收桌面通知</b><small>总开关；关闭后不再弹出任何桌面通知，站内消息照常接收</small></div><span class="sw on" id="sw-all" role="switch" onclick="toggle('all')"></span></div>
+          <div class="set-row sub" id="r-cs"><div class="grow">客服消息<small>商家回复了您的客服消息或留言</small></div><span class="sw on" id="sw-cs" role="switch" onclick="toggle('cs')"></span></div>
+          <div class="set-row sub" id="r-order"><div class="grow">订单通知<small>订单已发货；待支付订单剩余 5 分钟</small></div><span class="sw on" id="sw-order" role="switch" onclick="toggle('order')"></span></div>
+          <div class="set-row sub" id="r-as"><div class="grow">售后通知<small>售后状态变化（同意、拒绝、退款成功、退款异常、关闭）</small></div><span class="sw on" id="sw-as" role="switch" onclick="toggle('as')"></span></div>
+          <div class="anno anno-block mt8">默认全部开启；遵守 Windows 的勿扰模式（专注助手）；通知只显示事件和商品名称，不显示金额和地址；客户端没有运行时不补发，可在消息中心查看（REQ-045 规则 3–5）。</div>
+        </div>
+        <div class="card">
+          <div class="card-title">登录与版本</div>
+          <dl class="kv"><dt>当前账号</dt><dd id="acc">砚友0001（138****0001）· 已保持登录，2026-12-23 前免登录</dd><dt>客户端版本</dt><dd>v1.0.0</dd></dl>
+          <div class="mt16"><button class="btn" data-act="logout">退出登录并清除本地登录态</button></div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <div id="shell-footer"></div>
+</div></div>
+
+<script src="assets/proto.js"></script>
+<script src="assets/buyer-widgets.js"></script>
+<script>
+var S = { all: true, cs: true, order: true, as: true };
+var NAME = { all: '接收桌面通知', cs: '客服消息', order: '订单通知', as: '售后通知' };
+function paint() {
+  ['all', 'cs', 'order', 'as'].forEach(function (k) { document.getElementById('sw-' + k).classList.toggle('on', S[k]); });
+  ['cs', 'order', 'as'].forEach(function (k) {
+    document.getElementById('r-' + k).classList.toggle('is-off', !S.all);
+    document.getElementById('sw-' + k).setAttribute('aria-disabled', String(!S.all));
+  });
+}
+function toggle(k) {
+  if (k !== 'all' && !S.all) return Proto.toast('请先打开「接收桌面通知」', 'err');
+  S[k] = !S[k]; paint(); Proto.toast((S[k] ? '已开启' : '已关闭') + '「' + NAME[k] + '」', 'ok');
+}
+Proto.init({
+  end: 'buyer',
+  id: 'PG-062', name: '客户端设置', reqs: 'REQ-045（规则 3 通知开关）、REQ-044（规则 4）', sprint: 'S4',
+  nav: '',
+  states: [['normal', '默认全部开启'], ['alloff', '已关闭总开关'], ['sysoff', '系统通知权限未开启'], 'loading', 'error'],
+  guide: null,
+  onState: function (s) { if (!document.getElementById('sw-all')) return; S.all = s !== 'alloff'; paint(); },
+  onReady: function () { var u = Proto.user(); if (u) document.getElementById('acc').textContent = u.nick + '（' + Proto.maskPhone(u.phone) + '）· 已保持登录，2026-12-23 前免登录'; if (Proto.isClient()) BuyerWidgets.guardPage(); },
+  onUser: function (u) { if (!u) location.href = 'PG-001-home.html'; }
+});
+</script>
+</body>
+</html>

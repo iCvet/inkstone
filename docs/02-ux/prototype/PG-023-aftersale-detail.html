@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PG-023 售后详情 — 砚台文化电商平台</title>
+<!-- 分包 A · buyer-trade V0.2（2026-11-24）。说明见 docs/02-ux/pages/buyer-trade.md「PG-023 售后详情」。Sprint 2，需登录。
+     示例售后单按 ux-spec 6.13.5：默认 SH2026112509300001（G1 第 2 次申请，S-B 待商家处理，之后各状态的时间按 6.13.4）；
+     「已拒绝」为第 1 次申请 SH2026112310200001；「退款异常」为 SH2026111809150001；「待买家退货（卧牛镇纸）」为 SH2026112609300001；
+     「已退款（发货前退款）」为 SH2026111214300001。地址参数：#as=售后单号（未带 state 时显示该售后单在 S-B 的状态）、#state=… -->
+<link rel="stylesheet" href="assets/proto.css">
+<link rel="stylesheet" href="assets/buyer-widgets.css">
+<style>
+  .st-box { display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  .st-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+  .as-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+  .mono-wrap { font-family: var(--mono); word-break: break-all; }
+  .evi { display: flex; gap: 8px; flex-wrap: wrap; }
+  .evi .img-ph { width: 88px; height: 88px; }
+  .ret-addr { border: 2px solid #000; background: #fff; padding: 10px 12px; border-radius: var(--radius); }
+  @container device (max-width: 959px) { .as-cols { grid-template-columns: 1fr; } }
+  @container device (max-width: 767px) { .st-acts { width: 100%; } .st-acts .btn { flex: 1; } .evi .img-ph { width: 72px; height: 72px; } }
+</style>
+</head>
+<body>
+<div class="device"><div class="device-scroll">
+  <div id="shell-header"></div>
+
+  <main class="b-main">
+    <div id="biz">
+      <div class="b-breadcrumb"><a href="PG-001-home.html">首页</a> &gt; <a href="PG-020-orders.html#tab=aftersale">我的订单 · 售后</a> &gt; 售后详情</div>
+      <div class="anno anno-block mb8" id="branch-anno"></div>
+      <!-- 状态区：状态名、当前阶段截止时间、可用操作 -->
+      <div class="card">
+        <div class="st-box"><div><div id="st-name"></div><div class="sub mt8" id="st-desc"></div></div><div class="st-acts" id="st-acts"></div></div>
+        <div class="steps" id="steps"></div>
+      </div>
+      <!-- 退货地址（待买家退货起显示，REQ-034 规则 7；ux-spec 5.7.8） -->
+      <div class="card" id="c-addr">
+        <div class="card-title">商家退货地址</div>
+        <div class="ret-addr">梁砚生　13800000101 <a class="small" data-toast="已复制">复制</a><br>广东省 肇庆市 端州区 宋城一路 12 号 墨石斋工作室</div>
+        <div class="small sub mt8">请按此地址寄回商品并填写退货物流。系统不记录、不结算退货运费，由买卖双方按法律规定和约定自行承担（A-33）。</div>
+      </div>
+      <!-- 退货物流 -->
+      <div class="card" id="c-ret"><div class="card-title">退货物流</div><dl class="kv" id="ret-kv"></dl></div>
+      <!-- 拒绝理由与商家凭证（REQ-035 规则 2、4） -->
+      <div class="card" id="c-rej">
+        <div class="card-title">商家拒绝理由</div>
+        <p>砚边所示位置为端石天然石皮纹理，并非运输磕损，附同一位置的实物对比照片。如仍有疑问，欢迎联系我们。</p>
+        <div class="evi"><div class="img-ph"><span>商家凭证 1</span></div><div class="img-ph"><span>商家凭证 2</span></div></div>
+        <div class="small sub mt8">拒绝时间 2026-11-24 09:12:30 · 首期不提供平台介入，可在售后期内修改后重新申请（2.2）</div>
+      </div>
+      <!-- 退款记录（ux-spec 5.7.2） -->
+      <div class="card" id="c-refund"><div class="card-title">退款记录</div><dl class="kv" id="refund-kv"></dl></div>
+
+      <div class="as-cols">
+        <div class="card"><div class="card-title">申请信息</div><dl class="kv" id="info"></dl><div class="small sub mt8">凭证</div><div class="evi" id="evi"></div></div>
+        <div class="card"><div class="card-title">处理记录</div><ul class="timeline" id="logs"></ul></div>
+      </div>
+      <div class="anno anno-block">状态名、类型、原因、截止时间的写法与商家 PG-122 / PG-123、运营 PG-242 一致；退款异常文案与 PG-233「买家端当前展示」一致（ux-spec 5.7.2）；处理记录中商家写店铺名，不出现运营账号（6.17）。售后进行中（待商家处理、待买家退货、待商家收货、退款中、退款异常）时，订单不能确认收货、自动确认收货暂停（REQ-033 规则 3）。状态变化时买家收到站内消息（REQ-043）。</div>
+    </div>
+
+    <div data-state="loading"><div class="card"><div class="sk w40 h40"></div><div class="sk w60"></div></div><div class="card"><div class="sk h120"></div></div></div>
+    <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">网络或服务异常，请稍后重试</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="pending">重试</button></div></div>
+    <div class="ps" data-state="noauth"><div class="ps-ico">?</div><div class="ps-title">售后单不存在</div><div class="ps-desc">&nbsp;</div><div class="ps-actions"><a class="btn btn-primary" href="PG-020-orders.html#tab=aftersale">我的售后</a></div></div>
+  </main>
+
+  <div id="shell-footer"></div>
+
+  <!-- PG-023-L1 填写退货物流（快递公司枚举与运单号规则同 PG-120-L1） -->
+  <div class="ov" id="ov-return"><div class="mask"></div><div class="modal">
+    <div class="modal-hd"><span>填写退货物流</span><button class="x-btn" data-close>×</button></div>
+    <div class="modal-bd form-v" id="ret-form">
+      <div class="form-row"><div class="lbl req">快递公司</div><div class="ctl"><select class="ipt" id="ret-co" data-required="请选择快递公司"><option value="">请选择</option><option>顺丰速运</option><option>京东物流</option><option>中国邮政 EMS</option><option>中通</option><option>圆通</option><option>韵达</option><option>申通</option><option>极兔</option><option>其他</option></select><div class="form-err"></div></div></div>
+      <div class="form-row st-off" id="row-co-other"><div class="lbl req">快递公司名称</div><div class="ctl"><input class="ipt" id="ret-co-name" maxlength="20" placeholder="1–20 字" data-required="请填写快递公司名称"><div class="form-err"></div></div></div>
+      <div class="form-row"><div class="lbl req">运单号</div><div class="ctl"><input class="ipt" id="ret-no" maxlength="30" placeholder="6–30 位字母或数字" data-required="请填写运单号" data-pattern="^[A-Za-z0-9]{6,30}$" data-pattern-msg="运单号需为 6–30 位字母或数字"><div class="form-err"></div></div></div>
+      <div class="small sub" id="ret-deadline"></div>
+    </div>
+    <div class="modal-ft"><button class="btn" data-close>取消</button><button class="btn btn-primary" id="ret-ok">提交</button></div>
+  </div></div>
+</div></div>
+
+<script src="assets/proto.js"></script>
+<script src="assets/buyer-widgets.js"></script>
+<script>
+var $ = Proto.$, $$ = Proto.$$, money = Proto.money;
+var CH = '模拟支付（原路退回）';   /* 退款渠道写法（ux-spec 5.7.2）；S4 沙箱订单为「{机构名}（沙箱）（原路退回）」 */
+var REVOKE = '<button class="btn" data-revoke>撤销申请</button>', RETURN = '<button class="btn btn-primary" data-open="ov-return">填写退货物流</button>';
+var G1L = '<a class="mono-wrap" href="PG-021-order-detail.html#order=2026112114351201">2026112114351201</a>';
+function U(n) { return n + ' <span class="tag tag-dark">孤品</span>'; }
+/* ---------- 售后单数据（ux-spec 6.13.4 / 6.13.5） ---------- */
+var DS = {
+  main: { no: 'SH2026112509300001', type: '退货退款', sb: 'pending', steps5: 1,
+    info: [['订单号', G1L], ['商品', U('端溪麻子坑 蝠寿双全随形砚')], ['售后类型', '退货退款'], ['售后原因', '商品破损或瑕疵'], ['退款金额', '<b>¥6,800.00</b>'],
+      ['问题说明', '砚边靠近砚额处有一处磕损，约 3 毫米，收到时包装完好。补充了与包装一起拍摄的照片。'], ['申请时间', '2026-11-25 09:30:00'], ['申请次数', '第 2 / 3 次（修改后重新申请，原售后单 <a href="#as=SH2026112310200001">SH2026112310200001</a>）']],
+    evi: ['凭证 1 · 磕损处', '凭证 2 · 包装', '凭证 3 · 与包装合影'], amt: 6800, retEnd: '2026-12-04 09:05:12', retLeft: '6 天 23 小时', ret: ['顺丰速运', 'SF5555555555', '2026-11-27 16:20:11'], recvEnd: '2026-12-07 16:20:11',
+    refundAt: '2026-11-29 10:05:35', tk: 'TK2026112910053501', revokeAt: '2026-11-25 11:02:16', n: '2 / 3',
+    logs: { submit: ['买家（砚友0001）', '提交申请（修改后重新申请）', '2026-11-25 09:30:00'], agree: ['墨石斋', '同意退货退款，确认退货地址', '2026-11-27 09:05:12'],
+      ship: ['买家（砚友0001）', '寄回商品：顺丰速运 SF5555555555', '2026-11-27 16:20:11'], recv: ['墨石斋', '确认收到退货，系统发起原路退款', '2026-11-29 10:05:33'],
+      ok: ['系统', '退款成功，¥6,800.00 原路退回至「模拟支付」；订单已关闭', '2026-11-29 10:05:35'], revoke: ['买家（砚友0001）', '撤销申请', '2026-11-25 11:02:16'],
+      close: ['系统', '超过寄回期限，自动关闭售后单', '2026-12-04 09:05:12'] } },
+  first: { no: 'SH2026112310200001', type: '仅退款', sb: 'rejected',
+    info: [['订单号', G1L], ['商品', U('端溪麻子坑 蝠寿双全随形砚')], ['售后类型', '仅退款'], ['售后原因', '商品破损或瑕疵'], ['退款金额', '<b>¥500.00</b>'],
+      ['问题说明', '砚边靠近砚额处有一处磕损，约 3 毫米，收到时包装完好。'], ['申请时间', '2026-11-23 10:20:00'], ['申请次数', '第 1 / 3 次']],
+    evi: ['凭证 1 · 磕损处', '凭证 2 · 包装'], n: '1 / 3',
+    logs: { s1: ['买家（砚友0001）', '提交申请', '2026-11-23 10:20:00'], r1: ['墨石斋', '拒绝申请，填写理由并上传 2 张凭证', '2026-11-24 09:12:30'], exp: ['系统', '售后期结束', '2026-11-28 14:52:30'] } },
+  wn: { no: 'SH2026112609300001', type: '退货退款', sb: 'wn',
+    info: [['订单号', '<a class="mono-wrap" href="PG-021-order-detail.html#order=2026112418201145">2026112418201145</a>'], ['商品', U('端石 · 卧牛镇纸')], ['售后类型', '退货退款'], ['售后原因', '商品与描述不符'], ['退款金额', '<b>¥1,680.00</b>'],
+      ['问题说明', '收到的镇纸牛角处雕刻与详情页实物图不一致，细节明显较少。'], ['申请时间', '2026-11-26 09:30:00'], ['申请次数', '第 1 / 3 次']],
+    evi: ['凭证 1 · 牛角处', '凭证 2 · 与详情图对比'], amt: 1680, retEnd: '2026-12-03 15:12:40', retLeft: '6 天 17 小时', recvEnd: '2026-12-06 22:15:00', revokeAt: '2026-11-26 22:15:00', n: '1 / 3',
+    logs: { submit: ['买家（砚友0001）', '提交申请', '2026-11-26 09:30:00'], agree: ['墨石斋', '同意退货退款，确认退货地址', '2026-11-26 15:12:40'], revoke: ['买家（砚友0001）', '撤销申请', '2026-11-26 22:15:00'] } },
+  rx: { no: 'SH2026111809150001', type: '仅退款', sb: 'refund-error',
+    info: [['订单号', '<a class="mono-wrap" href="PG-021-order-detail.html#order=2026110515302201">2026110515302201</a>'], ['商品', '歙石 · 金星罗纹门字砚（4 寸 / 歙石）× 1 · 青石居'], ['售后类型', '仅退款'], ['售后原因', '商品破损或瑕疵'], ['退款金额', '<b>¥280.00</b>'],
+      ['问题说明', '砚池边缘有一道细裂纹，收到时已存在。'], ['申请时间', '2026-11-18 09:15:00'], ['申请次数', '第 1 / 3 次']],
+    evi: ['凭证 1 · 裂纹处'], amt: 280,
+    logs: { submit: ['买家（砚友0001）', '提交申请', '2026-11-18 09:15:00'], agree: ['青石居', '同意仅退款，系统发起原路退款', '2026-11-18 14:20:10'], fail: ['系统', '退款暂未成功，已转平台处理', '2026-11-18 14:20:11'] } },
+  qh: { no: 'SH2026111214300001', type: '仅退款', sb: 'pre-refunded',
+    info: [['订单号', '<a class="mono-wrap" href="PG-021-order-detail.html#order=2026111211084520">2026111211084520</a>'], ['商品', U('端溪坑仔岩 · 青花荷叶砚')], ['售后类型', '仅退款（发货前退款）'], ['售后原因', '其他'], ['退款金额', '<b>¥12,800.00</b>（全额，发货前退款只能全额退款）'],
+      ['问题说明', '想换一方其他题材的砚，这方暂不需要了。'], ['申请时间', '2026-11-12 14:30:00'], ['申请次数', '第 1 / 3 次']],
+    evi: [], amt: 12800, refundAt: '2026-11-12 16:02:20', tk: 'TK2026111216022001',
+    logs: { submit: ['买家（砚友0001）', '提交申请', '2026-11-12 14:30:00'], agree: ['墨石斋', '同意仅退款（发货前退款），系统发起原路退款', '2026-11-12 16:02:18'], ok: ['系统', '退款成功，¥12,800.00 原路退回至「模拟支付」；订单已关闭，孤品恢复在售', '2026-11-12 16:02:20'] } }
+};
+var BY_NO = {}; Object.keys(DS).forEach(function (k) { BY_NO[DS[k].no] = k; });
+/* 状态 → 默认售后单 */
+var STD = { pending: 'main', 'wait-return': 'main', 'wait-receive': 'main', refunding: 'main', refunded: 'main', revoked: 'main', closed: 'main',
+  rejected: 'first', 'rejected-final': 'first', wn: 'wn', 'refund-error': 'rx', 'pre-refunded': 'qh' };
+var BRANCH = { revoked: 1, closed: 1, 'rejected-final': 1 };
+var keepDs = null;
+function dsKey(st) { var a = BY_NO[Proto.param('as')]; return keepDs || (a && (a === STD[st] || (a === 'wn' && ['wait-receive', 'revoked'].indexOf(st) >= 0)) ? a : STD[st]); }
+function paint(st) {
+  if (!STD[st]) return;
+  var k = dsKey(st), d = DS[k], tpl = st === 'wn' ? 'wait-return' : st;
+  var name, desc, acts = '', step = 0, tag = '';
+  if (tpl === 'pending') { name = '待商家处理'; desc = '商家处理截止 2026-11-27 09:30:00 · 剩余 11 小时 20 分；商家逾期未处理，系统将自动同意'; acts = REVOKE; step = 1; }
+  if (tpl === 'wait-return') { name = '待买家退货'; desc = '商家已同意退货，请在 ' + d.retEnd + ' 前寄回并填写退货物流（剩余 ' + d.retLeft + '）；逾期未填写，售后单将自动关闭'; acts = RETURN + REVOKE; step = 2; }
+  if (tpl === 'wait-receive') { name = '待商家收货'; desc = '已寄回，等待商家确认收货 · 商家收货截止 ' + d.recvEnd + '；逾期未处理，系统将自动确认收货并退款'; step = 3; }
+  if (tpl === 'refunding') { name = '退款中'; desc = '商家已确认收到退货，' + money(d.amt) + ' 正在原路退回至「模拟支付」'; step = 4; }
+  if (tpl === 'refunded' || tpl === 'pre-refunded') { name = '已退款'; tag = 'tag-weak'; desc = money(d.amt) + ' 已于 ' + d.refundAt + ' 原路退回至「模拟支付」；订单已关闭'; acts = '<a class="btn" href="' + d.info[0][1].match(/href="([^"]+)"/)[1] + '&state=closed">查看订单</a>'; step = 9; }
+  if (tpl === 'refund-error') { name = '退款异常'; tag = 'tag-dark'; desc = '退款暂未成功，平台正在处理，无需您操作'; step = 2; }
+  if (tpl === 'rejected') { name = '已拒绝'; tag = 'tag-dark'; desc = '商家已于 2026-11-24 09:12:30 拒绝申请。售后期内可修改后重新申请（该商品已申请 1 / 3 次，售后期至 2026-11-28 14:52:30）';
+    acts = '<a class="btn btn-primary" href="PG-022-aftersale-apply.html#state=reapply&from=SH2026112310200001">修改后重新申请</a><a class="btn" href="PG-042-chat.html#shop=moshizhai&order=2026112114351201" data-login-required>联系商家<span class="sprint">S3</span></a>'; }
+  if (tpl === 'rejected-final') { name = '已拒绝'; tag = 'tag-dark'; desc = '商家已于 2026-11-24 09:12:30 拒绝申请 · 已超过售后期，不能再次申请'; }
+  if (tpl === 'revoked') { name = '已撤销'; tag = 'tag-weak'; desc = '您已于 ' + d.revokeAt + ' 撤销申请。撤销计入该商品的售后申请次数（已申请 ' + d.n + ' 次），售后期内仍可重新申请'; acts = '<a class="btn" href="PG-022-aftersale-apply.html">重新申请售后</a>'; }
+  if (tpl === 'closed') { name = '已关闭'; tag = 'tag-weak'; desc = '超过寄回期限（' + d.retEnd + '）未填写退货物流，售后单已自动关闭'; }
+  $('#st-name').innerHTML = '<span class="tag ' + tag + '" style="font-size:16px;line-height:26px;padding:0 10px">' + name + '</span> <span class="small sub">售后单号 <span class="mono-wrap">' + d.no + '</span></span>';
+  $('#st-desc').textContent = desc; $('#st-acts').innerHTML = acts;
+  var labels = d.type === '退货退款' ? ['提交申请', '商家处理', '买家退货', '商家收货', '退款完成'] : ['提交申请', '商家处理', '退款完成'];
+  if (step === 9) step = labels.length;
+  $('#steps').style.display = step ? '' : 'none';
+  $('#steps').innerHTML = labels.map(function (x, i) { return '<div class="st ' + (i < step ? 'done' : i === step ? 'cur' : '') + '">' + x + '</div>'; }).join('');
+  $('#branch-anno').style.display = BRANCH[tpl] ? '' : 'none';
+  $('#branch-anno').textContent = '演示分支：本状态用于展示页面形态，不在 ux-spec 6.13.4 的售后故事线中。';
+  /* 区块显隐 */
+  var isReturn = d.type === '退货退款';
+  $('#c-addr').style.display = isReturn && ['wait-return', 'wait-receive', 'refunding', 'refunded', 'closed'].indexOf(tpl) >= 0 ? '' : 'none';
+  var ret = d.ret || window._ret;
+  $('#c-ret').style.display = isReturn && ret && ['wait-receive', 'refunding', 'refunded'].indexOf(tpl) >= 0 ? '' : 'none';
+  if (ret) $('#ret-kv').innerHTML = '<dt>快递公司</dt><dd>' + ret[0] + '</dd><dt>运单号</dt><dd><span class="mono-wrap">' + ret[1] + '</span> <a class="small" data-toast="已复制">复制</a></dd><dt>寄回时间</dt><dd>' + ret[2] + '</dd>';
+  $('#c-rej').style.display = tpl === 'rejected' || tpl === 'rejected-final' ? '' : 'none';
+  var rf = ['refunding', 'refunded', 'pre-refunded', 'refund-error'].indexOf(tpl) >= 0;
+  $('#c-refund').style.display = rf ? '' : 'none';
+  if (rf) $('#refund-kv').innerHTML = '<dt>退款金额</dt><dd><b>' + money(d.amt) + '</b></dd><dt>退款渠道</dt><dd>' + CH + '</dd><dt>退款状态</dt><dd>' +
+    (tpl === 'refunding' ? '退款中' : tpl === 'refund-error' ? '退款异常 · 退款暂未成功，平台正在处理，无需您操作' : '已退款') + '</dd>' +
+    (d.tk && (tpl === 'refunded' || tpl === 'pre-refunded') ? '<dt>退款时间</dt><dd>' + d.refundAt + '</dd><dt>退款单号</dt><dd class="mono-wrap">' + d.tk + '</dd>' : '');
+  /* 申请信息、凭证、处理记录 */
+  $('#info').innerHTML = [['售后单号', '<span class="mono-wrap">' + d.no + '</span> <a class="small" data-toast="已复制">复制</a>']].concat(d.info).map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>'; }).join('');
+  $('#evi').innerHTML = d.evi.length ? d.evi.map(function (x) { return '<div class="img-ph"><span>' + x + '</span></div>'; }).join('') : '<span class="small weak">未上传</span>';
+  var flow = { pending: ['submit'], 'wait-return': ['submit', 'agree'], 'wait-receive': ['submit', 'agree', 'ship'], refunding: ['submit', 'agree', 'ship', 'recv'], refunded: ['submit', 'agree', 'ship', 'recv', 'ok'],
+    'pre-refunded': ['submit', 'agree', 'ok'], 'refund-error': ['submit', 'agree', 'fail'], rejected: ['s1', 'r1'], 'rejected-final': ['s1', 'r1', 'exp'], revoked: ['submit', 'revoke'], closed: ['submit', 'agree', 'close'] }[tpl];
+  var logs = flow.map(function (x) { return x === 'ship' && !d.logs.ship && window._ret ? ['买家（砚友0001）', '寄回商品：' + window._ret[0] + ' ' + window._ret[1], window._ret[2]] : d.logs[x]; }).filter(Boolean);
+  $('#logs').innerHTML = logs.slice().reverse().map(function (l) { return '<li>' + l[0] + ' · ' + l[1] + '<time>' + l[2] + '</time></li>'; }).join('');
+  $('#ret-deadline').textContent = '寄回截止 ' + (d.retEnd || '') + '，逾期未填写售后单将自动关闭（P-05）';
+  document.title = 'PG-023 售后详情 — ' + d.no;
+}
+document.addEventListener('click', function (e) {
+  var t;
+  if (e.target.closest('[data-revoke]')) {   /* PG-023-L2 撤销申请确认（REQ-034 规则 8） */
+    var k = dsKey(Proto.state()), d = DS[k];
+    return Proto.confirm({ title: '确认撤销售后申请？', content: '撤销后本次申请结束，并计入该商品的售后申请次数（本次为第 ' + d.n + ' 次）；售后期内仍可重新申请。', okText: '撤销申请', danger: true,
+      onOk: function () { keepDs = k; Proto.setState('revoked'); Proto.toast('已撤销申请', 'ok'); } });
+  }
+  if (e.target.closest('[data-open="ov-return"]')) { Proto.clearErrors($('#ret-form')); }
+  if ((t = e.target.closest('#ret-ok'))) {
+    var errs = Proto.validate($('#ret-form'), { summary: false });
+    if (errs.length) return errs[0].el.focus();
+    Proto.submit(t, function () {
+      var k2 = dsKey(Proto.state()), co = $('#ret-co').value === '其他' ? $('#ret-co-name').value.trim() : $('#ret-co').value;
+      if (!DS[k2].ret) window._ret = [co, $('#ret-no').value.trim(), '2026-11-26 22:15:00'];
+      keepDs = k2; Proto.close('ov-return'); Proto.setState('wait-receive'); Proto.toast('已提交退货物流', 'ok');
+    }, 700, '提交中…');
+  }
+});
+document.addEventListener('change', function (e) {
+  if (e.target.id === 'ret-co') $('#row-co-other').classList.toggle('st-off', e.target.value !== '其他');   /* 选「其他」时须填写名称；隐藏时不参与校验 */
+});
+/* 在标注条切换状态时改用该状态的默认售后单；页内链接 #as= 切换售后单 */
+window.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('[data-pa-state]')) { Proto.setParam('as', null); keepDs = null; window._ret = null; } }, true);
+window.addEventListener('hashchange', function () { var a = BY_NO[Proto.param('as')]; keepDs = null; if (a) Proto.setState(Proto.param('state') && STD[Proto.param('state')] ? Proto.param('state') : DS[a].sb); });
+function guard() {
+  if (Proto.user()) return;
+  var want = Proto.state(); Proto.setState('loading', true);
+  BuyerWidgets.login.open({ onSuccess: function () { Proto.setState(want === 'loading' ? 'pending' : want); } });
+  var x = document.querySelector('#login-ov [data-close]');
+  if (x) x.onclick = function () { if (history.length > 1) history.back(); else location.href = 'PG-001-home.html'; };
+}
+document.getElementById('biz').setAttribute('data-state', Object.keys(STD).join(' '));
+var startAs = BY_NO[Proto.param('as')];
+Proto.init({
+  end: 'buyer',
+  id: 'PG-023', name: '售后详情', reqs: 'REQ-034、REQ-035（买家端展示）；REQ-046（沙箱退款渠道 S4）', sprint: 'S2',
+  nav: '', defaultState: startAs ? DS[startAs].sb : 'pending',
+  states: [['pending', '待商家处理'], ['wait-return', '待买家退货'], ['wait-receive', '待商家收货'], ['refunding', '退款中'], ['refunded', '已退款'], ['refund-error', '退款异常'],
+    ['rejected', '已拒绝（可重新申请）'], ['rejected-final', '已拒绝（已过售后期）'], ['revoked', '已撤销'], ['closed', '已关闭'], ['wn', '待买家退货（卧牛镇纸）'], ['pre-refunded', '已退款（发货前退款）'],
+    'loading', 'error', ['noauth', '售后单不存在']],
+  guide: null,
+  onState: paint,
+  onReady: guard,
+  onUser: function (u) { if (!u) guard(); }
+});
+</script>
+</body>
+</html>

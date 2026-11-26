@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PG-041 导购历史对话</title>
+<!-- 分包 B · buyer-service V0.2（2026-11-24：失效来源示例改为违规下架商品的档案，ux-spec 6.13.3）。Sprint 2。说明见 docs/02-ux/pages/buyer-service.md PG-041。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<link rel="stylesheet" href="assets/buyer-widgets.css">
+<style>
+  .hist { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; }
+  .s-list { background: #fff; border: 1px solid var(--c-line); border-radius: var(--radius); }
+  .s-item { display: block; padding: 10px 12px; border-bottom: 1px solid var(--c-line2); text-decoration: none; cursor: pointer; }
+  .s-item:last-child { border-bottom: 0; }
+  .s-item.on { background: var(--c-fill); border-left: 4px solid #000; padding-left: 8px; }
+  .s-item .q { font-weight: bold; font-size: 13px; }
+  .s-item .meta { font-size: 12px; color: var(--c-sub); }
+  .t-box { background: #fafafa; border: 1px solid var(--c-line); border-radius: var(--radius); padding: 8px 14px; min-height: 360px; }
+  .t-box .bubble { max-width: 86%; }
+  .gp-src a.gone { color: var(--c-weak); }
+  .back-list { display: none; }
+  @container device (max-width: 767px) {
+    .hist { grid-template-columns: 1fr; }
+    .hist.view-detail .s-col { display: none; }
+    .hist:not(.view-detail) .t-col { display: none; }
+    .back-list { display: inline-flex; }
+  }
+</style>
+</head>
+<body>
+<div class="device"><div class="device-scroll">
+  <div id="shell-header"></div>
+
+  <main class="b-main">
+    <div class="b-breadcrumb"><a href="PG-001-home.html">首页</a> &gt; AI 导购 &gt; 历史对话</div>
+    <div class="row-between mb16"><h1>导购历史对话<span class="sprint">S2</span></h1>
+      <span class="small weak">仅显示最近 30 天的会话；记录保存 90 天后自动清除，首期不提供删除</span></div>
+
+    <div data-state="loading"><div class="hist"><div class="card"><div class="sk h40"></div><div class="sk h40"></div><div class="sk h40"></div></div><div class="card"><div class="sk w60"></div><div class="sk h120"></div><div class="sk h40 w80"></div></div></div></div>
+    <div class="ps" data-state="empty"><div class="ps-ico">空</div><div class="ps-title">暂无历史对话</div><div class="ps-desc">和 AI 导购聊聊砚台的来历、石品和寓意吧</div><div class="ps-actions"><button class="btn btn-primary" onclick="BuyerWidgets.guide.open()">问问 AI 导购</button></div></div>
+    <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">网络或服务异常，请稍后重试</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+    <div class="ps" data-state="noauth"><div class="ps-ico">?</div><div class="ps-title">会话不存在</div><div class="ps-desc">&nbsp;</div><div class="ps-actions"><a class="btn" href="PG-041-guide-history.html">返回历史对话</a></div>
+      <div class="anno mt16">篡改会话标识访问他人会话时只显示此提示，不返回任何内容（REQ-016-AC7、NFR-007）</div></div>
+
+    <div class="hist" id="hist" data-state="normal">
+      <div class="s-col"><div class="s-list" id="s-list"></div>
+        <div class="anno anno-block mt8">按最后一条消息时间倒序。游客期间的对话在登录后归入账号（REQ-016 规则 8、REQ-001 规则 9）。</div></div>
+      <div class="t-col">
+        <div class="row-between mb8">
+          <div class="row"><button class="btn btn-sm back-list" onclick="showList()">‹ 会话列表</button><b id="t-title"></b></div>
+          <button class="btn btn-primary btn-sm" onclick="continueChat()">在此会话中继续</button>
+        </div>
+        <div class="small weak mb8" id="t-meta"></div>
+        <div class="t-box" id="t-box"></div>
+        <div class="anno anno-block mt8">来源已不在知识库中：打开后显示「该来源已更新或下线」；来源有新版本：标注「内容已更新」，打开显示当前版本（REQ-014 规则 5、REQ-014-AC9）。「在此会话中继续」打开导购面板并载入本会话，之后的回答只依据当前知识库。</div>
+      </div>
+    </div>
+  </main>
+
+  <div id="shell-footer"></div>
+
+  <div class="ov" id="src-gone"><div class="mask"></div><div class="modal"><div class="modal-hd"><span>来源</span><button class="x-btn" data-close>×</button></div>
+    <div class="modal-bd"><div class="ps ps-inline"><div class="ps-ico">—</div><div class="ps-title">该来源已更新或下线</div><div class="ps-desc" id="src-gone-name"></div></div></div>
+    <div class="modal-ft"><button class="btn btn-primary" data-close>知道了</button></div></div></div>
+</div></div>
+
+<script src="assets/proto.js"></script>
+<script src="assets/buyer-widgets.js"></script>
+<script>
+var G1 = '端溪麻子坑 蝠寿双全随形砚';
+/* 来源：[显示文字, 链接, 标记]，标记 updated = 内容已更新，gone = 已下线 / 已退出知识库 */
+var SESS = [
+  { id: 's1', time: '2026-11-21 14:30:08', ctx: '正在咨询：' + G1, rounds: 2, t: [
+    ['me', '雕刻题材有什么寓意？'],
+    ['ai', '这方砚的题材是「五福捧寿」：砚额雕了五只蝙蝠环绕寿桃，「蝠」与「福」谐音，五只蝙蝠寓意五福，与寿桃合在一起表达福寿双全的祝愿。', [['[商品文化档案] ' + G1, 'PG-004-product-detail.html#anchor=culture-story', 'g1'], ['[平台知识库] 雕刻题材与寓意 · 蝙蝠纹', 'PG-045-knowledge-entry.html#entry=bat', 'bat']]],
+    ['me', '石品有什么讲究？'],
+    ['ai', '据商家档案，这方砚为端石，产自广东肇庆，坑口为麻子坑；本件石品有鱼脑冻、蕉叶白和火捺。平台知识库记载：鱼脑冻是端石中的一种石品，颜色白中略带青黄，形状像鱼脑。', [['[商品文化档案] ' + G1, 'PG-004-product-detail.html#anchor=culture-story', 'g1'], ['[平台知识库] 坑口 · 麻子坑', 'PG-045-knowledge-entry.html#entry=mazikeng', 'mzk']]]] },
+  { id: 's2', time: '2026-11-21 10:02:11', ctx: '正在咨询：乌金石 · 云龙随形茶盘', rounds: 1, guest: true, t: [
+    ['me', '这块茶盘怎么出水？'],
+    ['ai', '据商品属性，这块茶盘为排水式，底部有出水口。平台知识库记载：排水式茶盘通过管道把茶水导出，储水式则把茶水存在盘内。', [['[平台知识库] 石茶盘与摆件 · 乌金石茶盘', 'PG-045-knowledge-entry.html#entry=wujinshi', 'wjs']]]] },
+  { id: 's3', time: '2026-11-20 20:12:45', ctx: '无上下文', rounds: 1, t: [
+    ['me', '什么是鱼脑冻'],
+    ['ai', '鱼脑冻是端石中的一种石品，颜色白中略带青黄，形状像鱼脑。鉴赏时主要看形态是否完整、颜色是否清润。', [['[平台知识库] 石品花纹 · 鱼脑冻', '', 'ynd', 'gone']]]] },
+  { id: 's4', time: '2026-11-18 09:05:31', ctx: '无上下文', rounds: 1, t: [
+    ['me', '端砚和歙砚有什么区别？'],
+    ['ai', '简单说，两者的产地和石材不同。端砚产于广东肇庆端溪一带；歙砚的石料产于江西婺源一带，古属歙州。', [['[平台知识库] 名砚与产地 · 端砚', 'PG-045-knowledge-entry.html#entry=duanyan', 'duan', 'updated'], ['[平台知识库] 名砚与产地 · 歙砚', 'PG-045-knowledge-entry.html#entry=sheyan', 'she2']]]] },
+  { id: 's5', time: '2026-11-02 19:40:16', ctx: '正在咨询：端溪宋坑 · 云纹抄手砚', rounds: 1, t: [
+    ['me', '这方砚是什么形制？'],
+    ['ai', '据商家档案，这方砚为端溪宋坑石，形制为抄手砚。', [['[商品文化档案] 端溪宋坑 · 云纹抄手砚', '', 'g1', 'gone']]]] }
+];
+var curId = 's1';
+function esc(s) { return Proto.esc(s); }
+function renderList() {
+  document.getElementById('s-list').innerHTML = SESS.map(function (s) {
+    return '<a class="s-item' + (s.id === curId ? ' on' : '') + '" onclick="pick(\'' + s.id + '\')"><div class="q clamp2">' + esc(s.t[0][1]) + '</div>' +
+      '<div class="meta">' + esc(s.ctx) + ' · ' + s.rounds + ' 轮' + (s.guest ? ' · <span class="tag tag-dash">登录前的对话</span>' : '') + '</div><div class="meta">' + s.time + '</div></a>';
+  }).join('');
+}
+function renderT() {
+  var s = SESS.filter(function (x) { return x.id === curId; })[0];
+  document.getElementById('t-title').textContent = s.t[0][1];
+  document.getElementById('t-meta').textContent = s.ctx + ' · 最后消息 ' + s.time + (s.guest ? ' · 游客期间的对话，登录后已归入本账号' : '');
+  document.getElementById('t-box').innerHTML = s.t.map(function (m) {
+    if (m[0] === 'me') return '<div class="msg msg-me"><div class="bubble">' + esc(m[1]) + '</div></div>';
+    return '<div class="msg"><div class="bubble"><div class="gp-txt">' + esc(m[1]) + '</div><div class="gp-src"><b>来源</b>' + m[2].map(function (x) {
+      if (x[3] === 'gone') return '<a class="gone" onclick="gone(\'' + esc(x[0]) + '\')">' + esc(x[0]) + '</a>';
+      return '<a href="' + x[1] + '">' + esc(x[0]) + (x[3] === 'updated' ? '<span class="tag">内容已更新</span>' : '') + '</a>';
+    }).join('') + '</div><div class="gp-ans-foot"><span class="ai-mark">内容由 AI 生成，仅供参考</span></div></div></div>';
+  }).join('');
+}
+function pick(id) { curId = id; renderList(); renderT(); document.getElementById('hist').classList.add('view-detail'); Proto.setParam('session', id); }
+function showList() { document.getElementById('hist').classList.remove('view-detail'); }
+function gone(name) { document.getElementById('src-gone-name').textContent = name; Proto.open('src-gone'); }
+function continueChat() {
+  var s = SESS.filter(function (x) { return x.id === curId; })[0];
+  BuyerWidgets.guide.load(s.t.map(function (m) { return m[0] === 'me' ? { t: 'me', h: m[1] } : { t: 'ai', a: { text: m[1], src: m[2].filter(function (x) { return x[3] !== 'gone'; }).map(function (x) { return x[2]; }) } }; }));
+  BuyerWidgets.guide.open();
+  Proto.toast('已载入该会话，可以继续提问', 'ok');
+}
+Proto.init({
+  end: 'buyer',
+  id: 'PG-041', name: '导购历史对话', reqs: 'REQ-016（规则 8）、REQ-014（规则 5）', sprint: 'S2',
+  nav: '',
+  states: ['normal', 'loading', 'empty', 'error', ['noauth', '会话不存在']],
+  guide: null,
+  onReady: function () {
+    if (Proto.param('session')) curId = Proto.param('session');
+    renderList(); renderT();
+    BuyerWidgets.guardPage();
+  },
+  onUser: function (u) { if (!u) location.href = 'PG-001-home.html'; }
+});
+</script>
+</body>
+</html>

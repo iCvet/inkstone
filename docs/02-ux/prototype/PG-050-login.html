@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PG-050 登录弹窗（全局）</title>
+<!-- 分包 B · buyer-service V0.1（2026-11-21）。弹窗本体由 assets/buyer-widgets.js 实现（BuyerWidgets.login.open），本页演示各场景。说明见 docs/02-ux/pages/buyer-service.md PG-050。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<link rel="stylesheet" href="assets/buyer-widgets.css">
+<style>
+  .sc .btn { height: auto; min-height: 30px; padding: 4px 12px; white-space: normal; text-align: left; }
+  .rules td, .rules th { font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="device"><div class="device-scroll">
+  <div id="shell-header"></div>
+
+  <main class="b-main">
+    <div class="b-breadcrumb"><a href="PG-001-home.html">首页</a> &gt; 全局组件 &gt; 登录弹窗</div>
+    <div class="row-between mb16"><h1>登录 / 注册弹窗 · 场景演示</h1><span class="anno">买家端不设登录页：任何页面需要登录时弹出本弹窗，成功后留在原页面并继续原操作（ux-spec 6.9）</span></div>
+
+    <div class="card sc">
+      <div class="card-title">演示场景<span class="small weak">点击后以对应场景打开弹窗；演示验证码 482913，演示密码 inkstone2026</span></div>
+      <div class="row">
+        <button class="btn btn-primary" onclick="openLogin()">正常登录（验证码）</button>
+        <a class="btn" href="PG-011-checkout.html" data-login-required onclick="guestFirst()">游客点「立即购买」→ 登录 → 进入确认订单页</a>
+        <button class="btn" onclick="openLogin('limit')">今日获取次数已达上限</button>
+        <button class="btn" onclick="openLogin('smsfail')">验证码发送失败</button>
+        <button class="btn" onclick="openLogin('expired')">验证码已过期</button>
+        <button class="btn" onclick="openLogin('locked')">连续失败 5 次（锁定 15 分钟）</button>
+        <button class="btn" onclick="openLogin('nopwd', 'pwd')">密码登录 · 未设置密码<span class="sprint">S2</span></button>
+        <button class="btn" onclick="openLogin(null, 'pwd')">密码登录<span class="sprint">S2</span></button>
+      </div>
+      <div class="anno anno-block mt8">手机号输入满 11 位但格式不对时立即提示；格式正确前「获取验证码」不可点击。连续输错验证码或密码第 5 次后提示「失败次数过多，请 15 分钟后再试」，锁定期内用任何方式都不能登录（P-11）。PC 客户端中「7 天内免登录」改为「保持登录（30 天内免登录）」——在标注条切换「运行：PC 客户端」查看（REQ-044 规则 4）。</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">字段与校验速览（详见分册 PG-050）</div>
+      <table class="tbl rules">
+        <tr><th>字段</th><th>规则</th><th>错误提示</th></tr>
+        <tr><td>手机号</td><td>11 位数字，以 1 开头；只能输入数字</td><td>请输入正确的手机号</td></tr>
+        <tr><td>验证码</td><td>6 位数字；有效期 5 分钟；重发间隔 60 秒；每号每天 10 次</td><td>请输入验证码 / 验证码错误 / 验证码已过期，请重新获取 / 今日获取次数已达上限 / 验证码发送失败，请稍后重试或使用密码登录</td></tr>
+        <tr><td>密码 <span class="sprint">S2</span></td><td>8–20 位，同时含字母和数字</td><td>请输入密码 / 手机号或密码错误 / 该账号未设置密码，请使用验证码登录</td></tr>
+        <tr><td>协议勾选</td><td>必须勾选《用户协议》《隐私政策》（新窗口打开 PG-054）</td><td>请先阅读并同意用户协议和隐私政策</td></tr>
+        <tr><td>锁定</td><td>连续失败 5 次锁定 15 分钟（验证码错误、密码错误都计入）</td><td>失败次数过多，请 15 分钟后再试</td></tr>
+      </table>
+    </div>
+    <div class="anno anno-block">关闭弹窗（×、点遮罩、Esc）即取消原操作；直接打开需登录的页面时关闭弹窗回到上一页，没有上一页回到首页（以 PG-052 为例：游客直接打开地址查看）。</div>
+  </main>
+
+  <div id="shell-footer"></div>
+</div></div>
+
+<script src="assets/proto.js"></script>
+<script src="assets/buyer-widgets.js"></script>
+<script>
+function openLogin(demo, tab) {
+  BuyerWidgets.login.demo(demo || null);
+  BuyerWidgets.login.open({ onSuccess: function () { Proto.toast('已登录，继续原操作（原型中停留在本页）'); } });
+  if (tab === 'pwd') setTimeout(function () { var b = document.querySelector('#login-ov [data-lt="pwd"]'); if (b) b.click(); }, 0);
+  else setTimeout(function () { var b = document.querySelector('#login-ov [data-lt="code"]'); if (b) b.click(); }, 0);
+}
+function guestFirst() { BuyerWidgets.login.demo(null); }
+Proto.init({
+  end: 'buyer',
+  id: 'PG-050', name: '登录弹窗（全局）', reqs: 'REQ-001；REQ-044（保持登录，S4）', sprint: '1A',
+  nav: '',
+  states: [['normal', '场景演示'], ['open', '弹窗已打开']],
+  guide: null,
+  onState: function (s) { if (s === 'open') setTimeout(function () { openLogin(); }, 0); }
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PG-122 售后管理 — 商家后台原型</title>
+<!-- 分包 C · merchant  V0.1（2026-11-21）。说明见 docs/02-ux/pages/merchant.md「PG-122」。Sprint 2。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<style>
+  .tabs .cnt { font-size: 12px; color: var(--c-sub); margin-left: 2px; }
+  .why { display: block; font-size: 12px; color: var(--c-sub); margin-top: 3px; }
+  .dl-left { display: block; font-size: 12px; margin-top: 2px; }
+</style>
+</head>
+<body>
+<div id="shell-top"></div>
+<nav id="shell-side"></nav>
+
+<main class="a-main">
+  <div class="a-crumb"><a href="PG-104-merchant-home.html">首页</a> / 售后管理</div>
+  <div class="a-head"><h1>售后管理<span class="sprint">S2</span></h1><span class="small weak">只显示本店售后单；超过处理时限未处理的申请由系统自动同意（P-04 = 48 小时）</span></div>
+
+  <div data-state="normal empty">
+    <div class="tabs" id="tabs"></div>
+    <div class="filter-bar">
+      <label>售后类型</label><select class="ipt ipt-sm" id="q-type" onchange="render()"><option value="">全部</option><option>仅退款</option><option>退货退款</option></select>
+      <label>申请时间</label><input class="ipt ipt-sm" placeholder="2026-11-01" style="width:110px"> 至 <input class="ipt ipt-sm" placeholder="2026-11-26" style="width:110px">
+      <button class="btn btn-primary" onclick="render()">查询</button><button class="btn" onclick="document.getElementById('q-type').value='';render()">重置</button>
+      <span class="grow"></span><span class="small weak">数据时点：2026-11-26 22:10:00</span>
+    </div>
+  </div>
+
+  <div class="tbl-wrap" data-state="normal">
+    <table class="tbl">
+      <thead><tr><th>售后单号</th><th>订单号 / 商品</th><th>买家</th><th>类型 / 原因</th><th class="num">退款金额</th><th>状态</th><th>当前阶段截止</th><th>申请时间</th><th>操作</th></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+    <div class="ps ps-inline" id="list-empty" style="display:none"><div class="ps-title">该状态下暂无售后单</div></div>
+  </div>
+  <div class="pager" data-state="normal"><span class="weak" id="total"></span><a class="is-disabled">上一页</a><a class="on">1</a><a class="is-disabled">下一页</a></div>
+  <div class="anno anno-block mt8" data-state="normal">「当前阶段截止」：待商家处理 = 提交时间 + P-04（剩余 ≤ 12 小时<span class="is-red">标红</span>，REQ-035 规则 1）；待买家退货 = 同意时间 + P-05；待商家收货 = 买家寄回时间 + P-06。截止前 12 小时向商家发送站内提醒（REQ-043）。按申请时间倒序，每页 20 条。</div>
+
+  <div data-state="loading"><div class="tbl-wrap" style="padding:12px 16px"><div class="sk w40"></div><div class="sk h40"></div><div class="sk h40"></div><div class="sk h40"></div></div></div>
+  <div class="ps" data-state="empty"><div class="ps-ico">空</div><div class="ps-title">暂无售后单</div><div class="ps-desc">买家申请仅退款或退货退款后会出现在这里</div></div>
+  <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">请检查网络后重试</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+  <div class="ps" data-state="noauth"><div class="ps-ico">锁</div><div class="ps-title">入驻申请审核通过后开通</div><div class="ps-desc">审核通过前，您只能查看和编辑入驻申请</div><div class="ps-actions"><a class="btn btn-primary" href="PG-103-settle-apply.html">查看入驻申请</a></div></div>
+</main>
+
+<script src="assets/proto.js"></script>
+<script>
+var MS = Proto.mstate();
+/* [售后单号, 订单号, 商品, 商品类型, 买家昵称, 手机, 类型, 原因, 金额, 状态, 截止名称, 截止时刻, 剩余秒, 申请时间, 详情 state, 附注] */
+/* S-B（2026-11-26 22:10:00）快照，墨石斋全部售后单；单号与状态按 ux-spec 6.13.5 */
+var A = [
+  ['SH2026112609300001', '2026112418201145', '端石 · 卧牛镇纸', '孤品', '砚友0001', '13800000001', '退货退款', '商品与描述不符', 1680, '待买家退货', '寄回截止', '2026-12-03 15:12:40', 579760, '2026-11-26 09:30:00', 'waitreturn', '2026-11-26 15:12:40 已同意；订单已发货，自动确认收货已暂停'],
+  ['SH2026112509300001', '2026112114351201', '端溪麻子坑 蝠寿双全随形砚', '孤品', '砚友0001', '13800000001', '退货退款', '商品破损或瑕疵', 6800, '待商家处理', '处理截止', '2026-11-27 09:30:00', 40800, '2026-11-25 09:30:00', 'normal', '修改后重新申请（第 2 / 3 次）'],
+  ['SH2026112310200001', '2026112114351201', '端溪麻子坑 蝠寿双全随形砚', '孤品', '砚友0001', '13800000001', '仅退款', '商品破损或瑕疵', 500, '已拒绝', '', '', 0, '2026-11-23 10:20:00', 'rejected', '2026-11-24 09:12:30 拒绝'],
+  ['SH2026112111300001', '2026112110582001', '端溪老坑 · 蕉叶白随形砚', '孤品', '砚友0002', '13800000002', '仅退款', '其他（发货前退款）', 3680, '已退款', '', '', 0, '2026-11-21 11:30:00', 'refunded&sh=SH2026112111300001', '系统自动同意（超过处理时限）· 2026-11-23 11:30:00'],
+  ['SH2026112017120001', '2026112016201801', '端石 · 松鹤延年山子', '孤品', '砚友0002', '13800000002', '仅退款', '其他（发货前退款）', 2980, '已退款', '', '', 0, '2026-11-20 17:12:00', 'refunded&sh=SH2026112017120001'],
+  ['SH2026112017050001', '2026112016201801', '端石 · 素面淌池砚（习字款）6 寸', '标准品', '砚友0002', '13800000002', '仅退款', '七天无理由（发货前退款，1 件）', 168, '已退款', '', '', 0, '2026-11-20 17:05:00', 'refunded&sh=SH2026112017050001'],
+  ['SH2026111910300001', '2026111014102201', '端溪宋坑 · 古琴式砚', '孤品', '砚友0002', '13800000002', '仅退款', '商品破损或瑕疵', 600, '已退款', '', '', 0, '2026-11-19 10:30:00', 'refunded&sh=SH2026111910300001', '已冲减结算记录 JS2026111816400801'],
+  ['SH2026111510200001', '2026110614250801', '端溪梅花坑 · 石眼云月砚', '孤品', '砚友0002', '13800000002', '仅退款', '商品破损或瑕疵', 200, '已撤销', '', '', 0, '2026-11-15 10:20:00', 'revoked'],
+  ['SH2026111214300001', '2026111211084520', '端溪坑仔岩 · 青花荷叶砚', '孤品', '砚友0001', '13800000001', '仅退款', '其他（发货前退款）', 12800, '已退款', '', '', 0, '2026-11-12 14:30:00', 'refunded&sh=SH2026111214300001', '16:02:20 退款成功，订单关闭'],
+  ['SH2026111014000001', '2026110714205001', '端溪梅花坑 · 竹节随形砚', '孤品', '砚友0002', '13800000002', '退货退款', '商品与描述不符', 2400, '已退款', '', '', 0, '2026-11-10 14:00:00', 'refunded&sh=SH2026111014000001', '已发货阶段退货退款，订单已关闭']
+];
+var TABS = ['全部', '待商家处理', '待买家退货', '待商家收货', '退款中', '退款异常', '已退款', '已拒绝', '已撤销', '已关闭'];
+var TAGC = { '待商家处理': '', '待买家退货': '', '待商家收货': '', '退款中': '', '退款异常': 'tag-dark', '已退款': 'tag-weak', '已拒绝': 'tag-dark', '已撤销': 'tag-weak', '已关闭': 'tag-weak' };
+var cur = Proto.param('tab') === 'pending' ? '待商家处理' : '全部';
+function left(s) { var d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return d ? d + ' 天 ' + h + ' 小时' : h ? h + ' 小时 ' + m + ' 分' : m + ' 分'; }
+function render() {
+  var qt = document.getElementById('q-type').value;
+  document.getElementById('tabs').innerHTML = TABS.map(function (t) { var n = A.filter(function (a) { return t === '全部' || a[9] === t; }).length;
+    return '<a class="' + (cur === t ? 'on' : '') + '" onclick="cur=\'' + t + '\';render()">' + t + (t !== '全部' && n ? '<span class="cnt">' + n + '</span>' : '') + '</a>'; }).join('');
+  var list = A.filter(function (a) { return (cur === '全部' || a[9] === cur) && (!qt || a[6] === qt); });
+  document.getElementById('tbody').innerHTML = list.map(function (a) {
+    var red = a[9] === '待商家处理' && a[12] <= 43200;
+    var link = 'PG-123-aftersale-detail.html#state=' + a[14];
+    return '<tr><td class="mono nowrap"><a href="' + link + '">' + a[0] + '</a></td><td><span class="mono small">' + a[1] + '</span><div>' + a[2] + '</div><div class="small">' + (a[3] === '孤品' ? '<span class="tag tag-dark">孤品</span>' : '<span class="tag">标准品</span>') + '</div></td>' +
+      '<td>' + a[4] + '<div class="small weak">' + Proto.maskPhone(a[5]) + '</div></td><td>' + a[6] + '<div class="small weak">' + a[7] + '</div></td><td class="num">' + Proto.money(a[8]) + '</td>' +
+      '<td><span class="tag ' + TAGC[a[9]] + '">' + a[9] + '</span>' + (a[15] ? '<span class="why">' + a[15] + '</span>' : '') + '</td>' +
+      '<td class="nowrap">' + (a[10] ? a[10] + ' ' + a[11] + '<span class="dl-left"><span class="' + (red ? 'is-red' : '') + '">剩余 ' + left(a[12]) + '</span></span>' : '<span class="weak">—</span>') + '</td>' +
+      '<td class="nowrap">' + a[13] + '</td><td class="ops"><a ' + (a[9] === '待商家处理' || a[9] === '待商家收货' ? 'class="btn btn-sm btn-primary" ' : '') + 'href="' + link + '">' + (a[9] === '待商家处理' || a[9] === '待商家收货' ? '处理' : '查看') + '</a></td></tr>';
+  }).join('');
+  document.getElementById('list-empty').style.display = list.length ? 'none' : '';
+  document.getElementById('total').textContent = '共 ' + list.length + ' 条';
+}
+Proto.init({
+  end: 'merchant',
+  id: 'PG-122', name: '售后管理', reqs: 'REQ-035（规则 1）、REQ-034（类型 / 原因展示）', sprint: 'S2',
+  nav: 'PG-122',
+  states: ['normal', 'loading', 'empty', 'error', ['noauth', '无权限（入驻申请人）']],
+  onReady: function () { render(); if (MS === 'applicant') Proto.setState('noauth'); }
+});
+</script>
+</body>
+</html>

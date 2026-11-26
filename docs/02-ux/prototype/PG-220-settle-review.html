@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PG-220 入驻审核列表</title>
+<!-- 分包 D · ops。说明见 docs/02-ux/pages/ops.md「PG-220」。整页 Sprint 3。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<style>
+  .tabs .cnt { font-size: 12px; color: var(--c-sub); margin-left: 2px; }
+  .tbl .nm { font-weight: bold; }
+  .tbl .meta { font-size: 12px; color: var(--c-sub); }
+  .date { width: 140px; }
+</style>
+</head>
+<body>
+<div id="shell-top"></div>
+<nav id="shell-side"></nav>
+
+<main class="a-main">
+  <div class="a-crumb"><a href="PG-202-ops-home.html">首页</a> / 入驻审核</div>
+  <div class="a-head"><h1>入驻审核<span class="sprint">S3</span></h1></div>
+
+  <div data-state="normal empty filterempty">
+    <div class="tabs" id="tabs"></div>
+    <div class="filter-bar">
+      <label>关键词</label><input class="ipt" style="max-width:220px" id="f-kw" maxlength="50" placeholder="店铺名称或主体名称">
+      <label>主体类型</label><select class="ipt ipt-sm" id="f-type"><option value="">全部</option><option>个人</option><option>个体工商户</option><option>企业</option></select>
+      <label>提交时间</label><span class="row" style="gap:4px"><input class="ipt date" type="date" id="f-from"> 至 <input class="ipt date" type="date" id="f-to"></span>
+      <button class="btn btn-primary" id="btn-q">查询</button><button class="btn" id="btn-r">重置</button>
+      <span class="form-err" id="date-err" style="width:100%">开始日期不能晚于结束日期</span>
+    </div>
+  </div>
+
+  <div class="tbl-wrap" data-state="normal"><table class="tbl">
+    <thead><tr><th>店铺名称</th><th>主体类型</th><th>主体名称</th><th>主营类目</th><th>联系人 / 联系手机</th><th id="th-time">提交时间 ↑</th><th>提交次数</th><th>状态</th><th>操作</th></tr></thead>
+    <tbody id="rows"></tbody></table></div>
+  <div class="pager" data-state="normal"><span class="weak" id="total"></span><a class="is-disabled">上一页</a><a class="on">1</a><a class="is-disabled">下一页</a></div>
+  <div class="anno anno-block mt8" data-state="normal">「待审核」按提交时间从早到晚（REQ-040 规则 1）；联系手机按 NFR-008 脱敏。申请人的草稿、撤回后回到草稿的申请不出现在列表中；被驳回后重新提交的申请回到「待审核」，并显示上次驳回原因。原型中各行统一进入 PG-221 的对应状态演示（以「歙韵堂」为例）。</div>
+
+  <div data-state="loading"><div class="filter-bar"><div class="sk w60"></div></div><div class="card"><div class="sk h40"></div><div class="sk h40"></div><div class="sk h40"></div></div></div>
+  <div class="ps" data-state="empty" id="ps-empty"><div class="ps-ico">空</div><div class="ps-title">暂无待审核的入驻申请</div><div class="ps-desc">新的申请会按提交时间从早到晚排列</div></div>
+  <div class="ps" data-state="filterempty"><div class="ps-ico">空</div><div class="ps-title">没有符合条件的申请</div><div class="ps-actions"><button class="btn" onclick="resetF()">重置筛选</button></div></div>
+  <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">网络或服务异常</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+  <div class="ps" data-state="noauth"><div class="ps-ico">锁</div><div class="ps-title">登录已过期，请重新登录</div><div class="ps-desc">连续 2 小时没有操作已自动退出，登录后将回到本页</div><div class="ps-actions"><a class="btn btn-primary" href="PG-201-ops-login.html#state=expired&redirect=PG-220-settle-review.html">重新登录</a></div></div>
+</main>
+
+<script src="assets/proto.js"></script>
+<script>
+var D221 = 'PG-221-settle-review-detail.html';
+var DATA = [
+  { shop: '绛州澄泥坊', type: '企业', ent: '新绛县绛州澄泥砚制作有限公司', cat: '砚台', man: '裴文远', ph: '13500002046', sub: '2026-11-18 11:05:33', times: 2, last: '营业执照照片不清晰，无法核对主体名称', st: '待审核', link: D221 },
+  { shop: '歙韵堂', type: '个体工商户', ent: '婺源县歙韵堂砚雕工作室', cat: '砚台、案头摆件', man: '汪砚青', ph: '13955556688', sub: '2026-11-19 16:20:05', times: 1, st: '待审核', link: D221 },
+  { shop: '洮石山房', type: '个人', ent: '马青山', cat: '砚台', man: '马青山', ph: '13700002468', sub: '2026-11-20 09:12:40', times: 1, st: '待审核', link: D221 },
+  { shop: '非遗端砚官方店', type: '个体工商户', ent: '肇庆市端州区端麓砚坊', cat: '砚台', man: '李端麓', ph: '13300008812', sub: '2026-11-16 14:02:19', times: 1, st: '已驳回', done: '2026-11-17 15:30:12', why: '店铺名称使用「非遗」「官方」字样，资质中未提供相应证明', link: D221 + '#state=rejected' },
+  { shop: '端州石艺坊', type: '个人', ent: '陈端', cat: '砚台、案头摆件', man: '陈端', ph: '13600003579', sub: '2026-11-15 10:40:00', times: 1, st: '已通过', done: '2026-11-16 10:20:00', link: D221 + '#state=approved' }
+];
+var TABS = [['待审核', '待审核'], ['已驳回', '已驳回'], ['已通过', '已通过'], ['', '全部']], tab = '待审核';
+function v(id) { return document.getElementById(id).value.trim(); }
+function render() {
+  document.getElementById('tabs').innerHTML = TABS.map(function (t) {
+    var n = DATA.filter(function (r) { return !t[0] || r.st === t[0]; }).length;
+    return '<button class="' + (t[0] === tab ? 'on' : '') + '" data-tab="' + t[0] + '">' + t[1] + '<span class="cnt">' + n + '</span></button>';
+  }).join('');
+  if (Proto.state() !== 'normal' && Proto.state() !== 'filterempty') return;
+  var kw = v('f-kw'), ty = v('f-type'), from = v('f-from'), to = v('f-to');
+  var rows = DATA.filter(function (r) {
+    if (tab && r.st !== tab) return false;
+    if (kw && r.shop.indexOf(kw) < 0 && r.ent.indexOf(kw) < 0) return false;
+    if (ty && r.type !== ty) return false;
+    if (from && r.sub.slice(0, 10) < from) return false; if (to && r.sub.slice(0, 10) > to) return false; return true;
+  }).sort(function (a, b) { return tab === '待审核' ? (a.sub < b.sub ? -1 : 1) : ((b.done || b.sub) < (a.done || a.sub) ? -1 : 1); });
+  document.getElementById('th-time').textContent = tab === '待审核' ? '提交时间 ↑' : '提交时间';
+  if (!rows.length) {
+    if (kw || ty || from || to) { Proto.setState('filterempty'); return; }
+    document.querySelector('#ps-empty .ps-title').textContent = '暂无' + (tab || '') + '的入驻申请'; Proto.setState('empty'); return;
+  }
+  if (Proto.state() === 'filterempty') Proto.setState('normal');
+  document.getElementById('rows').innerHTML = rows.map(function (r) {
+    return '<tr><td class="nm">' + r.shop + '</td><td>' + r.type + '</td><td>' + r.ent + '</td><td>' + r.cat + '</td><td>' + r.man + '<div class="meta">' + Proto.maskPhone(r.ph) + '</div></td>' +
+      '<td class="nowrap">' + r.sub + '</td><td>第 ' + r.times + ' 次提交' + (r.last ? '<div class="meta">上次驳回：' + r.last + '</div>' : '') + '</td>' +
+      '<td><span class="tag' + (r.st === '已驳回' ? ' tag-dark' : '') + '">' + r.st + '</span>' + (r.done ? '<div class="meta">' + r.done + '</div>' : '') + (r.why ? '<div class="meta">原因：' + r.why + '</div>' : '') + '</td>' +
+      '<td class="ops"><a href="' + r.link + '">' + (r.st === '待审核' ? '审核' : '查看') + '</a></td></tr>';
+  }).join('');
+  document.getElementById('total').textContent = '共 ' + rows.length + ' 条';
+}
+function check() { var bad = v('f-from') && v('f-to') && v('f-from') > v('f-to'); document.getElementById('date-err').style.display = bad ? 'block' : 'none'; return !bad; }
+function resetF() { ['f-kw', 'f-type', 'f-from', 'f-to'].forEach(function (id) { document.getElementById(id).value = ''; }); check(); Proto.setState('normal'); render(); }
+document.getElementById('btn-q').addEventListener('click', function () { if (!check()) return; Proto.setState('normal'); render(); });
+document.getElementById('btn-r').addEventListener('click', resetF);
+document.addEventListener('click', function (e) { var b = e.target.closest('[data-tab]'); if (!b) return; tab = b.getAttribute('data-tab'); Proto.setState('normal'); render(); });
+Proto.init({
+  end: 'ops',
+  id: 'PG-220', name: '入驻审核列表', reqs: 'REQ-040；REQ-039-AC1', sprint: 'S3',
+  nav: 'PG-220',
+  states: ['normal', 'loading', ['empty', '空数据'], ['filterempty', '筛选无结果'], ['error', '加载失败'], 'noauth'],
+  onState: function (s) { if (s === 'normal') setTimeout(render, 0); }
+});
+render();
+</script>
+</body>
+</html>

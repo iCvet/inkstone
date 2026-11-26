@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PG-003 搜索结果页 — 砚台文化电商平台</title>
+<!-- 分包 A · buyer-trade V0.1（2026-11-21）。说明见 docs/02-ux/pages/buyer-trade.md「PG-003 搜索结果页」。
+     地址参数：#q=关键词（1–30 字）、cat=yan|tea|desk、min / max（元）、stone=端石|歙石|洮河石|澄泥|乌金石|其他、type=u|s、avail=1、sort=rel|time|asc|desc、page=N -->
+<link rel="stylesheet" href="assets/proto.css">
+<link rel="stylesheet" href="assets/buyer-widgets.css">
+<style>
+  .sr-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+  .sr-head h1 { margin: 0; font-size: 18px; word-break: break-all; }
+  .m-search { display: flex; gap: 0; margin-bottom: 10px; }
+  .m-search input { flex: 1; min-width: 0; height: 40px; border: 1px solid #333; border-right: 0; padding: 0 10px; font: 15px var(--font); }
+  .m-search button { height: 40px; border: 1px solid #333; background: #333; color: #fff; padding: 0 14px; font: 15px var(--font); }
+  .m-search input.is-err { border-width: 2px; }
+  .filter-bar .fg { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .filter-bar select.ipt { width: auto; min-width: 120px; }
+  .price-ipt { width: 88px !important; }
+  .price-err { width: 100%; }
+  .sort-bar { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; background: #fff; border: 1px solid var(--c-line); border-radius: var(--radius); padding: 6px 10px; margin-bottom: 12px; font-size: 13px; }
+  .sort-bar button { border: 1px solid transparent; background: none; padding: 3px 10px; cursor: pointer; font: 13px var(--font); border-radius: 2px; }
+  .sort-bar button.on { border-color: #000; font-weight: bold; }
+  .sort-bar .m-filter-btn { margin-left: auto; }
+  @container device (max-width: 767px) {
+    .filter-bar { display: none; flex-direction: column; align-items: stretch; }
+    .filter-bar.m-open { display: flex; }
+    .filter-bar .fg { display: flex; flex-wrap: wrap; }
+    .filter-bar select.ipt { flex: 1; }
+    .price-ipt { flex: 1; width: auto !important; }
+    .sort-bar button { padding: 3px 6px; }
+  }
+</style>
+</head>
+<body>
+<div class="device"><div class="device-scroll">
+  <div id="shell-header"></div>
+
+  <main class="b-main">
+    <!-- 手机宽度：页内搜索框（页头只有「⌕」图标） -->
+    <form class="m-search m-only" data-act-form="search"><input name="q" maxlength="30" id="m-q" placeholder="搜索商品名称、石种、题材、店铺"><button type="submit">搜索</button></form>
+
+    <div class="sr-head" data-state="normal empty xss"><h1 id="sr-title">「端」的搜索结果</h1><span class="small weak" id="sr-count">共 0 件</span></div>
+
+    <div data-state="normal empty xss">
+      <!-- 筛选（REQ-006 规则 2，多个条件取交集）；手机宽度点「筛选」展开 -->
+      <div class="filter-bar" id="filters">
+        <span class="fg"><label>类目</label><select class="ipt" data-f="cat"><option value="">全部</option><option value="yan">砚台</option><option value="tea">石茶盘（茶海）</option><option value="desk">案头摆件</option></select></span>
+        <span class="fg"><label>石种</label><select class="ipt" data-f="stone"><option value="">全部</option><option>端石</option><option>歙石</option><option>洮河石</option><option>澄泥</option><option>乌金石</option><option>其他</option></select></span>
+        <span class="fg"><label>类型</label><select class="ipt" data-f="type"><option value="">全部</option><option value="u">孤品</option><option value="s">标准品</option></select></span>
+        <span class="fg" id="price-grp"><label>价格</label><input class="ipt price-ipt" id="f-min" inputmode="decimal" placeholder="最低价"> — <input class="ipt price-ipt" id="f-max" inputmode="decimal" placeholder="最高价"> 元 <button class="btn btn-sm" id="f-price">确定</button><span class="form-err price-err" id="price-err"></span></span>
+        <label class="check"><input type="checkbox" data-f="avail"><span>只看可购买</span></label>
+        <a class="btn btn-sm btn-text" id="f-reset">重置筛选</a>
+      </div>
+      <div class="sort-bar">
+        <button data-sort="rel" class="on">相关度</button><button data-sort="time">上架时间</button><button data-sort="asc">价格从低到高</button><button data-sort="desc">价格从高到低</button>
+        <button class="btn btn-sm m-only m-filter-btn" id="m-filter">筛选</button>
+      </div>
+
+      <div class="grid" id="grid"></div>
+      <div class="pager d-only" id="pager"></div>
+      <div class="load-more m-only" id="load-more"></div>
+
+      <!-- 无结果（REQ-006 异常与边界）：带关键词打开导购（PG-040 prefill） -->
+      <div class="ps hidden" id="noresult"><div class="ps-ico">?</div><div class="ps-title">未找到相关商品</div><div class="ps-desc" id="noresult-desc">换个关键词，或者让 AI 导购帮您找</div>
+        <div class="ps-actions"><button class="btn btn-primary" id="ask-guide">让 AI 导购帮你找</button></div>
+        <div class="anno mt8">点击后打开导购面板，并把当前关键词带入输入框（不自动发送，REQ-006-AC3）</div></div>
+
+      <div class="anno anno-block mt16">匹配范围：商品名称、石种、商品文化档案「雕刻题材」（只匹配生效版本）、店铺名称（REQ-006 规则 1）。示例：<a href="#q=端&min=500&max=2000&type=u">搜「端」+ 500–2000 元 + 孤品</a>（REQ-006-AC2）、<a href="#q=蝙蝠">搜「蝙蝠」</a>（REQ-006-AC1，命中 3 件题材含蝙蝠的商品）、<a href="#q=端&min=2000&max=500">最低价高于最高价</a>（REQ-006-AC4）。有关键词时默认「相关度」排序；切换筛选或排序回到第 1 页。展示范围同类目页（已售出孤品、已下架商品、冻结店铺商品不出现）。</div>
+    </div>
+
+    <div data-state="loading"><div class="sk w40 h40"></div><div class="sk h40"></div><div class="grid"><div class="sk" style="height:240px"></div><div class="sk" style="height:240px"></div><div class="sk" style="height:240px"></div><div class="sk" style="height:240px"></div></div></div>
+    <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">网络或服务异常，请稍后重试</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+  </main>
+
+  <div id="shell-footer"></div>
+</div></div>
+
+<script src="assets/proto.js"></script>
+<script src="assets/buyer-widgets.js"></script>
+<script>
+/* [名称, 最低价, 类目, 类型(1 孤品 / 0 标准品单价 / 2 多规格), 状态, 石种, 生效档案雕刻题材, 店铺]，按上架时间从新到旧 */
+var RAW = [
+  ['端溪麻子坑 蝠寿双全随形砚', 6800, 'yan', 1, '', '端石', '五福捧寿（蝙蝠、寿桃）', '墨石斋'], ['端石 · 卧牛镇纸', 1680, 'desk', 1, '', '端石', '卧牛', '墨石斋'],
+  ['乌金石 · 云龙随形茶盘', 4600, 'tea', 1, '', '乌金石', '云龙', '青石居'], ['歙石 · 金星罗纹门字砚', 280, 'yan', 2, '', '歙石', '素池', '青石居'],
+  ['端溪坑仔岩 · 青花荷叶砚', 12800, 'yan', 1, '', '端石', '荷叶', '墨石斋'], ['端石 · 松鹤延年山子', 2980, 'desk', 1, '', '端石', '松鹤延年', '墨石斋'],
+  ['端石 · 𠮷羊铭门字砚', 1980, 'yan', 1, '', '端石', '砚铭「𠮷羊」', '墨石斋'], ['乌金石 · 荷塘清趣储水茶盘 600×400', 1280, 'tea', 2, '', '乌金石', '荷塘清趣', '青石居'],
+  ['端石 · 远山笔山', 580, 'desk', 1, '', '端石', '远山', '墨石斋'], ['端石 · 云蝠纹门字砚', 2180, 'yan', 1, '', '端石', '云蝠纹（蝙蝠、祥云）', '墨石斋'],
+  ['歙石 · 眉纹抄手砚', 1580, 'yan', 1, '', '歙石', '素面', '青石居'], ['洮河石 · 绿漪云纹砚', 2360, 'yan', 1, '', '洮河石', '云纹', '青石居'],
+  ['端石 · 福禄寿三星摆件', 3380, 'desk', 1, '', '端石', '福禄寿三星（蝙蝠、鹿、寿桃）', '墨石斋'], ['澄泥 · 仿汉瓦当砚', 420, 'yan', 0, '', '澄泥', '瓦当', '青石居'],
+  ['端石 · 鱼跃龙门随形砚', 5200, 'yan', 1, 'locked', '端石', '鱼跃龙门', '墨石斋'], ['乌金石 · 竹韵排水茶盘 800×500', 1680, 'tea', 2, '', '乌金石', '竹韵', '青石居'],
+  ['端石 · 素面淌池砚（习字款）', 168, 'yan', 2, '', '端石', '素面', '墨石斋'], ['歙石 · 鱼子纹长方砚', 980, 'yan', 1, '', '歙石', '素面', '青石居'],
+  ['端石 · 石眼荷塘砚', 8600, 'yan', 1, '', '端石', '荷塘', '墨石斋'], ['端石 · 竹节镇纸（一对）', 260, 'desk', 2, '', '端石', '竹节', '墨石斋'],
+  ['端石 · 灵芝随形砚', 2680, 'yan', 1, '', '端石', '灵芝', '墨石斋'], ['端石 · 山水纹茶盘', 7800, 'tea', 1, '', '端石', '山水', '墨石斋'],
+  ['澄泥 · 蟾蜍砚', 1260, 'yan', 1, '', '澄泥', '蟾蜍', '青石居'], ['歙石 · 龙尾山水砚', 3200, 'yan', 1, '', '歙石', '山水', '青石居'],
+  ['歙石 · 荷叶笔舔', 360, 'desk', 2, '', '歙石', '荷叶', '青石居'], ['端石 · 八寸平板砚（书法练习）', 128, 'yan', 0, '', '端石', '素面', '墨石斋'],
+  ['洮河石 · 鸭头绿蝉形砚', 4200, 'yan', 1, '', '洮河石', '蝉', '青石居'], ['乌金石 · 莲叶干泡台', 1080, 'tea', 1, '', '乌金石', '莲叶', '青石居'],
+  ['歙石 · 圆形太平有象砚', 1880, 'yan', 1, '', '歙石', '太平有象', '青石居'], ['端石 · 书卷砚', 3960, 'yan', 1, '', '端石', '书卷', '墨石斋'],
+  ['澄泥 · 鹅形砚（入门款）', 236, 'yan', 0, 'soldout', '澄泥', '鹅', '青石居'], ['歙石 · 罗纹小茶盘', 680, 'tea', 0, 'soldout', '歙石', '素面', '青石居'],
+  ['歙石 · 金晕椭圆砚', 1350, 'yan', 1, '', '歙石', '素面', '青石居'], ['端石 · 松竹梅三友砚', 4880, 'yan', 1, '', '端石', '岁寒三友', '墨石斋'],
+  ['歙石 · 学生习字砚（四寸）', 98, 'yan', 2, '', '歙石', '素面', '青石居'], ['端石 · 瓜瓞绵绵随形砚', 6280, 'yan', 1, '', '端石', '瓜瓞绵绵', '墨石斋'],
+  ['歙石 · 水波纹随形砚', 1460, 'yan', 1, '', '歙石', '水波', '青石居']
+];
+var DATA = RAW.map(function (r, i) { return { n: r[0], p: r[1], cat: r[2], u: r[3] === 1, m: r[3] === 2, st: r[4], stone: r[5], theme: r[6], shop: r[7], t: i }; });
+var SIZE = 20, mLoaded = 1, $ = Proto.$, $$ = Proto.$$;
+function href(p) {
+  if (p.st === 'locked') return 'PG-004-product-detail.html#state=locked';
+  if (p.st === 'soldout') return 'PG-004-product-detail.html#state=soldout';
+  if (!p.u && p.n.indexOf('金星罗纹') >= 0) return 'PG-004-product-detail.html#state=standard';
+  return 'PG-004-product-detail.html';
+}
+function card(p) {
+  return '<a class="p-card' + (p.st ? ' is-dim' : '') + '" href="' + href(p) + '">' + (p.u ? '<span class="tag tag-dark corner">孤品</span>' : '') +
+    (p.st === 'locked' ? '<span class="tag tag-dark status">已被拍下</span>' : p.st === 'soldout' ? '<span class="tag tag-dark status">已售罄</span>' : '') +
+    '<div class="img-ph"><span>主图</span></div><div class="bd"><div class="nm clamp2">' + Proto.esc(p.n) + '</div><div class="pr">' + Proto.money(p.p) + (p.m ? ' 起' : '') + '</div></div></a>';
+}
+function isNarrow() { var v = $('.device-view') || $('.device'); return v && v.clientWidth < 768; }
+function score(p, q) { return (p.n.indexOf(q) >= 0 ? 4 : 0) + (p.stone.indexOf(q) >= 0 ? 2 : 0) + (p.theme.indexOf(q) >= 0 ? 2 : 0) + (p.shop.indexOf(q) >= 0 ? 1 : 0); }
+function render() {
+  var P = Proto.params(), q = (P.q || '').slice(0, 30), sort = P.sort || 'rel';
+  var min = P.min === undefined || P.min === '' ? null : +P.min, max = P.max === undefined || P.max === '' ? null : +P.max;
+  /* 筛选控件回显 */
+  $$('[data-f]').forEach(function (el) { var k = el.getAttribute('data-f'); if (el.type === 'checkbox') el.checked = P[k] === '1'; else el.value = P[k] || ''; });
+  $('#f-min').value = min === null ? '' : P.min; $('#f-max').value = max === null ? '' : P.max;
+  $$('.b-search input, #m-q').forEach(function (i) { i.value = q; });
+  var priceBad = min !== null && max !== null && min > max;
+  $('#price-err').textContent = priceBad ? '最低价不能高于最高价' : ''; $('#price-grp').classList.toggle('has-err', priceBad);
+  var list = DATA.filter(function (p) {
+    if (!score(p, q)) return false;
+    if (P.cat && p.cat !== P.cat) return false;
+    if (P.stone && p.stone !== P.stone) return false;
+    if (P.type === 'u' && !p.u) return false; if (P.type === 's' && p.u) return false;
+    if (P.avail === '1' && p.st) return false;   /* 只看可购买：排除已锁定和已售罄 */
+    if (!priceBad && min !== null && p.p < min) return false;
+    if (!priceBad && max !== null && p.p > max) return false;
+    return true;
+  });
+  list.sort(function (a, b) { return sort === 'asc' ? a.p - b.p || a.t - b.t : sort === 'desc' ? b.p - a.p || a.t - b.t : sort === 'time' ? a.t - b.t : score(b, q) - score(a, q) || a.t - b.t; });
+  $$('[data-sort]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-sort') === sort); });
+  $('#sr-title').textContent = '「' + q + '」的搜索结果';     /* 特殊字符按普通文本显示，不执行脚本 */
+  $('#sr-count').textContent = '共 ' + list.length + ' 件';
+  var pages = Math.max(1, Math.ceil(list.length / SIZE)), page = Math.min(Math.max(1, +P.page || 1), pages);
+  var shown = isNarrow() ? list.slice(0, mLoaded * SIZE) : list.slice((page - 1) * SIZE, page * SIZE);
+  $('#grid').innerHTML = shown.map(card).join('');
+  $('#noresult').classList.toggle('hidden', list.length > 0);
+  $('#noresult-desc').textContent = '换个关键词，或者让 AI 导购帮您找「' + q + '」';
+  var pg = '<span class="weak">共 ' + list.length + ' 条</span><a class="' + (page <= 1 ? 'is-disabled' : '') + '" data-page="' + (page - 1) + '">上一页</a>';
+  for (var i = 1; i <= pages; i++) pg += '<a class="' + (i === page ? 'on' : '') + '" data-page="' + i + '">' + i + '</a>';
+  $('#pager').innerHTML = list.length ? pg + '<a class="' + (page >= pages ? 'is-disabled' : '') + '" data-page="' + (page + 1) + '">下一页</a>' : '';
+  $('#load-more').innerHTML = !list.length ? '' : mLoaded * SIZE < list.length ? '<a data-more>上滑加载更多</a>' : '没有更多了';
+}
+function setF(k, v) { Proto.setParam(k, v === '' || v === null || v === false ? null : v); Proto.setParam('page', null); mLoaded = 1; render(); }
+document.addEventListener('change', function (e) { var el = e.target.closest('[data-f]'); if (el) setF(el.getAttribute('data-f'), el.type === 'checkbox' ? (el.checked ? '1' : null) : el.value); });
+/* 金额输入只允许数字和最多 2 位小数（ux-spec 6.5） */
+document.addEventListener('input', function (e) {
+  if (e.target.id !== 'f-min' && e.target.id !== 'f-max') return;
+  var v = e.target.value.replace(/[^\d.]/g, ''), parts = v.split('.');
+  if (parts.length > 2) v = parts[0] + '.' + parts.slice(1).join('');
+  if (/\.\d{3,}$/.test(v)) { v = v.replace(/(\.\d{2})\d+$/, '$1'); Proto.toast('金额最多两位小数', 'err'); }
+  e.target.value = v;
+});
+document.addEventListener('click', function (e) {
+  if (e.target.closest('#f-price')) {
+    var a = $('#f-min').value.trim(), b = $('#f-max').value.trim();
+    if (a !== '' && b !== '' && +a > +b) { $('#price-err').textContent = '最低价不能高于最高价'; $('#price-grp').classList.add('has-err'); return; }   /* 不执行筛选，结果不变 */
+    Proto.setParam('min', a || null); Proto.setParam('max', b || null); Proto.setParam('page', null); mLoaded = 1; render(); return;
+  }
+  if (e.target.closest('#f-reset')) { ['cat', 'stone', 'type', 'avail', 'min', 'max', 'page'].forEach(function (k) { Proto.setParam(k, null); }); mLoaded = 1; render(); return; }
+  if (e.target.closest('#m-filter')) { $('#filters').classList.toggle('m-open'); return; }
+  if (e.target.closest('#ask-guide')) { BuyerWidgets.guide.open({ prefill: Proto.param('q') || '' }); return; }
+  var s = e.target.closest('[data-sort]'); if (s) { Proto.setParam('sort', s.getAttribute('data-sort') === 'rel' ? null : s.getAttribute('data-sort')); Proto.setParam('page', null); mLoaded = 1; render(); return; }
+  var a2 = e.target.closest('[data-page]'); if (a2 && !a2.classList.contains('is-disabled')) { Proto.setParam('page', a2.getAttribute('data-page')); render(); $('.device-scroll').scrollTop = 0; return; }
+  if (e.target.closest('[data-more]')) { $('#load-more').textContent = '加载中…'; setTimeout(function () { mLoaded++; render(); }, 600); }
+});
+window.addEventListener('hashchange', function () { mLoaded = 1; render(); });
+Proto.init({
+  end: 'buyer',
+  id: 'PG-003', name: '搜索结果页', reqs: 'REQ-006；REQ-016（无结果时带关键词打开导购）', sprint: 'S2',
+  nav: '',
+  states: [['normal', '正常（搜「端」）'], ['empty', '空数据（无结果）'], ['xss', '特殊字符关键词'], 'loading', 'error'],
+  guide: null,
+  onState: function (s) {
+    var q = Proto.param('q');
+    if (s === 'empty') Proto.setParam('q', '量子计算机');
+    else if (s === 'xss') Proto.setParam('q', '<script>alert(1)</script>');
+    else if (s === 'normal' && (!q || q === '量子计算机' || q.indexOf('<') >= 0)) Proto.setParam('q', '端');
+    if (document.getElementById('grid') && Proto.$('.b-header')) render();
+  },
+  onReady: function () { if (!Proto.param('q')) Proto.setParam('q', '端'); render(); }
+});
+</script>
+</body>
+</html>

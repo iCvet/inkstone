@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PG-1xx 页面名称 — 商家后台原型模板</title>
+<!--
+  ============================ 商家后台页面模板 V0.1 ============================
+  用法（复制后改名为 PG-1xx-英文短名.html）：
+  1. 改 <title> 和 Proto.init 的 id / name / reqs / sprint / nav / states。nav 填本页所属菜单项的页面编号
+     （如订单详情 PG-121 属于「订单管理」，nav 填 'PG-120'）。
+  2. 顶栏、左侧菜单、原型标注条由 assets/proto.js 生成（菜单项与链接定义在 Proto.NAV.merchant，不要手写）。
+  3. 标注条「店铺」切换：营业中 / 已冻结 / 入驻申请人。页面用 Proto.mstate() 读取，按 ux-spec 6.10 处理：
+     已冻结 → 顶部自动出现冻结提示条，写操作按钮置灰并说明原因；入驻申请人 → 菜单只剩「入驻申请」，其他页面显示无权限态。
+  4. 后台只做桌面宽屏（≥ 1280px），不需要手机布局。
+  5. 列表页结构：.a-head（标题 + 主操作）→ .filter-bar（筛选）→ .tbl-wrap > table.tbl → .pager。
+  6. 需要填写原因的危险操作用 data-confirm + data-reason（默认 5–500 字），或调用 Proto.confirm({ reason:{…} })。
+  7. 示例数据取 ux-spec 6.13（V0.3 起为唯一来源，含墨石斋结算记录与 S-A / S-B / S-C 快照），跨分包文案取 5.7.1～5.7.9，
+     操作人写法取 6.17；受 CHG-002 影响的控件旁加 <span class="anno">待 CHG-002</span>。
+  ===========================================================================
+-->
+<link rel="stylesheet" href="assets/proto.css">
+<style>
+  /* 页面私有样式 */
+</style>
+</head>
+<body>
+<div id="shell-top"></div>
+<nav id="shell-side"></nav>
+
+<main class="a-main">
+  <div class="a-crumb"><a href="PG-104-merchant-home.html">首页</a> / 模板示例</div>
+  <div class="a-head"><h1>模板示例：商品列表（示意）</h1><div class="row"><a class="btn btn-primary" href="PG-111-unique-edit.html">发布孤品</a><span class="anno">主操作放右上角</span></div></div>
+
+  <div data-state="normal empty">
+    <div class="tabs"><a class="on">全部</a><a>在售</a><a>已锁定</a><a>已售出</a><a>已下架</a><a>违规下架</a><a>草稿</a></div>
+    <div class="filter-bar">
+      <label>商品名称</label><input class="ipt ipt-sm" placeholder="输入关键词">
+      <label>类型</label><select class="ipt ipt-sm"><option>全部</option><option>孤品</option><option>标准品</option></select>
+      <label>上架时间</label><input class="ipt ipt-sm" value="2026-11-01"> 至 <input class="ipt ipt-sm" value="2026-11-21">
+      <button class="btn btn-primary">查询</button><button class="btn">重置</button>
+    </div>
+  </div>
+
+  <div class="tbl-wrap" data-state="normal">
+    <table class="tbl">
+      <thead><tr><th>商品</th><th>类型</th><th class="num">价格</th><th>库存</th><th>状态</th><th>上架时间</th><th>操作</th></tr></thead>
+      <tbody>
+        <tr><td>端溪麻子坑 蝠寿双全随形砚</td><td>孤品</td><td class="num">¥6,800.00</td><td>1</td><td><span class="tag">在售</span></td><td>2026-11-18 10:12:40</td>
+          <td class="ops"><a href="PG-111-unique-edit.html">编辑</a><a data-confirm-title="确认下架？" data-confirm="下架后买家端不再展示该商品，可以重新上架。" data-confirm-ok="下架" data-after-toast="已下架">下架</a></td></tr>
+        <tr><td>端溪坑仔岩 · 青花荷叶砚</td><td>孤品</td><td class="num">¥12,800.00</td><td>1</td><td><span class="tag tag-dark">已锁定</span></td><td>2026-11-15 16:40:02</td>
+          <td class="ops"><a>编辑描述</a><span class="weak" title="商品已被拍下，无法修改">下架</span></td></tr>
+        <tr><td>歙石 · 金星罗纹门字砚</td><td>标准品</td><td class="num">¥360.00 起</td><td>42</td><td><span class="tag tag-weak">草稿</span></td><td>—</td>
+          <td class="ops"><a href="PG-112-standard-edit.html">编辑</a><a data-confirm-title="确认删除草稿？" data-confirm="删除后商品不可恢复。" data-confirm-ok="删除" data-danger data-after-toast="已删除">删除</a></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="pager" data-state="normal"><span class="weak">共 3 条，每页 20 条</span><a class="is-disabled">上一页</a><a class="on">1</a><a class="is-disabled">下一页</a></div>
+
+  <!-- 表单与带原因的确认示例 -->
+  <div class="card mt16" data-state="normal">
+    <div class="card-title">表单校验 / 带原因的确认示例</div>
+    <div class="form" id="demo-form">
+      <div class="form-row"><div class="lbl req">运单号</div><div class="ctl"><input class="ipt" maxlength="30" value="12AB" data-required="请填写运单号" data-pattern="^[A-Za-z0-9]{6,30}$" data-pattern-msg="运单号需为 6–30 位字母或数字"></div></div>
+      <div class="form-row"><div class="lbl"></div><div class="ctl row">
+        <button class="btn btn-primary" onclick="if(!Proto.validate('#demo-form').length){Proto.toast('已发货','ok')}">确认发货</button>
+        <button class="btn" data-confirm-title="拒绝售后申请" data-confirm="拒绝后该售后单结束，买家可在售后期内修改后重新申请。" data-reason="拒绝理由" data-confirm-ok="确认拒绝" data-danger data-after-toast="已拒绝">拒绝（需填写理由）</button>
+      </div></div>
+    </div>
+  </div>
+
+  <!-- 四态 -->
+  <div data-state="loading"><div class="tbl-wrap" style="padding:12px 16px"><div class="sk w40"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk w60"></div></div></div>
+  <div class="ps" data-state="empty"><div class="ps-ico">空</div><div class="ps-title">暂无商品</div><div class="ps-desc">发布第一件孤品，并为它撰写文化档案</div><div class="ps-actions"><a class="btn btn-primary" href="PG-111-unique-edit.html">发布孤品</a></div></div>
+  <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">请检查网络后重试</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+  <div class="ps" data-state="noauth"><div class="ps-ico">锁</div><div class="ps-title">暂不能使用该功能</div><div class="ps-desc">入驻申请审核通过后开通（入驻申请人）；或店铺已冻结，冻结期间不能使用该功能</div><div class="ps-actions"><a class="btn" href="PG-104-merchant-home.html">返回首页</a></div></div>
+</main>
+
+<script src="assets/proto.js"></script>
+<script>
+Proto.init({
+  end: 'merchant',
+  id: 'PG-1xx', name: '商家后台页面模板', reqs: 'REQ-xxx', sprint: '—',
+  nav: 'PG-110',
+  states: ['normal', 'loading', 'empty', 'error', 'noauth']
+});
+</script>
+</body>
+</html>

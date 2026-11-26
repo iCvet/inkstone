@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PG-141 结算记录详情（本店） — 商家后台原型</title>
+<!-- 分包 C · merchant  V0.2（2026-11-25）。说明见 docs/02-ux/pages/merchant.md「PG-141」。Sprint 2。记录、快照与批次按 ux-spec 6.13.4 / 6.13.6（字段口径以分册 D 0.4.1 为准）。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<style>
+  .st-box { display: flex; gap: 16px; align-items: flex-start; }
+  .st-box .big { font-size: 22px; font-weight: bold; }
+  .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+  .calc { font-size: 13px; background: var(--c-fill2); border: 1px solid var(--c-line2); padding: 8px 10px; margin-top: 10px; }
+  .kv dd b { font-size: 15px; }
+</style>
+</head>
+<body>
+<div id="shell-top"></div>
+<nav id="shell-side"></nav>
+
+<main class="a-main">
+  <div class="a-crumb"><a href="PG-104-merchant-home.html">首页</a> / <a href="PG-140-settlement.html">结算台账</a> / 结算记录详情</div>
+  <div class="a-head"><h1>结算记录详情 <span class="mono" id="h-no" style="font-size:16px"></span><span class="sprint">S2</span></h1><a class="btn" href="PG-140-settlement.html">返回结算台账</a></div>
+  <div class="notice-demo">结算台账仅记账，不发生真实打款</div>
+  <div class="notice-warn" id="fz-tip" style="display:none">店铺已冻结：本记录照常流转，但平台暂停对本店执行结算，解冻后恢复（REQ-042 规则 2f）。</div>
+
+  <div data-state="loading"><div class="card"><div class="sk h40 w40"></div><div class="sk w60"></div></div><div class="two"><div class="card"><div class="sk h120"></div></div><div class="card"><div class="sk h120"></div></div></div></div>
+  <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">请检查网络后重试</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+  <div class="ps" data-state="notfound"><div class="ps-ico">?</div><div class="ps-title">记录不存在</div><div class="ps-desc">结算记录号可能有误，或不属于本店</div><div class="ps-actions"><a class="btn btn-primary" href="PG-140-settlement.html">返回结算台账</a></div></div>
+  <div class="ps" data-state="noauth"><div class="ps-ico">锁</div><div class="ps-title">入驻申请审核通过后开通</div><div class="ps-desc">审核通过前，您只能查看和编辑入驻申请</div><div class="ps-actions"><a class="btn btn-primary" href="PG-103-settle-apply.html">查看入驻申请</a></div></div>
+
+  <div id="detail" data-state="normal g1sb g1over g1cancel guqin guqinsc shiyan chilong heyu"></div>
+</main>
+
+<script src="assets/proto.js"></script>
+<script>
+var MS = Proto.mstate();
+var SYS = '系统', OPS = '运营管理员（admin）';
+/* 基础记录（6.13.6）：记录号、订单号、商品、实付、确认收货时已退款、比例、生成 = 完成时间、预计可结算 */
+var REC = {
+  g1: { no: 'JS2026112114523001', ord: '2026112114351201', p: '端溪麻子坑 蝠寿双全随形砚', paid: 6800, rf0: 0, rate: '5%', gen: '2026-11-21 14:52:30', how: '买家确认', exp: '2026-11-28 14:52:30' },
+  guqin: { no: 'JS2026111816400801', ord: '2026111014102201', p: '端溪宋坑 · 古琴式砚', paid: 4200, rf0: 0, rate: '5%', gen: '2026-11-18 16:40:08', how: '买家确认', exp: '2026-11-25 16:40:08' },
+  shiyan: { no: 'JS2026111309401501', ord: '2026110614250801', p: '端溪梅花坑 · 石眼云月砚', paid: 5600, rf0: 0, rate: '5%', gen: '2026-11-13 09:40:15', how: '买家确认', exp: '2026-11-20 09:40:15' },
+  chilong: { no: 'JS2026111120053001', ord: '2026110418221501', p: '端石 · 螭龙纹长方砚', paid: 2700, rf0: 0, rate: '5%', gen: '2026-11-11 20:05:30', how: '买家确认', exp: '2026-11-18 20:05:30' },
+  heyu: { no: 'JS2026110711302001', ord: '2026103115204001', p: '端溪麻子坑 · 荷鱼随形砚', paid: 3800, rf0: 0, rate: '5%', gen: '2026-11-07 11:30:20', how: '买家确认', exp: '2026-11-14 11:30:20' }
+};
+var GEN = function (r, extra) { return [r.gen, SYS, '生成', '订单 ' + r.ord + ' 完成（' + r.how + '）；佣金比例 ' + r.rate + '（支付成功时快照）' + (extra || '')]; };
+var ADJ_GQ = ['2026-11-19 15:20:41', 'SH2026111910300001', 600, [4200, 210, 3990], [3600, 180, 3420]];   /* 以分册 D 为准：TK2026111915204101 */
+var ADJ_G1 = ['2026-11-29 10:05:35', 'SH2026112509300001', 6800, [6800, 340, 6460], [0, 0, 0]];
+var B_SC = ['PC2026113010000001', '墨石斋', 3, 11305, OPS, '2026-11-30 10:00:00', 'JS2026111816400801、JS2026111309401501、JS2026111120053001'];
+var B_HY = ['PC2026111910000001', '墨石斋', 1, 3610, OPS, '2026-11-19 10:00:00', 'JS2026110711302001'];
+/* 各状态 = 某条记录在某个快照下（6.13.4） */
+var ST = {
+  normal: { r: 'g1', ts: '2026-11-21 15:10:00（S-A）', st: '待结算', base: 6800, fee: 340, net: 6460,
+    desc: '冻结中，预计 2026-11-28 14:52:30 可结算（= 订单完成时间 + 7 天，即该订单售后截止时刻）。冻结期内售后退款成功时自动冲减（REQ-037 规则 3）。', logs: [GEN(REC.g1)] },
+  g1sb: { r: 'g1', ts: '2026-11-26 22:10:00（S-B）', st: '待结算', base: 6800, fee: 340, net: 6460,
+    desc: '冻结中；订单有进行中的售后 <a href="PG-123-aftersale-detail.html">SH2026112509300001</a>（待商家处理）。冻结期满时仍有进行中售后的，记录保持待结算，售后结束后立即重新判断（REQ-037 规则 2）。', logs: [GEN(REC.g1)] },
+  g1over: { r: 'g1', ts: '2026-11-28 15:00:00', st: '待结算', base: 6800, fee: 340, net: 6460,
+    desc: '冻结期已于 2026-11-28 14:52:30 届满，但有进行中的售后（SH2026112509300001 待商家收货），记录保持「待结算」；售后结束后立即重新判断（REQ-037 规则 2、AC3）。',
+    logs: [['2026-11-28 14:52:30', SYS, '冻结期满 · 保持待结算', '有进行中的售后 SH2026112509300001'], GEN(REC.g1)] },
+  g1cancel: { r: 'g1', ts: '2026-11-29 10:05:35 之后', st: '已取消', base: 0, fee: 0, net: 0, adj: [ADJ_G1],
+    desc: '订单已全部退款：退货退款 SH2026112509300001 成功后冲减 -¥6,800.00，结算基数为 ¥0.00，记录转为「已取消」（REQ-037 规则 3、AC6）。G1 不进入结算批次。',
+    logs: [['2026-11-29 10:05:35', SYS, '转为已取消', '结算基数为 ¥0.00'], ['2026-11-29 10:05:35', SYS, '冲减', '售后单 SH2026112509300001 退款 ¥6,800.00：结算基数 ¥6,800.00 → ¥0.00；佣金 ¥340.00 → ¥0.00；商家应得 ¥6,460.00 → ¥0.00'], ['2026-11-28 14:52:30', SYS, '冻结期满 · 保持待结算', '有进行中的售后 SH2026112509300001'], GEN(REC.g1)] },
+  guqin: { r: 'guqin', ts: '2026-11-26 22:10:00（S-B）', st: '可结算', base: 3600, fee: 180, net: 3420, adj: [ADJ_GQ], ready: '2026-11-25 16:40:08',
+    desc: '冻结期已满，可执行结算。该订单已过售后期，不会再发生退款和冲减（REQ-037 规则 5）。S-A（11-21）时本记录为「待结算 · 冻结中」。',
+    logs: [['2026-11-25 16:40:08', SYS, '转为可结算', '冻结期满，无进行中售后'], ['2026-11-19 15:20:41', SYS, '冲减', '售后单 SH2026111910300001 退款 ¥600.00（TK2026111915204101）：结算基数 ¥4,200.00 → ¥3,600.00；佣金 ¥210.00 → ¥180.00；商家应得 ¥3,990.00 → ¥3,420.00'], GEN(REC.guqin)] },
+  guqinsc: { r: 'guqin', ts: '2026-11-30 10:00:01（S-C）', st: '已结算', base: 3600, fee: 180, net: 3420, adj: [ADJ_GQ], ready: '2026-11-25 16:40:08', done: '2026-11-30 10:00:00', batch: B_SC,
+    desc: '已结算，不能撤销或修改（REQ-037 规则 5）。演示期未实际打款。',
+    logs: [['2026-11-30 10:00:00', OPS, '执行结算', '结算批次 PC2026113010000001（墨石斋 3 笔 ¥11,305.00）；演示期未实际打款'], ['2026-11-25 16:40:08', SYS, '转为可结算', '冻结期满，无进行中售后'], ['2026-11-19 15:20:41', SYS, '冲减', '售后单 SH2026111910300001 退款 ¥600.00（TK2026111915204101）：结算基数 ¥4,200.00 → ¥3,600.00；佣金 ¥210.00 → ¥180.00；商家应得 ¥3,990.00 → ¥3,420.00'], GEN(REC.guqin)] },
+  shiyan: { r: 'shiyan', ts: '2026-11-21 15:10:00（S-A）', st: '可结算', base: 5600, fee: 280, net: 5320, ready: '2026-11-20 09:40:15',
+    desc: '冻结期已满且无进行中售后（售后单 SH2026111510200001 已于 2026-11-15 撤销），可执行结算。S-C 时进入批次 PC2026113010000001。',
+    logs: [['2026-11-20 09:40:15', SYS, '转为可结算', '冻结期满，无进行中售后'], GEN(REC.shiyan)] },
+  chilong: { r: 'chilong', ts: '2026-11-21 15:10:00（S-A）', st: '可结算', base: 2700, fee: 135, net: 2565, ready: '2026-11-18 20:05:30',
+    desc: '冻结期已满，可执行结算。S-C 时进入批次 PC2026113010000001。',
+    logs: [['2026-11-18 20:05:30', SYS, '转为可结算', '冻结期满，无进行中售后'], GEN(REC.chilong)] },
+  heyu: { r: 'heyu', ts: '2026-11-21 15:10:00（S-A）', st: '已结算', base: 3800, fee: 190, net: 3610, ready: '2026-11-14 11:30:20', done: '2026-11-19 10:00:00', batch: B_HY,
+    desc: '已结算，不能撤销或修改（REQ-037 规则 5）。演示期未实际打款。',
+    logs: [['2026-11-19 10:00:00', OPS, '执行结算', '结算批次 PC2026111910000001（墨石斋 1 笔 ¥3,610.00）；演示期未实际打款'], ['2026-11-14 11:30:20', SYS, '转为可结算', '冻结期满，无进行中售后'], GEN(REC.heyu)] }
+};
+function m(n) { return Proto.money(n); }
+function render(s) {
+  var d = ST[s]; if (!d) return;
+  var r = REC[d.r], adjSum = (d.adj || []).reduce(function (a, x) { return a + x[2]; }, 0);
+  document.getElementById('h-no').textContent = r.no;
+  var h = '<div class="card"><div class="st-box"><div class="grow"><div class="big">' + d.st + '</div><div class="sub">' + d.desc + '</div>' +
+    (MS === 'frozen' && d.st === '可结算' ? '<div class="notice-warn mt8">店铺已冻结，暂停结算</div>' : '') + '<div class="small weak mt8">数据时点：' + d.ts + '</div></div></div></div>';
+  h += '<div class="two"><div class="card"><div class="card-title">结算信息</div><dl class="kv">' +
+    '<dt>结算记录号</dt><dd class="mono">' + r.no + '</dd><dt>订单号</dt><dd><a class="mono" href="PG-121-order-detail.html#no=' + r.ord + '">' + r.ord + '</a></dd><dt>店铺</dt><dd>墨石斋</dd><dt>商品</dt><dd>' + r.p + '</dd>' +
+    '<dt>完成时间 / 方式</dt><dd>' + r.gen + ' · ' + r.how + '</dd><dt>生成时间</dt><dd>' + r.gen + '（= 订单完成时间）</dd><dt>预计可结算时间</dt><dd>' + (d.st === '已取消' ? '—' : r.exp) + '</dd>' +
+    (d.ready ? '<dt>转为可结算</dt><dd>' + d.ready + '</dd>' : '') + (d.done ? '<dt>结算时间</dt><dd>' + d.done + '</dd>' : '') + '</dl></div>' +
+    '<div class="card"><div class="card-title">金额</div><dl class="kv">' +
+    '<dt>订单实付金额</dt><dd>' + m(r.paid) + '</dd><dt>确认收货时已退款</dt><dd>' + m(r.rf0) + '</dd><dt>冲减合计</dt><dd>' + (adjSum ? '-' + m(adjSum) + '（见调整明细）' : m(0)) + '</dd>' +
+    '<dt>结算基数</dt><dd><b>' + m(d.base) + '</b></dd><dt>佣金比例</dt><dd>' + r.rate + '（支付成功时快照）</dd><dt>佣金</dt><dd>' + m(d.fee) + '</dd><dt>商家应得</dt><dd><b>' + m(d.net) + '</b></dd></dl>' +
+    '<div class="calc">结算基数 = 订单实付 − 已退款（确认收货时已退款 + 冲减合计）；佣金 = 结算基数 × 佣金比例（四舍五入到分）；商家应得 = 结算基数 − 佣金（REQ-036 规则 2）</div></div></div>';
+  h += '<div class="card"><div class="card-title">调整明细</div>' + (d.adj ? '<table class="tbl"><thead><tr><th>调整时间</th><th>关联售后单</th><th class="num">退款金额</th><th class="num">调整前 基数 / 佣金 / 应得</th><th class="num">调整后 基数 / 佣金 / 应得</th></tr></thead><tbody>' +
+    d.adj.map(function (a) { return '<tr><td class="nowrap">' + a[0] + '</td><td><a class="mono" href="PG-123-aftersale-detail.html#state=refunded&sh=' + a[1] + '">' + a[1] + '</a></td><td class="num">-' + m(a[2]) + '</td><td class="num">' + a[3].map(m).join(' / ') + '</td><td class="num">' + a[4].map(m).join(' / ') + '</td></tr>'; }).join('') + '</tbody></table>'
+    : '<div class="small weak">暂无调整。记录处于待结算期间（含冻结期满后因进行中售后而保持待结算的时段）发生退款时，系统自动冲减并在此生成明细（REQ-037 规则 3）。</div>') + '</div>';
+  h += '<div class="card"><div class="card-title">结算批次</div>' + (d.batch ? '<dl class="kv"><dt>批次号</dt><dd class="mono">' + d.batch[0] + '</dd><dt>店铺</dt><dd>' + d.batch[1] + '</dd><dt>笔数</dt><dd>' + d.batch[2] + '</dd><dt>金额</dt><dd>' + m(d.batch[3]) + '（批次内商家应得合计）</dd><dt>包含记录</dt><dd class="mono small">' + d.batch[6] + '</dd><dt>操作人</dt><dd>' + d.batch[4] + '</dd><dt>执行时间</dt><dd>' + d.batch[5] + '</dd><dt>打款</dt><dd><span class="tag tag-dash">演示期未实际打款</span></dd></dl>'
+    : '<div class="small weak">' + (d.st === '已取消' ? '记录已取消，不进入结算批次。' : '尚未结算。平台对「可结算」记录执行结算后，在此显示结算批次。') + '</div>') + '</div>';
+  h += '<div class="card"><div class="card-title">操作记录</div><table class="tbl"><thead><tr><th style="width:170px">时间</th><th style="width:170px">操作人</th><th style="width:170px">操作</th><th>说明</th></tr></thead><tbody>' +
+    d.logs.map(function (x) { return '<tr><td class="nowrap">' + x[0] + '</td><td>' + x[1] + '</td><td>' + x[2] + '</td><td>' + x[3] + '</td></tr>'; }).join('') + '</tbody></table></div>';
+  h += '<div class="anno anno-block">本页只读：没有新增、删除、修改金额的入口（REQ-036 规则 6）。同一记录在不同快照下的状态见标注条（G1：S-A 冻结中 → S-B 有进行中售后 → 11-28 期满保持待结算 → 11-29 冲减转已取消；古琴式砚：S-B 可结算 → S-C 已结算）。</div>';
+  document.getElementById('detail').innerHTML = h;
+}
+Proto.init({
+  end: 'merchant',
+  id: 'PG-141', name: '结算记录详情（本店）', reqs: 'REQ-037（规则 2、3、5、6）、REQ-036', sprint: 'S2',
+  nav: 'PG-140',
+  states: [['normal', 'G1 · 冻结中（S-A）'], ['g1sb', 'G1 · 有进行中售后（S-B）'], ['g1over', 'G1 · 期满保持待结算'], ['g1cancel', 'G1 · 冲减转已取消'], ['guqin', '古琴式砚 · 可结算（含冲减）'], ['guqinsc', '古琴式砚 · 已结算（S-C）'], ['shiyan', '石眼云月砚 · 可结算'], ['chilong', '螭龙纹长方砚 · 可结算'], ['heyu', '荷鱼随形砚 · 已结算'], ['notfound', '记录不存在'], 'loading', 'error', ['noauth', '无权限（入驻申请人）']],
+  onReady: function () { if (MS === 'applicant') Proto.setState('noauth'); if (MS === 'frozen') document.getElementById('fz-tip').style.display = ''; },
+  onState: function (s) { render(s); }
+});
+</script>
+</body>
+</html>

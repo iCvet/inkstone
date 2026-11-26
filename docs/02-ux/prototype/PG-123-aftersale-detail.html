@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PG-123 售后详情与处理 — 商家后台原型</title>
+<!-- 分包 C · merchant  V0.1（2026-11-21）。说明见 docs/02-ux/pages/merchant.md「PG-123」。Sprint 2。地址参数：#state=场景，#sh=售后单号（同场景的其他记录）。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<style>
+  .st-box { display: flex; gap: 16px; align-items: flex-start; }
+  .st-box .big { font-size: 22px; font-weight: bold; }
+  .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+  .policy { border: 2px solid #000; padding: 8px 12px; font-weight: bold; font-size: 13px; }
+  .imgs { display: flex; gap: 8px; flex-wrap: wrap; }
+  .imgs .img-ph { width: 96px; height: 96px; font-size: 11px; }
+  .addr-opt { display: block; border: 1px solid var(--c-line); border-radius: var(--radius); padding: 8px 10px; margin-bottom: 8px; cursor: pointer; }
+  .addr-opt input { margin-right: 6px; }
+  .modal .ipt { max-width: 100%; }
+  .dl { font-size: 15px; margin-top: 6px; }
+</style>
+</head>
+<body>
+<div id="shell-top"></div>
+<nav id="shell-side"></nav>
+
+<main class="a-main">
+  <div class="a-crumb"><a href="PG-104-merchant-home.html">首页</a> / <a href="PG-122-aftersales.html">售后管理</a> / 售后详情</div>
+  <div class="a-head"><h1>售后详情 <span class="mono" id="h-sh" style="font-size:16px"></span><span class="sprint">S2</span></h1><a class="btn" href="PG-122-aftersales.html">返回售后列表</a></div>
+
+  <div data-state="loading"><div class="card"><div class="sk h40 w40"></div><div class="sk w60"></div></div><div class="two"><div class="card"><div class="sk h120"></div></div><div class="card"><div class="sk h120"></div></div></div></div>
+  <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">请检查网络后重试</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+  <div class="ps" data-state="notfound"><div class="ps-ico">?</div><div class="ps-title">售后单不存在</div><div class="ps-desc">售后单号可能有误，或不属于本店</div><div class="ps-actions"><a class="btn btn-primary" href="PG-122-aftersales.html">返回售后列表</a></div></div>
+  <div class="ps" data-state="noauth"><div class="ps-ico">锁</div><div class="ps-title">入驻申请审核通过后开通</div><div class="ps-desc">审核通过前，您只能查看和编辑入驻申请</div><div class="ps-actions"><a class="btn btn-primary" href="PG-103-settle-apply.html">查看入驻申请</a></div></div>
+
+  <div id="detail" data-state="normal preship waitreturn waitrecv refunding refunded exception rejected revoked closed"></div>
+</main>
+
+<!-- PG-123-L1 同意售后（退货退款：确认退货地址） -->
+<div class="ov" id="agree-ov">
+  <div class="mask"></div>
+  <div class="modal" role="dialog">
+    <div class="modal-hd"><span>同意退货退款 · 确认退货地址</span><button class="x-btn" data-close>×</button></div>
+    <div class="modal-bd">
+      <p class="small">同意后买家可以看到所选退货地址，并需在 <b>7 天</b>内寄回（P-05，超时系统自动关闭）；收到退货后再确认退款。默认使用店铺默认退货地址（REQ-035 规则 2）。</p>
+      <label class="addr-opt"><input type="radio" name="ret" checked>梁砚生　13800000101<br><span class="small">广东省 肇庆市 端州区 宋城一路 12 号 墨石斋工作室</span> <span class="tag">默认</span></label>
+      <label class="addr-opt"><input type="radio" name="ret">梁砚生　13800000101<br><span class="small">广东省 肇庆市 高要区 金渡镇砚坑路 3 号 墨石斋仓库</span><span class="sprint">S3 多地址</span></label>
+      <div class="small weak">退货地址在「店铺信息」中维护（S3）；Sprint 2 的预置店铺带 1 个默认退货地址</div>
+    </div>
+    <div class="modal-ft"><button class="btn" data-close>取消</button><button class="btn btn-primary" onclick="agreeReturn(this)">确定</button></div>
+  </div>
+</div>
+
+<!-- PG-123-L2 拒绝售后 / 验货不通过 -->
+<div class="ov" id="reject-ov" data-static>
+  <div class="mask"></div>
+  <div class="modal" role="dialog">
+    <div class="modal-hd"><span id="rj-title">拒绝售后申请</span><button class="x-btn" data-close>×</button></div>
+    <div class="modal-bd">
+      <p class="small" id="rj-desc"></p>
+      <div class="form-v" id="rj-form">
+        <div class="form-row"><div class="lbl req" id="rj-lbl">拒绝理由</div><div class="ctl"><textarea class="ipt" id="rj-reason" rows="4" maxlength="500" data-counter placeholder="请写明拒绝的依据（5–500 字），买家可以看到"></textarea></div></div>
+        <div class="form-row"><div class="lbl" id="rj-vlbl">凭证图片</div><div class="ctl"><div class="upload-list" id="rj-imgs"></div><div class="form-tip" id="rj-vtip">选填；jpg / png，单张 ≤ 10MB，最多 6 张</div></div></div>
+      </div>
+    </div>
+    <div class="modal-ft"><button class="btn" data-close>取消</button><button class="btn btn-danger" onclick="doReject(this)">确认拒绝</button></div>
+  </div>
+</div>
+
+<script src="assets/proto.js"></script>
+<script>
+var MS = Proto.mstate();
+var B1 = ['砚友0001', '13800000001'], B2 = ['砚友0002', '13800000002'];
+var ADDR1 = '梁砚生 13800000101 · 广东省 肇庆市 端州区 宋城一路 12 号 墨石斋工作室';
+/* G1 售后单 SH2026112509300001 的完整操作记录（时间倒序，按 ux-spec 6.13.4） */
+var G1L = [['2026-11-29 10:05:35', '系统', '退款成功', '原路退回 ¥6,800.00 · 模拟支付 · 渠道退款单号 TK2026112910053501'], ['2026-11-29 10:05:33', '墨石斋', '确认收到退货', '验货通过'],
+  ['2026-11-27 16:20:11', '买家（砚友0001）', '填写退货物流', '顺丰速运 SF5555555555'], ['2026-11-27 09:05:12', '墨石斋', '同意售后', '退货退款；退货地址：' + ADDR1],
+  ['2026-11-26 21:30:00', '系统', '截止提醒', '已向商家发送「处理截止前 12 小时」站内提醒'], ['2026-11-25 09:30:00', '买家（砚友0001）', '申请售后', '修改后重新申请（原售后单 SH2026112310200001 已拒绝）：退货退款 · 商品破损或瑕疵 · ¥6,800.00 · 凭证 3 张']];
+var S = {
+  /* G1 主示例 SH2026112509300001（ux-spec 6.13.4 / 6.13.5）：S-B 待商家处理，之后各状态按故事线时间 */
+  normal: { sh: 'SH2026112509300001', no: '2026112114351201', os: '已完成', p: '端溪麻子坑 蝠寿双全随形砚', u: 1, paid: 6800, rf0: 0, b: B1, type: '退货退款', reason: '商品破损或瑕疵', amt: 6800, desc: '砚边靠近砚额处有一处磕损，约 3 毫米，收到时包装完好。补充了与包装一起拍摄的照片。', v: 3, t: '2026-11-25 09:30:00', st: '待商家处理', dl: ['处理截止', '2026-11-27 09:30:00', 40800], n: 2, prev: 'SH2026112310200001', conf: '2026-11-21 14:35:12', now: '2026-11-26 22:10:00（S-B）',
+    logs: G1L.slice(-2) },
+  waitrecv: { sh: 'SH2026112509300001', no: '2026112114351201', os: '已完成', p: '端溪麻子坑 蝠寿双全随形砚', u: 1, paid: 6800, rf0: 0, b: B1, type: '退货退款', reason: '商品破损或瑕疵', amt: 6800, desc: '砚边靠近砚额处有一处磕损，约 3 毫米，收到时包装完好。补充了与包装一起拍摄的照片。', v: 3, t: '2026-11-25 09:30:00', st: '待商家收货', dl: ['收货截止', '2026-12-07 16:20:11', 782411], n: 2, prev: 'SH2026112310200001', conf: '2026-11-21 14:35:12', now: '2026-11-28 15:00:00', ret: ADDR1, rship: ['顺丰速运', 'SF5555555555', '2026-11-27 16:20:11'],
+    after: '结算记录 JS2026112114523001 的冻结期已于 2026-11-28 14:52:30 届满，因本售后进行中保持「待结算」。', logs: G1L.slice(-4) },
+  refunding: { sh: 'SH2026112509300001', no: '2026112114351201', os: '已完成', p: '端溪麻子坑 蝠寿双全随形砚', u: 1, paid: 6800, rf0: 0, b: B1, type: '退货退款', reason: '商品破损或瑕疵', amt: 6800, desc: '砚边靠近砚额处有一处磕损，约 3 毫米，收到时包装完好。补充了与包装一起拍摄的照片。', v: 3, t: '2026-11-25 09:30:00', st: '退款中', n: 2, prev: 'SH2026112310200001', conf: '2026-11-21 14:35:12', now: '2026-11-29 10:05:34', ret: ADDR1, rship: ['顺丰速运', 'SF5555555555', '2026-11-27 16:20:11'],
+    logs: G1L.slice(-5) },
+  refunded: { sh: 'SH2026112509300001', no: '2026112114351201', os: '已关闭', p: '端溪麻子坑 蝠寿双全随形砚', u: 1, paid: 6800, rf0: 0, b: B1, type: '退货退款', reason: '商品破损或瑕疵', amt: 6800, desc: '砚边靠近砚额处有一处磕损，约 3 毫米，收到时包装完好。补充了与包装一起拍摄的照片。', v: 3, t: '2026-11-25 09:30:00', st: '已退款', n: 2, prev: 'SH2026112310200001', conf: '2026-11-21 14:35:12', now: '2026-11-29 10:05:35', ret: ADDR1, rship: ['顺丰速运', 'SF5555555555', '2026-11-27 16:20:11'], refund: ['2026-11-29 10:05:35', 6800, '模拟支付', 'TK2026112910053501'],
+    after: '退货退款完成：订单已关闭（全部退款）；孤品 G1 转为「已下架」，请确认实物在手后再重新上架（REQ-035-AC3）；结算记录 JS2026112114523001 冲减 -¥6,800.00 后转为「已取消」（REQ-037-AC6）。', logs: G1L },
+  /* 发货前退款：蕉叶白 SH2026112111300001 在 T1（2026-11-21 14:36:00）的状态；S-B 时已由系统自动同意并退款（见「已退款」#sh=） */
+  preship: { sh: 'SH2026112111300001', no: '2026112110582001', os: '待发货', p: '端溪老坑 · 蕉叶白随形砚', u: 1, paid: 3680, rf0: 0, b: B2, type: '仅退款', reason: '其他（发货前退款）', amt: 3680, desc: '拍错了，想换一方', v: 0, t: '2026-11-21 11:30:00', st: '待商家处理', dl: ['处理截止', '2026-11-23 11:30:00', 161640], n: 1, conf: '2026-11-21 10:58:20', now: '2026-11-21 14:36:00（T1）', pre: 1, chg: 1,
+    logs: [['2026-11-21 11:30:00', '买家（砚友0002）', '申请售后', '仅退款（发货前退款）· 其他 · ¥3,680.00']] },
+  /* 待买家退货：卧牛镇纸 SH2026112609300001（6.13.5） */
+  waitreturn: { sh: 'SH2026112609300001', no: '2026112418201145', os: '已发货', p: '端石 · 卧牛镇纸', u: 1, paid: 1680, rf0: 0, b: B1, type: '退货退款', reason: '商品与描述不符', amt: 1680, desc: '镇纸底部有明显的胶补痕迹，商品详情没有说明。', v: 2, t: '2026-11-26 09:30:00', st: '待买家退货', dl: ['寄回截止', '2026-12-03 15:12:40', 579760], n: 1, conf: '2026-11-24 18:20:11', now: '2026-11-26 22:10:00（S-B）', ret: ADDR1,
+    logs: [['2026-11-26 15:12:40', '墨石斋', '同意售后', '退货退款；退货地址：' + ADDR1], ['2026-11-26 09:30:00', '买家（砚友0001）', '申请售后', '退货退款 · 商品与描述不符 · ¥1,680.00 · 凭证 2 张']] },
+  /* 退款异常：演示分支（ux-spec 5.2 第 8 条；6.13 故事线中墨石斋没有退款异常记录，此处假设 G1 在 2026-11-29 10:05:35 模拟退款失败） */
+  exception: { sh: 'SH2026112509300001', no: '2026112114351201', os: '已完成', p: '端溪麻子坑 蝠寿双全随形砚', u: 1, paid: 6800, rf0: 0, b: B1, type: '退货退款', reason: '商品破损或瑕疵', amt: 6800, desc: '砚边靠近砚额处有一处磕损，约 3 毫米，收到时包装完好。补充了与包装一起拍摄的照片。', v: 3, t: '2026-11-25 09:30:00', st: '退款异常', n: 2, prev: 'SH2026112310200001', conf: '2026-11-21 14:35:12', now: '演示分支：假设 2026-11-29 10:05:35 模拟退款失败', ret: ADDR1, rship: ['顺丰速运', 'SF5555555555', '2026-11-27 16:20:11'], hypo: 1,
+    after: '售后仍为进行中：结算记录 JS2026112114523001 保持「待结算」，退款成功后再冲减（REQ-037-AC7）。',
+    logs: [['2026-11-29 10:05:35', '系统', '退款失败', '原路退款失败，转为退款异常，平台运营处理中']].concat(G1L.slice(-5)) },
+  rejected: { sh: 'SH2026112310200001', no: '2026112114351201', os: '已完成', p: '端溪麻子坑 蝠寿双全随形砚', u: 1, paid: 6800, rf0: 0, b: B1, type: '仅退款', reason: '商品破损或瑕疵', amt: 500, desc: '砚边靠近砚额处有一处磕损，约 3 毫米，收到时包装完好。', v: 2, t: '2026-11-23 10:20:00', st: '已拒绝', n: 1, conf: '2026-11-21 14:35:12', now: '2026-11-26 22:10:00（S-B）',
+    rej: ['砚边所示位置为端石天然石皮纹理，并非运输磕损，附同一位置的实物对比照片。如仍有疑问，欢迎联系我们。', 2, '2026-11-24 09:12:30'],
+    after: '「已拒绝」为终态。买家已于 2026-11-25 09:30:00 修改后重新申请，生成新的售后单 <a href="#state=normal">SH2026112509300001</a>（第 2 / 3 次）。',
+    logs: [['2026-11-24 09:12:30', '墨石斋', '拒绝', '理由：砚边所示位置为端石天然石皮纹理，并非运输磕损，附同一位置的实物对比照片。如仍有疑问，欢迎联系我们。；凭证 2 张'], ['2026-11-23 10:20:00', '买家（砚友0001）', '申请售后', '仅退款 · 商品破损或瑕疵 · ¥500.00 · 凭证 2 张']] },
+  revoked: { sh: 'SH2026111510200001', no: '2026110614250801', os: '已完成', p: '端溪梅花坑 · 石眼云月砚', u: 1, paid: 5600, rf0: 0, b: B2, type: '仅退款', reason: '商品破损或瑕疵', amt: 200, desc: '砚盒合页松动', v: 1, t: '2026-11-15 10:20:00', st: '已撤销', n: 1, conf: '2026-11-06 14:25:08',
+    after: '买家已撤销申请，撤销计入该商品的申请次数（P-17）。',
+    logs: [['2026-11-15 18:00:00', '买家（砚友0002）', '撤销申请', '—'], ['2026-11-15 10:20:00', '买家（砚友0002）', '申请售后', '仅退款 · 商品破损或瑕疵 · ¥200.00']] },
+  /* 已关闭：演示分支（ux-spec 5.2 第 8 条；假设卧牛镇纸的买家未在寄回截止前寄回） */
+  closed: { sh: 'SH2026112609300001', no: '2026112418201145', os: '已发货', p: '端石 · 卧牛镇纸', u: 1, paid: 1680, rf0: 0, b: B1, type: '退货退款', reason: '商品与描述不符', amt: 1680, desc: '镇纸底部有明显的胶补痕迹，商品详情没有说明。', v: 2, t: '2026-11-26 09:30:00', st: '已关闭', n: 1, conf: '2026-11-24 18:20:11', now: '演示分支：假设 2026-12-03 15:13:00 买家仍未寄回', ret: ADDR1, hypo: 1,
+    after: '买家超过寄回期限（7 天）未填写退货物流，系统自动关闭（REQ-035 规则 5）；订单恢复自动确认收货计时。',
+    logs: [['2026-12-03 15:12:41', '系统', '自动关闭', '超过寄回期限未寄回'], ['2026-11-26 15:12:40', '墨石斋', '同意售后', '退货退款；退货地址：' + ADDR1], ['2026-11-26 09:30:00', '买家（砚友0001）', '申请售后', '退货退款 · 商品与描述不符 · ¥1,680.00']] }
+};
+/* 同场景的其他记录（列表进入时按 #sh= 覆盖主要字段） */
+/* 「已退款」的其他记录（列表进入时按 #sh= 覆盖主要字段；默认为 G1 的 SH2026112509300001） */
+var PRE = { u: 1, rf0: 0, v: 0, n: 1, rship: null, ret: null, rej: null, prev: null, pre: 1, chg: 0, type: '仅退款', reason: '其他（发货前退款）', now: '2026-11-26 22:10:00（S-B）' };
+var STDNOTE = '发货后退款不自动回补库存，实物退回后可在商品编辑页调整可售库存。<a href="PG-112-standard-edit.html#state=edit">去调整库存</a>';
+var OV = {
+  SH2026112111300001: Object.assign({}, PRE, { scene: 'refunded', no: '2026112110582001', os: '已关闭', p: '端溪老坑 · 蕉叶白随形砚', paid: 3680, amt: 3680, b: B2, desc: '拍错了，想换一方', t: '2026-11-21 11:30:00', conf: '2026-11-21 10:58:20', now: '2026-11-26 22:10:00（S-B）', chg: 1,
+    refund: ['2026-11-23 11:30:02', 3680, '模拟支付', 'TK2026112311300201'], after: '超过处理时限由系统自动同意；发货前全额退款成功，订单已关闭，孤品「端溪老坑 · 蕉叶白随形砚」恢复「在售」（REQ-035 规则 3、9，AC8）。',
+    logs: [['2026-11-23 11:30:02', '系统', '退款成功', '原路退回 ¥3,680.00 · 模拟支付 · 渠道退款单号 TK2026112311300201'], ['2026-11-23 11:30:00', '系统', '系统自动同意', '超过处理时限（48 小时）未处理，自动同意仅退款'], ['2026-11-22 23:30:00', '系统', '截止提醒', '已向商家发送「处理截止前 12 小时」站内提醒'], ['2026-11-21 11:30:00', '买家（砚友0002）', '申请售后', '仅退款（发货前退款）· 其他 · ¥3,680.00']] }),
+  SH2026112017120001: Object.assign({}, PRE, { scene: 'refunded', no: '2026112016201801', os: '待发货', p: '端石 · 松鹤延年山子', paid: 2980, amt: 2980, b: B2, desc: '同订单的淌池砚先发，山子不要了', t: '2026-11-20 17:12:00', conf: '2026-11-20 16:20:18', chg: 1,
+    refund: ['2026-11-20 17:30:41', 2980, '模拟支付', 'TK2026112017304101'], after: '发货前全额退款成功：孤品「端石 · 松鹤延年山子」已恢复「在售」；订单其余商品照常发货。',
+    logs: [['2026-11-20 17:30:41', '系统', '退款成功', '原路退回 ¥2,980.00 · TK2026112017304101'], ['2026-11-20 17:30:38', '墨石斋', '同意售后', '仅退款'], ['2026-11-20 17:12:00', '买家（砚友0002）', '申请售后', '仅退款（发货前退款）· 其他 · ¥2,980.00']] }),
+  SH2026112017050001: Object.assign({}, PRE, { scene: 'refunded', no: '2026112016201801', os: '待发货', p: '端石 · 素面淌池砚（习字款）6 寸', u: 0, paid: 504, amt: 168, b: B2, reason: '七天无理由（发货前退款，1 件）', desc: '多买了一方', t: '2026-11-20 17:05:00', chg: 1,
+    refund: ['2026-11-20 17:20:15', 168, '模拟支付', 'TK2026112017201501'], after: '发货前退款 1 件成功：该规格可售库存自动回补 1 件；其余 2 件照常发货（REQ-035-AC7）。',
+    logs: [['2026-11-20 17:20:15', '系统', '退款成功', '原路退回 ¥168.00；「6 寸」可售库存回补 1 件'], ['2026-11-20 17:20:12', '墨石斋', '同意售后', '仅退款 1 件'], ['2026-11-20 17:05:00', '买家（砚友0002）', '申请售后', '仅退款（发货前退款）· 七天无理由 · 1 件 · ¥168.00']] }),
+  SH2026111910300001: Object.assign({}, PRE, { scene: 'refunded', no: '2026111014102201', os: '已完成', p: '端溪宋坑 · 古琴式砚', paid: 4200, amt: 600, b: B2, pre: 0, reason: '商品破损或瑕疵', desc: '琴额一角有细小崩口', v: 1, t: '2026-11-19 10:30:00', conf: '2026-11-10 14:10:22',
+    refund: ['2026-11-19 15:20:41', 600, '模拟支付', 'TK2026111915204101'], after: '发货后部分退款不改变孤品状态（仍为已售出）；已按退款金额冲减结算记录 JS2026111816400801（REQ-037 规则 3、REQ-035-AC10）。',
+    logs: [['2026-11-19 15:20:41', '系统', '退款成功', '原路退回 ¥600.00 · TK2026111915204101；结算记录 JS2026111816400801 冲减'], ['2026-11-19 15:20:38', '墨石斋', '同意售后', '仅退款 ¥600.00'], ['2026-11-19 10:30:00', '买家（砚友0002）', '申请售后', '仅退款 · 商品破损或瑕疵 · ¥600.00 · 凭证 1 张']] }),
+  SH2026111214300001: Object.assign({}, PRE, { scene: 'refunded', no: '2026111211084520', os: '已关闭', p: '端溪坑仔岩 · 青花荷叶砚', paid: 12800, amt: 12800, b: B1, desc: '想换一方小一些的', t: '2026-11-12 14:30:00', conf: '2026-11-12 11:08:45', chg: 1,
+    refund: ['2026-11-12 16:02:20', 12800, '模拟支付', 'TK2026111216022001'], after: '发货前全额退款成功：订单已关闭，孤品「端溪坑仔岩 · 青花荷叶砚」恢复「在售」。',
+    logs: [['2026-11-12 16:02:20', '系统', '退款成功', '原路退回 ¥12,800.00 · TK2026111216022001；订单关闭'], ['2026-11-12 16:02:18', '墨石斋', '同意售后', '仅退款'], ['2026-11-12 14:30:00', '买家（砚友0001）', '申请售后', '仅退款（发货前退款）· 其他 · ¥12,800.00']] }),
+  SH2026111014000001: Object.assign({}, PRE, { scene: 'refunded', no: '2026110714205001', os: '已关闭', p: '端溪梅花坑 · 竹节随形砚', paid: 2400, amt: 2400, b: B2, pre: 0, type: '退货退款', reason: '商品与描述不符', desc: '砚额石眼位置与图片不一致', v: 2, t: '2026-11-10 14:00:00', conf: '2026-11-07 14:20:50', ret: ADDR1, rship: ['顺丰速运', 'SF6677889900', '2026-11-10 18:20:00'],
+    refund: ['2026-11-12 10:40:00', 2400, '模拟支付', 'TK2026111210400001'], after: '订单在「已发货」阶段退货退款完成：订单已关闭、未生成结算记录；孤品转为「已下架」，请确认实物在手后再重新上架。',
+    logs: [['2026-11-12 10:40:00', '系统', '退款成功', '原路退回 ¥2,400.00；订单关闭'], ['2026-11-12 10:39:57', '墨石斋', '确认收到退货', '—'], ['2026-11-10 18:20:00', '买家（砚友0002）', '填写退货物流', '顺丰速运 SF6677889900'], ['2026-11-10 14:10:00', '墨石斋', '同意售后', '退货退款'], ['2026-11-10 14:00:00', '买家（砚友0002）', '申请售后', '退货退款 · 商品与描述不符 · ¥2,400.00']] })
+};
+var X, timer, raceRevoke = false, rjMode = 'reject', rjImgs = 0;
+function m(n) { return Proto.money(n); }
+function left(s) { s = Math.max(0, s); var d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), mi = Math.floor(s % 3600 / 60), x = s % 60, p = function (n) { return (n < 10 ? '0' : '') + n; };
+  return d ? d + ' 天 ' + h + ' 小时' : h ? h + ' 小时 ' + mi + ' 分' : p(mi) + ' 分 ' + p(x) + ' 秒'; }
+function load(s) {
+  if (!S[s]) return;
+  X = JSON.parse(JSON.stringify(S[s]));
+  var sh = Proto.param('sh'); if (sh && OV[sh] && OV[sh].scene === s) { Object.assign(X, JSON.parse(JSON.stringify(OV[sh]))); X.sh = sh; } else if (sh) Proto.setParam('sh', null);
+  render();
+}
+function render() {
+  clearInterval(timer);
+  var x = X, red = x.st === '待商家处理' && x.dl && x.dl[2] <= 43200;
+  document.getElementById('h-sh').textContent = x.sh;
+  var desc = { '待商家处理': '请在截止前同意或拒绝；超时未处理，系统将自动同意' + (x.type === '仅退款' ? '并原路退款。' : '，买家按店铺默认退货地址寄回。'),
+    '待买家退货': '已同意退货退款，等待买家寄回并填写退货物流；超过寄回截止时间未寄回，系统自动关闭售后单。',
+    '待商家收货': '买家已寄回，请收到退货并验货后处理；超过收货截止时间未处理，系统自动确认收货并原路退款。',
+    '退款中': '系统正在通过原支付渠道退款（演示期为模拟退款，通常立即完成）。',
+    '已退款': '退款已原路退回买家。', '退款异常': '原路退款失败，平台运营正在处理；运营重新发起退款后回到「退款中」，商家无需操作。售后仍为进行中。',
+    '已拒绝': '已拒绝，售后单结束。', '已撤销': '买家已撤销申请。', '已关闭': '售后单已关闭。' }[x.st];
+  var act = '';
+  if (x.st === '待商家处理') act = '<button class="btn btn-primary btn-lg" onclick="agree()">同意</button><button class="btn btn-lg" onclick="openReject(\'reject\')">拒绝</button>';
+  if (x.st === '待商家收货') act = '<button class="btn btn-primary btn-lg" onclick="confirmRecv()">确认收到退货</button><button class="btn btn-lg" onclick="openReject(\'inspect\')">验货不通过</button>';
+  var h = '<div class="card"><div class="st-box"><div class="grow"><div class="big">' + x.st + '</div><div class="sub">' + desc + '</div>' +
+    (x.dl ? '<div class="dl">' + x.dl[0] + ' <b>' + x.dl[1] + '</b> · <span id="cd" class="' + (red ? 'is-red' : '') + '">剩余 ' + left(x.dl[2]) + '</span></div>' : '') +
+    (x.after ? '<div class="notice mt8">' + x.after + '</div>' : '') +
+    (x.pre && x.st === '待商家处理' ? '<div class="notice mt8">发货前退款只能<b>全额退款</b>，金额由系统计算、买家不能修改；同意并退款成功后订单关闭，孤品恢复「在售」。处理完成前该订单不能发货（REQ-031 规则 4）。</div>' : '') +
+    (x.os === '已发货' && ['待商家处理', '待买家退货', '待商家收货', '退款中', '退款异常'].indexOf(x.st) >= 0 ? '<div class="notice mt8">订单有进行中的售后，自动确认收货已暂停，售后结束后继续计时。</div>' : '') +
+    (x.st === '待商家处理' ? '<div class="anno mt8">模拟：<a onclick="raceRevoke=true;Proto.toast(\'已模拟：买家刚刚撤销了申请，现在点击「同意」\')">买家已撤销后商家才点同意</a></div>' : '') +
+    (x.st === '已退款' && !x.u && !x.pre ? '<div class="notice mt8">' + STDNOTE + '</div>' : '') +
+    (x.st === '已退款' && x.u ? '<div class="anno anno-block mt8">标准品在发货后退款完成时，此处另显示提示：「发货后退款不自动回补库存，实物退回后可在商品编辑页调整可售库存」+「去调整库存」（链接 PG-112，PM-M11）。</div>' : '') +
+    '<div class="small weak mt8">数据时点：' + (x.now || '—') + '</div></div><div class="row">' + act + '</div></div></div>';
+  /* 演示分支：页面顶部标注（ux-spec 5.2 第 8 条） */
+  if (x.hypo) h = '<div class="notice-warn">演示分支：本状态只用于展示页面形态，不在 ux-spec 6.13 的统一故事线中，不参与跨端数字核对。</div>' + h;
+  h += '<div class="two"><div class="card"><div class="card-title">售后信息</div><dl class="kv"><dt>售后单号</dt><dd class="mono">' + x.sh + '</dd><dt>申请时间</dt><dd>' + x.t + '</dd><dt>售后类型</dt><dd>' + x.type + '</dd><dt>原因</dt><dd>' + x.reason + (x.pre ? '<div class="small weak">发货前退款可选原因：孤品只有「其他」，标准品为「七天无理由」「其他」 <span class="anno">待 CHG-002</span></div>' : '') + '</dd>' +
+    '<dt>退款金额</dt><dd><b>' + m(x.amt) + '</b>' + (x.pre ? '（发货前退款，系统计算的全额）' : '（买家申请金额，退款金额等于申请金额）') + '</dd><dt>说明</dt><dd>' + (x.desc || '—') + '</dd>' +
+    '<dt>凭证</dt><dd>' + (x.v ? '<div class="imgs">' + Array.apply(null, Array(x.v)).map(function (_, i) { return '<div class="img-ph"><span>买家凭证 ' + (i + 1) + '</span></div>'; }).join('') + '</div>' : '—') + '</dd>' +
+    '<dt>申请次数</dt><dd>该订单商品第 ' + x.n + ' / 3 次申请（撤销、被拒绝后重新申请都计入）' + (x.prev ? '<div class="small">修改后重新申请，原售后单 <a href="#state=rejected">' + x.prev + '</a>（已拒绝）</div>' : '') + '</dd></dl></div>' +
+    '<div class="card"><div class="card-title">订单与商品</div><dl class="kv"><dt>订单号</dt><dd><a class="mono" href="PG-121-order-detail.html#no=' + x.no + '">' + x.no + '</a></dd><dt>订单状态</dt><dd>' + x.os + '</dd>' +
+    '<dt>商品</dt><dd><div class="row"><div class="img-ph" style="width:48px;height:48px"><span>快照</span></div><div>' + x.p + '<div class="small">' + (x.u ? '<span class="tag tag-dark">孤品</span>' : '<span class="tag">标准品</span>') + '</div></div></div></dd>' +
+    '<dt>该商品实付</dt><dd>' + m(x.paid) + '</dd><dt>本单前已退款</dt><dd>' + m(x.rf0) + '</dd>' +
+    '<dt>买家</dt><dd>' + x.b[0] + '（' + Proto.maskPhone(x.b[1]) + '）</dd></dl>' +
+    (x.u ? '<div class="policy mt8">售后政策：不支持七天无理由退货 · 买家已于 ' + x.conf + ' 勾选确认「我已知晓并确认：该商品不支持七天无理由退货」</div><div class="small weak mt8">孤品发货后只能因质量问题（与描述不符、破损或瑕疵、少件或错发）或未收到货申请售后（REQ-034 规则 3）</div>' : '<div class="small mt8">售后政策：支持七天无理由退货</div>') + '</div></div>';
+  if (x.ret || x.rship) h += '<div class="card"><div class="card-title">退货信息</div><dl class="kv"><dt>退货地址</dt><dd>' + (x.ret || '—') + '</dd><dt>买家退货物流</dt><dd>' + (x.rship ? x.rship[0] + ' <span class="mono">' + x.rship[1] + '</span><a class="small" data-toast="已复制" style="margin-left:6px">复制</a> · 填写于 ' + x.rship[2] : '买家尚未寄回') + '</dd></dl></div>';
+  if (x.rej) h += '<div class="card"><div class="card-title">' + (x.inspect ? '验货不通过' : '拒绝理由') + '</div><div class="notice-warn">' + Proto.esc(x.rej[0]) + '</div><div class="imgs">' + Array.apply(null, Array(x.rej[1])).map(function (_, i) { return '<div class="img-ph"><span>商家凭证 ' + (i + 1) + '</span></div>'; }).join('') + '</div><div class="small weak mt8">' + x.rej[2] + ' · 墨石斋</div></div>';
+  if (x.refund || x.st === '退款中' || x.st === '退款异常') h += '<div class="card"><div class="card-title">退款记录</div><dl class="kv"><dt>退款金额</dt><dd>' + m(x.amt) + '</dd><dt>退款渠道</dt><dd>模拟支付（原路退回）<div class="small weak">S4 起用支付沙箱支付的订单显示「{机构名}（沙箱）（原路退回）」，退款走同一沙箱渠道（REQ-046 规则 5）<span class="sprint">S4</span></div></dd>' +
+    '<dt>退款状态</dt><dd>' + (x.refund ? '退款成功' : x.st === '退款异常' ? '退款失败（平台处理中）' : '退款中') + '</dd><dt>退款时间</dt><dd>' + (x.refund ? x.refund[0] : '—') + '</dd><dt>渠道退款单号</dt><dd class="mono">' + (x.refund ? x.refund[3] : '—') + '</dd></dl></div>';
+  h += '<div class="card"><div class="card-title">操作记录</div><table class="tbl"><thead><tr><th style="width:170px">时间</th><th style="width:170px">操作人</th><th style="width:130px">操作</th><th>说明</th></tr></thead><tbody>' +
+    x.logs.map(function (r) { return '<tr><td class="nowrap">' + r[0] + '</td><td>' + r[1] + '</td><td>' + r[2] + '</td><td>' + Proto.esc(r[3]) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+  document.getElementById('detail').innerHTML = h;
+  if (x.dl) { var sec = x.dl[2]; timer = setInterval(function () { sec--; var e = document.getElementById('cd'); if (!e) return clearInterval(timer); e.textContent = '剩余 ' + left(sec); e.className = (x.st === '待商家处理' && sec <= 43200) ? 'is-red' : ''; }, 1000); }
+}
+function addLog(op, note) { var t = (X.now || '').match(/^\d{4}-\d\d-\d\d \d\d:/); X.logs.unshift([t ? t[0] + '12:00' : '2026-11-26 22:12:00', '墨石斋', op, note]); }
+function revokedRace() { if (!raceRevoke) return false; raceRevoke = false; X.st = '已撤销'; X.dl = null; X.after = '买家已撤销申请，撤销计入该商品的申请次数（P-17）。'; X.logs.unshift(['2026-11-26 22:11:30', '买家（' + X.b[0] + '）', '撤销申请', '—']); render(); Proto.toast('买家已撤销该申请', 'err'); return true; }
+function refundFlow(note) {
+  X.st = '退款中'; X.dl = null; addLog(note[0], note[1]); render();
+  setTimeout(function () { X.st = '已退款'; X.refund = ['2026-11-26 22:12:02', X.amt, '模拟支付', 'TK2026112622120201'];
+    X.after = X.pre ? '发货前全额退款成功：订单已关闭，孤品已恢复「在售」。' : (X.u && (X.type === '退货退款' || X.amt >= X.paid - X.rf0) ? '退货退款完成 / 累计全额退款：孤品转为「已下架」，请确认实物在手后再重新上架（REQ-035-AC3、AC9）。' : X.u ? '发货后部分退款不改变孤品状态（REQ-035-AC10）。' : '退款成功。');
+    X.logs.unshift(['2026-11-26 22:12:02', '系统', '退款成功', '原路退回 ' + m(X.amt) + ' · 模拟支付']); render(); Proto.toast('退款成功', 'ok'); }, 1500);
+}
+function agree() {
+  if (revokedRace()) return;
+  if (X.type === '退货退款') return Proto.open('agree-ov');
+  Proto.confirm({ title: '确认同意仅退款？', content: '同意后系统将原路退款 <b>' + m(X.amt) + '</b> 给买家' + (X.pre ? '；发货前退款成功后订单关闭，孤品恢复「在售」' : '') + '。此操作不可撤销。',
+    onOk: function () { refundFlow(['同意售后', '仅退款，系统原路退款 ' + m(X.amt)]); } });
+}
+function agreeReturn(btn) {
+  Proto.submit(btn, function () {
+    Proto.close('agree-ov'); X.st = '待买家退货'; X.ret = ADDR1; X.dl = ['寄回截止', '2026-12-03 22:12:00', 604800]; addLog('同意售后', '退货退款；退货地址：' + ADDR1); render(); Proto.toast('已同意，等待买家寄回', 'ok');
+  }, 500, '处理中…');
+}
+function confirmRecv() {
+  Proto.confirm({ title: '确认已收到退货？', content: '确认后系统将原路退款 <b>' + m(X.amt) + '</b> 给买家。此操作不可撤销。', onOk: function () { refundFlow(['确认收到退货', '验货通过']); } });
+}
+function openReject(mode) {
+  rjMode = mode; rjImgs = 0;
+  document.getElementById('rj-title').textContent = mode === 'inspect' ? '验货不通过' : '拒绝售后申请';
+  document.getElementById('rj-lbl').textContent = mode === 'inspect' ? '验货不通过理由' : '拒绝理由';
+  document.getElementById('rj-vlbl').classList.toggle('req', mode === 'inspect');
+  document.getElementById('rj-vtip').textContent = (mode === 'inspect' ? '必填，至少 1 张' : '选填') + '；jpg / png，单张 ≤ 10MB，最多 6 张';
+  document.getElementById('rj-desc').textContent = mode === 'inspect' ? '验货不通过即拒绝该售后单（终态），须填写理由并上传至少 1 张凭证（REQ-035 规则 4）。买家可在售后期内修改后重新申请。' : '拒绝后该售后单结束（终态），买家可在售后期内修改后重新申请（累计不超过 3 次）。';
+  document.getElementById('rj-reason').value = ''; document.getElementById('rj-reason').dispatchEvent(new Event('input'));
+  Proto.clearErrors(document.getElementById('rj-form')); renderRjImgs(); Proto.open('reject-ov');
+}
+function renderRjImgs() { var h = ''; for (var i = 0; i < rjImgs; i++) h += '<div class="img-ph upload-item"><span>凭证 ' + (i + 1) + '</span></div>'; if (rjImgs < 6) h += '<div class="upload-add" onclick="rjImgs++;renderRjImgs()">＋<br>上传</div>'; document.getElementById('rj-imgs').innerHTML = h; }
+function doReject(btn) {
+  if (revokedRace()) { Proto.close('reject-ov'); return; }
+  var f = document.getElementById('rj-form'), r = document.getElementById('rj-reason'), v = r.value.trim(), bad = 0; Proto.clearErrors(f);
+  if (v.length < 5 || v.length > 500) { Proto.fieldError(r, (rjMode === 'inspect' ? '请填写验货不通过理由（5–500 字）' : '请填写拒绝理由（5–500 字）')); bad = 1; }
+  if (rjMode === 'inspect' && rjImgs < 1) { Proto.fieldError(document.getElementById('rj-imgs'), '请上传至少 1 张凭证'); bad = 1; }
+  if (bad) return;
+  Proto.submit(btn, function () { Proto.close('reject-ov'); X.st = '已拒绝'; X.dl = null; X.inspect = rjMode === 'inspect'; X.rej = [v, rjImgs, '2026-11-26 22:12:00']; X.after = '「已拒绝」为终态。买家可在售后期内修改后重新申请，生成新的售后单。';
+    addLog(rjMode === 'inspect' ? '验货不通过' : '拒绝', '理由：' + v + (rjImgs ? '；凭证 ' + rjImgs + ' 张' : '')); render(); Proto.toast('已拒绝', 'ok'); }, 600, '处理中…');
+}
+Proto.init({
+  end: 'merchant',
+  id: 'PG-123', name: '售后详情与处理', reqs: 'REQ-035、REQ-034（原因与凭证展示）', sprint: 'S2',
+  nav: 'PG-122',
+  states: [['normal', '待商家处理（G1 · S-B）'], ['preship', '待商家处理（发货前退款 · T1）'], ['waitreturn', '待买家退货（卧牛镇纸）'], ['waitrecv', '待商家收货（G1 · 11-28）'], ['refunding', '退款中（G1）'], ['refunded', '已退款（G1 · 11-29）'], ['exception', '退款异常（示意）'], ['rejected', '已拒绝（G1 第 1 次）'], ['revoked', '已撤销'], ['closed', '已关闭（示意）'], ['notfound', '售后单不存在'], 'loading', 'error', ['noauth', '无权限（入驻申请人）']],
+  onReady: function () { if (MS === 'applicant') Proto.setState('noauth'); },
+  onState: function (s) { load(s); }
+});
+</script>
+</body>
+</html>

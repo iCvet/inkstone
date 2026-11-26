@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PG-043 消息中心（买家）</title>
+<!-- 分包 B · buyer-service V0.2（2026-11-24：消息改用 ux-spec 6.13 的 S-B 快照事件，文案按 PM-B11）。Sprint 2。说明见 docs/02-ux/pages/buyer-service.md PG-043；商家端 PG-131 使用同一套列表组件规则。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<link rel="stylesheet" href="assets/buyer-widgets.css">
+<style>
+  .m-list { background: #fff; border: 1px solid var(--c-line); border-radius: var(--radius); }
+  .m-item { display: flex; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--c-line2); cursor: pointer; text-decoration: none; align-items: flex-start; }
+  .m-item:last-child { border-bottom: 0; }
+  .m-item .dot { width: 8px; height: 8px; border-radius: 50%; background: #000; margin-top: 7px; flex: none; }
+  .m-item.read .dot { background: transparent; }
+  .m-item .ti { font-weight: bold; }
+  .m-item.read .ti { font-weight: normal; color: var(--c-sub); }
+  .m-item .ct { font-size: 13px; color: var(--c-sub); }
+  .m-item time { font-size: 12px; color: var(--c-weak); white-space: nowrap; }
+  .m-item .go { font-size: 12px; white-space: nowrap; }
+  @container device (max-width: 767px) {
+    .m-item { padding: 10px 12px; flex-wrap: wrap; }
+    .m-item time { width: 100%; padding-left: 20px; }
+    .m-item .go { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="device"><div class="device-scroll">
+  <div id="shell-header"></div>
+
+  <main class="b-main">
+    <div class="b-breadcrumb"><a href="PG-001-home.html">首页</a> &gt; <a href="PG-051-account.html">个人中心</a> &gt; 消息中心</div>
+    <div class="row-between mb16">
+      <h1>消息中心 <span class="badge" id="unread-badge">3</span></h1>
+      <div class="row"><span class="small weak">消息保留 90 天</span><button class="btn btn-sm" id="all-read" onclick="allRead()">全部已读</button></div>
+    </div>
+
+    <div data-state="loading"><div class="card"><div class="sk h40"></div><div class="sk h40"></div><div class="sk h40"></div><div class="sk h40"></div></div></div>
+    <div class="ps" data-state="empty"><div class="ps-ico">空</div><div class="ps-title">暂无消息</div><div class="ps-desc">订单、售后状态变化和商家回复会在这里通知您</div><div class="ps-actions"><a class="btn btn-primary" href="PG-001-home.html">去逛逛</a></div></div>
+    <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">网络或服务异常，请稍后重试</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+
+    <div data-state="normal many gone">
+      <div class="notice" data-state="many">未读超过 99 条时角标显示「99+」（页头「消息」角标同规则）；点「全部已读」后角标消失（REQ-043-AC3）。</div>
+      <div class="notice" data-state="gone">演示：本状态下点击任一消息，模拟其跳转目标已不存在（如商品已删除），消息先标为已读，再进入 PG-055「内容已不存在」（REQ-043 异常与边界）。</div>
+      <div class="m-list" id="m-list"></div>
+      <div class="pager d-only"><span class="weak" id="m-total">共 11 条</span><a class="is-disabled">上一页</a><a class="on">1</a><a class="is-disabled">下一页</a></div>
+      <div class="load-more m-only">没有更多了</div>
+      <div class="anno anno-block mt8">按时间倒序，每页 20 条；点击后标记为已读并跳转到对应页面；跳转目标已不存在时进入 PG-055「内容已不存在」。Sprint 1A / 1B 没有站内消息，消息事件随对应功能上线（客服回复 S3）。</div>
+    </div>
+  </main>
+
+  <div id="shell-footer"></div>
+</div></div>
+
+<script src="assets/proto.js"></script>
+<script src="assets/buyer-widgets.js"></script>
+<script>
+/* [标题, 内容, 时间, 跳转, 已读, Sprint]  文案清单见分册 PG-043「事件文案」 */
+/* S-B 快照（2026-11-26 22:10:00）之前砚友0001 收到的消息；单号与时间按 ux-spec 6.13.4 / 6.13.5 / 6.13.7 */
+var AS = 'PG-023-aftersale-detail.html#as=', OD = 'PG-021-order-detail.html#order=';
+var MSGS = [
+  ['商家已同意您的售后申请', '售后单 SH2026112609300001（端石 · 卧牛镇纸）商家已同意退货退款，请在 2026-12-03 15:12:40 前寄回商品。', '2026-11-26 15:12:40', AS + 'SH2026112609300001', 0],
+  ['您的订单已发货', '订单 2026112418201145（端石 · 卧牛镇纸）已由顺丰速运发出，运单号 SF2611250912。', '2026-11-25 09:12:40', OD + '2026112418201145', 0],
+  ['商家已拒绝您的售后申请', '售后单 SH2026112310200001（端溪麻子坑 蝠寿双全随形砚）商家已拒绝，可查看拒绝理由。您可以在售后期内修改后重新申请。', '2026-11-24 09:12:30', AS + 'SH2026112310200001', 0],
+  ['您的订单已发货', '订单 2026112114351201（端溪麻子坑 蝠寿双全随形砚）已由顺丰速运发出，运单号 SF1234567890。', '2026-11-21 14:38:05', OD + '2026112114351201', 1],
+  ['支付成功', '订单 2026112114351201（端溪麻子坑 蝠寿双全随形砚）已支付成功，等待商家发货。', '2026-11-21 14:35:40', OD + '2026112114351201', 1],
+  ['墨石斋回复了您', '「您好，这方砚配酸枝木砚盒，随砚一起发货。」', '2026-11-20 20:19:02', 'PG-042-chat.html#shop=moshizhai', 1, 'S3'],
+  ['退款异常', '售后单 SH2026111809150001 退款暂未成功，平台正在处理，无需您操作。', '2026-11-18 14:20:11', AS + 'SH2026111809150001', 1],
+  ['订单已超时取消', '订单 2026111520113006（端溪老坑 · 蕉叶白随形砚）超过支付时限未支付，已自动取消。', '2026-11-15 20:41:30', OD + '2026111520113006', 1],
+  ['款项已原路退回', '订单 2026111509202301 检测到重复付款，已原路退回 ¥720.00，原路退回至「模拟支付」。', '2026-11-15 14:00:03', OD + '2026111509202301', 1],
+  ['退款成功', '售后单 SH2026111214300001（端溪坑仔岩 · 青花荷叶砚）¥12,800.00 已原路退回至「模拟支付」。', '2026-11-12 16:02:20', AS + 'SH2026111214300001', 1]
+];
+function unread() { return MSGS.filter(function (m) { return !m[4]; }).length; }
+function badge(n) {
+  var b = document.getElementById('unread-badge'), s = n > 99 ? '99+' : String(n);
+  b.textContent = s; b.style.display = n ? '' : 'none'; document.getElementById('all-read').disabled = !n;
+  document.querySelectorAll('.b-right a[href="PG-043-messages.html"] .badge').forEach(function (x) { x.textContent = s; x.style.display = n ? '' : 'none'; });
+}
+function render() {
+  document.getElementById('m-list').innerHTML = MSGS.map(function (m, i) {
+    return '<a class="m-item' + (m[4] ? ' read' : '') + '" onclick="openMsg(' + i + ')"><span class="dot"></span><div class="grow"><div class="ti">' + Proto.esc(m[0]) + (m[5] ? '<span class="sprint">' + m[5] + '</span>' : '') + '</div><div class="ct clamp2">' + Proto.esc(m[1]) + '</div></div><time>' + m[2] + '</time><span class="go">查看 ›</span></a>';
+  }).join('');
+  document.getElementById('m-total').textContent = '共 ' + MSGS.length + ' 条';
+  badge(Proto.state() === 'many' ? 120 : unread());
+}
+function openMsg(i) { var to = Proto.state() === 'gone' ? 'PG-055-not-found.html' : MSGS[i][3]; MSGS[i][4] = 1; render(); setTimeout(function () { location.href = to; }, 300); }
+function allRead() { MSGS.forEach(function (m) { m[4] = 1; }); if (Proto.state() === 'many') Proto.setState('normal'); render(); Proto.toast('已全部标记为已读', 'ok'); }
+Proto.init({
+  end: 'buyer',
+  id: 'PG-043', name: '消息中心（买家）', reqs: 'REQ-043', sprint: 'S2',
+  nav: '',
+  states: [['normal', '有未读'], ['many', '未读 120 条（99+）'], ['gone', '跳转目标不存在'], ['empty', '暂无消息'], 'loading', 'error'],
+  guide: null,
+  onState: function () { if (document.getElementById('m-list')) render(); },
+  onReady: function () { render(); BuyerWidgets.guardPage(); },
+  onUser: function (u) { if (!u) location.href = 'PG-001-home.html'; }
+});
+</script>
+</body>
+</html>

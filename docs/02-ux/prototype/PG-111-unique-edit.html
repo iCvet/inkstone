@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PG-111 孤品发布 / 编辑 — 商家后台原型</title>
+<!-- 分包 C · merchant  V0.1（2026-11-21）。说明见 docs/02-ux/pages/merchant.md「PG-111」。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<style>
+  .form { max-width: 900px; }
+  .form-row { grid-template-columns: 150px 1fr; }
+  .size-row { display: flex; gap: 6px; align-items: center; }
+  .size-row .ipt { width: 96px; }
+  .upload-item { position: relative; }
+  .upload-item .rm { position: absolute; top: 2px; right: 2px; background: #fff; border: 1px solid #777; font-size: 11px; line-height: 14px; padding: 0 3px; cursor: pointer; }
+  .upload-item.bad { border: 2px solid #000; }
+  .upload-item.bad em { position: absolute; left: 0; right: 0; bottom: 0; background: #000; color: #fff; font-style: normal; font-size: 10px; padding: 2px; line-height: 1.3; }
+  .ro-val { padding-top: 6px; font-weight: bold; }
+  .bottom-bar { position: sticky; bottom: 0; background: #fff; border: 1px solid var(--c-line); padding: 10px 16px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; z-index: 20; }
+  .is-lockedform .lockable { opacity: .55; }
+</style>
+</head>
+<body>
+<div id="shell-top"></div>
+<nav id="shell-side"></nav>
+
+<main class="a-main">
+  <div class="a-crumb"><a href="PG-104-merchant-home.html">首页</a> / <a href="PG-110-products.html">商品管理</a> / <span id="crumb">发布孤品</span></div>
+  <div class="a-head"><h1 id="ttl">发布孤品</h1><span class="tag" id="st-tag" style="display:none"></span></div>
+
+  <div data-state="loading"><div class="card"><div class="sk w40"></div><div class="sk h40"></div><div class="sk h120"></div><div class="sk h40 w60"></div></div></div>
+  <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">已填写的内容不会丢失，请重试</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+  <div class="ps" data-state="notfound"><div class="ps-ico">?</div><div class="ps-title">商品不存在</div><div class="ps-desc">商品可能已删除，或不属于本店</div><div class="ps-actions"><a class="btn btn-primary" href="PG-110-products.html">返回商品管理</a></div></div>
+  <div class="ps" data-state="noauth"><div class="ps-ico">锁</div><div class="ps-title" id="na-t">店铺已冻结，暂不能使用该功能</div><div class="ps-desc" id="na-d">冻结原因：店铺介绍冒用「博物馆」名义，待提供证明。冻结期间不能发布、编辑或上架商品。</div><div class="ps-actions" id="na-a"><a class="btn btn-primary" href="PG-110-products.html">查看商品管理</a><a class="btn" href="PG-104-merchant-home.html">返回首页</a></div></div>
+
+  <div data-state="normal draft onsale locked sold off violation">
+    <div class="notice-warn" data-state="locked">商品已被拍下，无法修改：价格、图片、类目属性等不可编辑，「下架」不可用；只能修改商品描述（REQ-008 规则 4、AC3）。买家付款超时或取消后恢复「在售」。<span class="small">（示例时点 2026-11-26 22:10:00，砚友0001 待支付订单 2026112621553018）</span></div>
+    <div class="notice" data-state="sold">已售出：只能修改商品描述；订单中保存的是下单时的商品快照，修改不影响已有订单（REQ-008 规则 5）。</div>
+    <div class="notice" data-state="onsale">在售商品可以修改全部字段，<b>改价保存后立即生效</b>；已提交的订单仍按下单时的价格（REQ-008-AC4）。</div>
+    <div class="notice-warn" data-state="violation">违规下架原因：商品描述含「宋代古砚」字样，暗示文物属性（平台只售现代工艺品）（平台于 2026-11-16 11:30:00 下架）<br>可以修改内容并保存；<b>违规下架的商品需平台解除后才能上架</b><span class="sprint">S4</span></div>
+    <div class="notice" data-state="off">已下架：可以修改全部字段并重新上架。发货后因退货退款转为已下架的孤品，请确认实物在手后再上架（4.2.2）。</div>
+
+    <div class="card" id="pform">
+      <div class="form">
+        <div class="section-title">基本信息</div>
+        <div class="form-row lockable"><div class="lbl req">类目</div><div class="ctl"><div class="radio-group" id="g-cat">
+          <label class="check"><input type="radio" name="cat" value="yan" onchange="catChg()">砚台</label>
+          <label class="check"><input type="radio" name="cat" value="tea" onchange="catChg()">石茶盘（茶海）</label>
+          <label class="check"><input type="radio" name="cat" value="desk" onchange="catChg()">案头摆件</label></div></div></div>
+        <div class="form-row lockable"><div class="lbl req">商品名称</div><div class="ctl"><input class="ipt" id="f-name" maxlength="60" data-counter data-required="请填写商品名称" data-minlen="2" data-maxlen="60" data-len-msg="商品名称需为 2–60 字" placeholder="如：端溪麻子坑 蝠寿双全随形砚"><div class="form-tip">2–60 字，按字符计，扩展区汉字算 1 字；支持生僻字（NFR-017），如砚铭用字「𪚥」</div></div></div>
+        <div class="form-row lockable"><div class="lbl req">价格（元）</div><div class="ctl"><input class="ipt ipt-sm" id="f-price" maxlength="9" data-required="请填写价格" data-pattern="^(0\.(0[1-9]|[1-9]\d?)|[1-9]\d{0,5}(\.\d{1,2})?)$" data-pattern-msg="价格需在 0.01–999,999.99 元之间，最多两位小数" onblur="fmtPrice(this)"><div class="form-tip">0.01–999,999.99，最多两位小数</div></div></div>
+        <div class="form-row"><div class="lbl">库存</div><div class="ctl"><div class="ro-val">1 <span class="small weak">（孤品库存固定为 1，不能编辑；购买数量固定为 1，没有规格）</span></div></div></div>
+        <div class="form-row"><div class="lbl">七天无理由</div><div class="ctl"><div class="ro-val">不支持 <span class="small weak">（按商品类型固定，不能修改）</span></div>
+          <div class="notice-strong mt8">孤品不支持七天无理由退货，买家下单时须勾选确认；商品存在质量问题时，买家仍可申请售后</div></div></div>
+
+        <div class="section-title">实物图与视频</div>
+        <div class="form-row lockable"><div class="lbl req">实物图</div><div class="ctl"><div class="upload-list" id="u-img"></div><div class="form-tip">3–15 张；jpg / png / webp；单张 ≤ 10MB；短边 ≥ 800 像素；第 1 张为主图。单张不合规时只有该张失败，其他图片不受影响</div><div class="form-err" id="err-img"></div></div></div>
+        <div class="form-row lockable"><div class="lbl">视频</div><div class="ctl"><div class="upload-list" id="u-video"></div><div class="form-tip">0–1 个；mp4；≤ 100MB；≤ 3 分钟</div></div></div>
+
+        <div class="section-title">类目属性</div>
+        <div class="form-tip" id="cat-tip" style="margin:-4px 0 12px 162px">请先选择类目</div>
+        <div class="lockable st-off" data-cat="yan">
+          <div class="form-row"><div class="lbl req">石种</div><div class="ctl row"><select class="ipt ipt-sm" id="yan-stone" data-required="请选择石种" onchange="otherChg(this,'yan-other')"><option value="">请选择</option><option>端石</option><option>歙石</option><option>洮河石</option><option>澄泥</option><option>其他</option></select><input class="ipt ipt-sm st-off" id="yan-other" maxlength="10" placeholder="石种名称（≤ 10 字）" data-required="请填写石种名称"></div></div>
+          <div class="form-row"><div class="lbl req">尺寸（毫米）</div><div class="ctl"><div class="size-row"><input class="ipt" id="yan-l" placeholder="长" data-required="请填写尺寸" data-pattern="^([1-9]\d{0,2}|1\d{3}|2000)$" data-pattern-msg="尺寸需为 1–2000 的整数（毫米）"> × <input class="ipt" id="yan-w" placeholder="宽" data-required="请填写尺寸" data-pattern="^([1-9]\d{0,2}|1\d{3}|2000)$" data-pattern-msg="尺寸需为 1–2000 的整数（毫米）"> × <input class="ipt" id="yan-h" placeholder="高" data-required="请填写尺寸" data-pattern="^([1-9]\d{0,2}|1\d{3}|2000)$" data-pattern-msg="尺寸需为 1–2000 的整数（毫米）"></div></div></div>
+          <div class="form-row"><div class="lbl">重量（克）</div><div class="ctl"><input class="ipt ipt-sm" id="yan-wt" data-pattern="^[1-9]\d{0,5}$" data-pattern-msg="重量需为正整数（克）"></div></div>
+          <div class="form-row"><div class="lbl">形制</div><div class="ctl"><input class="ipt ipt-sm" id="yan-shape" maxlength="20" placeholder="≤ 20 字，如：随形"></div></div>
+          <div class="form-row"><div class="lbl">是否配砚盒</div><div class="ctl"><div class="radio-group"><label class="check"><input type="radio" name="yan-box" id="yan-box1">是</label><label class="check"><input type="radio" name="yan-box">否</label></div></div></div>
+        </div>
+        <div class="lockable st-off" data-cat="tea">
+          <div class="form-row"><div class="lbl req">石种</div><div class="ctl row"><select class="ipt ipt-sm" id="tea-stone" data-required="请选择石种" onchange="otherChg(this,'tea-other')"><option value="">请选择</option><option>乌金石</option><option>端石</option><option>歙石</option><option>其他</option></select><input class="ipt ipt-sm st-off" id="tea-other" maxlength="10" placeholder="石种名称（≤ 10 字）" data-required="请填写石种名称"></div></div>
+          <div class="form-row"><div class="lbl req">尺寸（毫米）</div><div class="ctl"><div class="size-row"><input class="ipt" id="tea-l" placeholder="长" data-required="请填写尺寸" data-pattern="^([1-9]\d{0,2}|1\d{3}|2000)$" data-pattern-msg="尺寸需为 1–2000 的整数（毫米）"> × <input class="ipt" id="tea-w" placeholder="宽" data-required="请填写尺寸" data-pattern="^([1-9]\d{0,2}|1\d{3}|2000)$" data-pattern-msg="尺寸需为 1–2000 的整数（毫米）"> × <input class="ipt" id="tea-h" placeholder="高" data-required="请填写尺寸" data-pattern="^([1-9]\d{0,2}|1\d{3}|2000)$" data-pattern-msg="尺寸需为 1–2000 的整数（毫米）"></div></div></div>
+          <div class="form-row"><div class="lbl">重量（克）</div><div class="ctl"><input class="ipt ipt-sm" id="tea-wt" data-pattern="^[1-9]\d{0,5}$" data-pattern-msg="重量需为正整数（克）"></div></div>
+          <div class="form-row"><div class="lbl">出水方式</div><div class="ctl"><div class="radio-group"><label class="check"><input type="radio" name="tea-out">储水式</label><label class="check"><input type="radio" name="tea-out" id="tea-out2">排水式</label><label class="check"><input type="radio" name="tea-out">无</label></div></div></div>
+          <div class="form-row"><div class="lbl">是否配排水管</div><div class="ctl"><div class="radio-group"><label class="check"><input type="radio" name="tea-pipe" id="tea-pipe1">是</label><label class="check"><input type="radio" name="tea-pipe">否</label></div></div></div>
+        </div>
+        <div class="lockable st-off" data-cat="desk">
+          <div class="form-row"><div class="lbl req">石材名称</div><div class="ctl"><input class="ipt ipt-sm" id="desk-stone" maxlength="20" data-required="请填写石材名称" placeholder="≤ 20 字，如：端石"><div class="form-tip">首期只售石雕摆件（Q-01）</div></div></div>
+          <div class="form-row"><div class="lbl req">尺寸（毫米）</div><div class="ctl"><div class="size-row"><input class="ipt" id="desk-l" placeholder="长" data-required="请填写尺寸" data-pattern="^([1-9]\d{0,2}|1\d{3}|2000)$" data-pattern-msg="尺寸需为 1–2000 的整数（毫米）"> × <input class="ipt" id="desk-w" placeholder="宽" data-required="请填写尺寸" data-pattern="^([1-9]\d{0,2}|1\d{3}|2000)$" data-pattern-msg="尺寸需为 1–2000 的整数（毫米）"> × <input class="ipt" id="desk-h" placeholder="高" data-required="请填写尺寸" data-pattern="^([1-9]\d{0,2}|1\d{3}|2000)$" data-pattern-msg="尺寸需为 1–2000 的整数（毫米）"></div></div></div>
+          <div class="form-row"><div class="lbl">重量（克）</div><div class="ctl"><input class="ipt ipt-sm" id="desk-wt" data-pattern="^[1-9]\d{0,5}$" data-pattern-msg="重量需为正整数（克）"></div></div>
+        </div>
+
+        <div class="section-title">商品描述</div>
+        <div class="form-row"><div class="lbl">商品描述</div><div class="ctl"><textarea class="ipt" id="f-desc" rows="5" maxlength="5000" data-counter placeholder="图文描述，文字 ≤ 5000 字"></textarea><div class="upload-list mt8" id="u-desc"></div><div class="form-tip">配图 ≤ 20 张。商品描述不经审核、不属于知识库，AI 导购不读取（REQ-017 规则 1、A-21）；文化内容请写入文化档案</div></div></div>
+
+        <div class="form-row lockable"><div class="lbl req">实物承诺</div><div class="ctl"><label class="check"><input type="checkbox" id="f-promise" data-required="请勾选「图片均为该件商品实物拍摄」承诺">图片均为该件商品实物拍摄</label></div></div>
+      </div>
+    </div>
+
+    <div class="bottom-bar">
+      <span data-state="normal draft" class="row"><button class="btn" onclick="saveDraft(this)">保存草稿</button><button class="btn btn-primary" onclick="putOn(this)">上架</button><span class="small weak">保存草稿不校验必填；上架时校验全部并列出问题（上架不需要平台预审，A-15）</span></span>
+      <span data-state="onsale" class="row"><button class="btn btn-primary" onclick="saveAll(this,'已保存，改价已立即生效')">保存</button><a class="btn" href="PG-110-products.html">取消</a></span>
+      <span data-state="locked sold" class="row"><button class="btn btn-primary" data-submit="500" data-after-toast="商品描述已保存">保存商品描述</button><a class="btn" href="PG-110-products.html">取消</a><span class="disabled-reason" data-state="locked">商品已被拍下，无法修改（除商品描述外）</span></span>
+      <span data-state="off" class="row"><button class="btn" onclick="saveAll(this,'已保存')">保存</button><button class="btn btn-primary" onclick="putOn(this)">上架</button></span>
+      <span data-state="violation" class="row"><button class="btn" onclick="saveAll(this,'已保存')">保存</button><button class="btn btn-primary" disabled>上架</button><span class="disabled-reason">违规下架的商品需平台解除后才能上架</span></span>
+      <span class="grow"></span><a class="small" data-state="normal" onclick="Proto.setState('draft')">原型：载入「2 张实物图」的草稿，演示上架校验（REQ-008-AC2）</a>
+    </div>
+  </div>
+</main>
+
+<script src="assets/proto.js"></script>
+<script>
+var MS = Proto.mstate();
+var D = {
+  normal: { ttl: '发布孤品', tag: '', cat: '', imgs: 0 },
+  draft: { ttl: '编辑孤品', tag: '草稿', cat: 'yan', name: '端石 · 双眼明月砚', price: '', imgs: 2, bad: '格式不支持，仅支持 jpg / png / webp', v: { 'yan-stone': '端石', 'yan-shape': '随形' }, desc: '砚面有两枚石眼，形如双月，砚池随石形开出。' },
+  onsale: { ttl: '编辑孤品', tag: '在售', cat: 'desk', name: '端石 · 松鹤延年山子', price: '2980.00', imgs: 6, promise: 1, v: { 'desk-stone': '端石', 'desk-l': '260', 'desk-w': '120', 'desk-h': '180', 'desk-wt': '2100' }, desc: '取整块端石随形雕成山子，正面雕苍松与双鹤，背面保留石皮。配木座。' },
+  locked: { ttl: '编辑孤品', tag: '已锁定', cat: 'desk', name: '端石 · 远山笔山', price: '580.00', imgs: 4, promise: 1, v: { 'desk-stone': '端石', 'desk-l': '150', 'desk-w': '35', 'desk-h': '60', 'desk-wt': '380' }, desc: '端石雕成五峰笔山，峰势由低到高，可架笔两支。' },
+  sold: { ttl: '编辑孤品', tag: '已售出', cat: 'yan', name: '端溪麻子坑 蝠寿双全随形砚', price: '6800.00', imgs: 5, promise: 1, v: { 'yan-stone': '端石', 'yan-l': '220', 'yan-w': '160', 'yan-h': '35', 'yan-wt': '1350', 'yan-shape': '随形' }, chk: ['yan-box1'], desc: '此砚选用麻子坑石料，石质细腻，下墨均匀。砚背保留天然石皮，配酸枝木砚盒。适合书房案头日常使用或收藏陈设。' },
+  off: { ttl: '编辑孤品', tag: '已下架', cat: 'desk', name: '端石 · 太平有象镇纸', price: '1860.00', imgs: 4, promise: 1, v: { 'desk-stone': '端石', 'desk-l': '180', 'desk-w': '40', 'desk-h': '30', 'desk-wt': '420' }, desc: '镇纸一对，顶面圆雕卧象，象背驮宝瓶。' },
+  violation: { ttl: '编辑孤品', tag: '违规下架', cat: 'yan', name: '端溪宋坑 · 云纹抄手砚', price: '3200.00', imgs: 4, promise: 1, v: { 'yan-stone': '端石', 'yan-l': '210', 'yan-w': '130', 'yan-h': '60', 'yan-shape': '抄手' }, desc: '仿宋代古砚形制，砚侧刻云纹。' }
+};
+var TAGC = { '草稿': 'tag-weak', '在售': '', '已锁定': 'tag-dark', '已售出': 'tag-dark', '已下架': 'tag-weak', '违规下架': 'tag-dark' };
+var NIMG = ['正面', '背面', '侧面', '砚堂特写', '石品特写', '底部', '细节 1', '细节 2'];
+var imgN = 0, ro = false;
+function renderImgs(n, bad) {
+  imgN = n; var h = '';
+  for (var i = 0; i < n; i++) h += '<div class="img-ph upload-item"><span>' + (i === 0 ? '主图 · ' : '') + (NIMG[i] || '实物图 ' + (i + 1)) + '</span>' + (ro ? '' : '<span class="rm" onclick="renderImgs(imgN-1)">删除</span>') + '</div>';
+  if (bad) h += '<div class="img-ph upload-item bad"><span>实物图.bmp</span><em>' + bad + '</em></div>';
+  if (n < 15 && !ro) h += '<div class="upload-add" onclick="renderImgs(imgN+1)">＋<br>上传（' + n + ' / 15）</div>';
+  document.getElementById('u-img').innerHTML = h;
+  document.getElementById('u-video').innerHTML = ro ? '<span class="small weak">未上传</span>' : '<div class="upload-add" onclick="Proto.toast(\'原型：视频上传\')">＋<br>视频</div>';
+}
+function catChg() {
+  var c = document.querySelector('input[name="cat"]:checked'); c = c ? c.value : '';
+  Proto.$$('[data-cat]').forEach(function (b) { b.classList.toggle('st-off', b.getAttribute('data-cat') !== c); });
+  document.getElementById('cat-tip').style.display = c ? 'none' : '';
+}
+function otherChg(sel, id) { document.getElementById(id).classList.toggle('st-off', sel.value !== '其他'); }
+function fmtPrice(el) { var v = el.value.trim(); if (/^\d+(\.\d{1,2})?$/.test(v) && +v > 0) el.value = (+v).toFixed(2); }
+function load(s) {
+  var d = D[s]; if (!d) return;
+  document.getElementById('ttl').textContent = d.ttl; document.getElementById('crumb').textContent = d.ttl + (d.name ? '：' + d.name : '');
+  var tg = document.getElementById('st-tag'); tg.style.display = d.tag ? '' : 'none'; tg.textContent = d.tag; tg.className = 'tag ' + (TAGC[d.tag] || '');
+  var f = document.getElementById('pform'); Proto.clearErrors(f);
+  Proto.$$('input[type=text],input:not([type]),select,textarea', f).forEach(function (x) { x.value = ''; });
+  Proto.$$('input[type=radio],input[type=checkbox]', f).forEach(function (x) { x.checked = false; });
+  if (d.cat) document.querySelector('input[name="cat"][value="' + d.cat + '"]').checked = true;
+  document.getElementById('f-name').value = d.name || ''; document.getElementById('f-price').value = d.price || ''; document.getElementById('f-desc').value = d.desc || '';
+  document.getElementById('f-promise').checked = !!d.promise;
+  Object.keys(d.v || {}).forEach(function (k) { document.getElementById(k).value = d.v[k]; });
+  (d.chk || []).forEach(function (k) { document.getElementById(k).checked = true; });
+  ro = (s === 'locked' || s === 'sold');
+  f.classList.toggle('is-lockedform', ro);
+  Proto.$$('.lockable input, .lockable select, .lockable textarea', f).forEach(function (x) { x.disabled = ro; });
+  renderImgs(d.imgs, d.bad);
+  document.getElementById('u-desc').innerHTML = (s === 'normal' ? '' : '<div class="img-ph upload-item"><span>描述配图 1</span></div>') + '<div class="upload-add" onclick="Proto.toast(\'原型：描述配图上传\')">＋<br>配图</div>';
+  catChg(); Proto.$$('[data-counter]').forEach(function (el) { el.dispatchEvent(new Event('input')); });
+}
+function imgCheck() {
+  var e = [];
+  if (!document.querySelector('input[name="cat"]:checked')) { Proto.fieldError(document.getElementById('g-cat'), '请选择类目'); e.push({ label: '类目', msg: '请选择类目' }); }
+  if (imgN < 3) { Proto.fieldError(document.getElementById('u-img'), '孤品需上传至少 3 张实物图'); e.push({ label: '实物图', msg: '孤品需上传至少 3 张实物图' }); }
+  return e;
+}
+function fullCheck() {
+  var f = document.getElementById('pform'), errs = Proto.validate(f, { summary: false }).concat(imgCheck());
+  if (errs.length) {
+    var box = document.createElement('div'); box.className = 'err-summary';
+    box.innerHTML = '<b>以下 ' + errs.length + ' 项需要修改，商品未上架：</b><ol>' + errs.map(function (x) { return '<li>' + (x.label ? x.label + '：' : '') + x.msg + '</li>'; }).join('') + '</ol>';
+    f.insertBefore(box, f.firstChild); box.scrollIntoView({ block: 'center' });
+  }
+  return errs.length;
+}
+function saveDraft(btn) {
+  var f = document.getElementById('pform'); Proto.clearErrors(f);
+  var p = document.getElementById('f-price'), n = document.getElementById('f-name'), bad = false;
+  if (p.value && !new RegExp(p.getAttribute('data-pattern')).test(p.value)) { Proto.fieldError(p, p.getAttribute('data-pattern-msg')); bad = true; }
+  if (n.value && n.value.trim().length < 2) { Proto.fieldError(n, '商品名称需为 2–60 字'); bad = true; }
+  if (bad) return;
+  Proto.submit(btn, function () { Proto.toast('草稿已保存', 'ok'); }, 500, '保存中…');
+}
+function putOn(btn) { if (fullCheck()) return; Proto.submit(btn, function () { Proto.toast('已上架', 'ok'); setTimeout(function () { location.href = 'PG-110-products.html'; }, 600); }, 700, '上架中…'); }
+function saveAll(btn, msg) { if (fullCheck()) return; Proto.submit(btn, function () { Proto.toast(msg, 'ok'); }, 600, '保存中…'); }
+var st0 = Proto.param('state');
+Proto.init({
+  end: 'merchant',
+  id: 'PG-111', name: '孤品发布 / 编辑', reqs: 'REQ-008、REQ-010（已锁定限制）、REQ-042（违规下架 S4）', sprint: '1A',
+  nav: (!st0 || st0 === 'normal') ? 'PG-111' : 'PG-110',
+  states: [['normal', '新建'], ['draft', '草稿'], ['onsale', '在售'], ['locked', '已锁定'], ['sold', '已售出'], ['off', '已下架'], ['violation', '违规下架 S4'], ['notfound', '商品不存在'], 'loading', 'error', ['noauth', '无权限（冻结 / 申请人）']],
+  onReady: function () {
+    if (MS === 'applicant') { document.getElementById('na-t').textContent = '入驻申请审核通过后开通'; document.getElementById('na-d').textContent = '审核通过前，您只能查看和编辑入驻申请'; document.getElementById('na-a').innerHTML = '<a class="btn btn-primary" href="PG-103-settle-apply.html">查看入驻申请</a>'; }
+    if (MS === 'frozen' || MS === 'applicant') Proto.setState('noauth');
+  },
+  onState: function (s) { load(s); }
+});
+</script>
+</body>
+</html>

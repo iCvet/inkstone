@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PG-013 支付结果页 — 砚台文化电商平台</title>
+<!-- 分包 A · buyer-trade V0.1（2026-11-21）。说明见 docs/02-ux/pages/buyer-trade.md「PG-013 支付结果页」。需登录。
+     G-1 第 7 步结果页；第 13 步在本页点「查看订单」。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<link rel="stylesheet" href="assets/buyer-widgets.css">
+<style>
+  .pr-wrap { max-width: 640px; margin: 24px auto 0; }
+  .pr-box { text-align: center; padding: 32px 24px; }
+  .pr-ico { width: 72px; height: 72px; margin: 0 auto 12px; border: 3px solid #000; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 36px; font-weight: bold; }
+  .pr-ico.spin { border-right-color: transparent; animation: spin 1s linear infinite; }
+  .pr-title { font-size: 22px; font-weight: bold; margin-bottom: 4px; }
+  .pr-kv { max-width: 420px; margin: 16px auto; text-align: left; }
+  .pr-kv .mono { word-break: break-all; }
+  .pr-acts { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .pr-acts .btn { min-width: 140px; }
+  .pr-merge { text-align: left; max-width: 460px; margin: 12px auto; font-size: 13px; }
+  .pr-merge .row-between { border-bottom: 1px dashed var(--c-line2); padding: 6px 0; }
+  @container device (max-width: 767px) {
+    .pr-wrap { margin-top: 8px; }
+    .pr-box { padding: 24px 12px; }
+    .pr-acts .btn { flex: 1; min-width: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="device"><div class="device-scroll">
+  <div id="shell-header"></div>
+
+  <main class="b-main"><div class="pr-wrap">
+    <!-- 支付成功（单笔，G-1） -->
+    <div class="card pr-box" data-state="normal">
+      <div class="pr-ico">✓</div>
+      <div class="pr-title">支付成功</div>
+      <div class="sub">商家发货后，您可以在订单详情中查看物流</div>
+      <dl class="kv pr-kv">
+        <dt>实付金额</dt><dd><b class="money" id="r-amt">¥6,800.00</b></dd>
+        <dt>订单号</dt><dd><span class="mono" id="r-no">2026112114351201</span> <a class="small" data-toast="已复制">复制</a></dd>
+        <dt>支付方式</dt><dd id="r-way">模拟支付</dd>
+        <dt>支付时间</dt><dd id="r-time">2026-11-21 14:35:40</dd>
+      </dl>
+      <div class="pr-acts"><a class="btn btn-primary btn-lg" id="r-view" href="PG-021-order-detail.html">查看订单</a><a class="btn btn-lg" href="PG-001-home.html">继续逛逛</a></div>
+      <div class="anno anno-block mt16" style="text-align:left">「查看订单」进入该订单详情（PG-021），显示订单的最新状态：刚支付时为「待发货」（<a href="PG-021-order-detail.html#state=paid">#state=paid</a>）；G-1 第 13 步时商家已发货，显示「已发货」、快递公司、运单号和物流轨迹（PG-021 默认状态）。Sprint 2 起同时向买家和商家发送站内消息（REQ-043）。</div>
+    </div>
+
+    <!-- 合并支付成功（S2）：所有订单都变为待发货 -->
+    <div class="card pr-box" data-state="merge">
+      <div class="pr-ico">✓</div>
+      <div class="pr-title">支付成功</div>
+      <div class="sub">共 2 笔订单已支付，各订单分别由店铺发货<span class="sprint">S2</span></div>
+      <div class="pr-merge">
+        <div class="row-between"><span>墨石斋 · 订单号 <span class="mono">2026112115100101</span><br><span class="small sub">端石 · 云蝠纹门字砚 × 1</span></span><span><b class="money">¥2,180.00</b> <a class="small" href="PG-021-order-detail.html#order=2026112115100101&state=paid">查看</a></span></div>
+        <div class="row-between"><span>青石居 · 订单号 <span class="mono">2026112115100102</span><br><span class="small sub">歙石 · 金星罗纹门字砚 × 2 等 2 件</span></span><span><b class="money">¥2,000.00</b> <a class="small" href="PG-021-order-detail.html#order=2026112115100102&state=paid">查看</a></span></div>
+        <div class="row-between"><span class="bold">实付合计</span><b class="money">¥4,180.00</b></div>
+        <div class="small sub mt8">支付方式 模拟支付 · 支付时间 2026-11-21 15:10:42</div>
+      </div>
+      <div class="pr-acts"><a class="btn btn-primary btn-lg" href="PG-020-orders.html#tab=paid">查看我的订单</a><a class="btn btn-lg" href="PG-001-home.html">继续逛逛</a></div>
+    </div>
+
+    <!-- 支付结果确认中（S4，沙箱返回后平台尚未确认，REQ-046 规则 3）：确认后自动更新，不需要手动刷新 -->
+    <div class="card pr-box" data-state="confirming">
+      <div class="pr-ico spin"></div>
+      <div class="pr-title">支付结果确认中<span class="sprint">S4</span></div>
+      <div class="sub">正在确认 {机构名}（沙箱）的支付结果，请勿重复支付。确认后本页自动更新。</div>
+      <dl class="kv pr-kv"><dt>应付金额</dt><dd><b class="money">¥360.00</b></dd><dt>订单号</dt><dd class="mono">2026112116020601</dd><dt>支付方式</dt><dd>{机构名}（沙箱）</dd></dl>
+      <div class="pr-acts"><a class="btn" href="PG-021-order-detail.html#order=2026112116020601&state=pending">查看订单</a></div>
+      <div class="anno mt16">原型 3 秒后自动更新为「支付成功」（沙箱示例订单）。</div>
+    </div>
+
+    <!-- 支付失败（S4，沙箱返回失败）；模拟支付的失败不会进入本页，留在收银台提示 -->
+    <div class="card pr-box" data-state="fail">
+      <div class="pr-ico">✕</div>
+      <div class="pr-title">支付失败<span class="sprint">S4</span></div>
+      <div class="sub">订单仍为待支付，请在支付剩余时间内重新支付</div>
+      <dl class="kv pr-kv"><dt>应付金额</dt><dd><b class="money">¥360.00</b></dd><dt>订单号</dt><dd class="mono">2026112116020601</dd><dt>支付截止</dt><dd>2026-11-21 16:32:06</dd></dl>
+      <div class="pr-acts"><a class="btn btn-primary btn-lg" href="PG-012-cashier.html#order=2026112116020601&state=sandbox">重新支付</a><a class="btn btn-lg" href="PG-021-order-detail.html#order=2026112116020601&state=pending">查看订单</a></div>
+    </div>
+
+    <div data-state="loading"><div class="card pr-box"><div class="sk" style="width:72px;height:72px;margin:0 auto;border-radius:50%"></div><div class="sk w40" style="margin:12px auto"></div><div class="sk h40"></div></div></div>
+    <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">暂时无法获取支付结果，请稍后重试；已支付的订单不会重复扣款</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button><a class="btn" href="PG-020-orders.html">我的订单</a></div></div>
+    <div class="ps" data-state="noauth"><div class="ps-ico">?</div><div class="ps-title">订单不存在</div><div class="ps-desc">&nbsp;</div><div class="ps-actions"><a class="btn btn-primary" href="PG-020-orders.html">我的订单</a></div></div>
+  </div></main>
+
+  <div id="shell-footer"></div>
+</div></div>
+
+<script src="assets/proto.js"></script>
+<script src="assets/buyer-widgets.js"></script>
+<script>
+var timer = null;
+function fill(sandbox) {
+  var $ = Proto.$;
+  $('#r-amt').textContent = sandbox ? '¥360.00' : '¥6,800.00';
+  $('#r-no').textContent = sandbox ? '2026112116020601' : '2026112114351201';
+  $('#r-way').textContent = sandbox ? '{机构名}（沙箱）' : '模拟支付';
+  $('#r-time').textContent = sandbox ? '2026-11-21 16:03:18' : '2026-11-21 14:35:40';
+  $('#r-view').href = sandbox ? 'PG-021-order-detail.html#order=2026112116020601&state=paid' : 'PG-021-order-detail.html';
+}
+function guard() {
+  if (Proto.user()) return;
+  var want = Proto.state(); Proto.setState('loading', true);
+  BuyerWidgets.login.open({ onSuccess: function () { Proto.setState(want === 'loading' ? 'normal' : want); } });
+  var x = document.querySelector('#login-ov [data-close]');
+  if (x) x.onclick = function () { if (history.length > 1) history.back(); else location.href = 'PG-001-home.html'; };
+}
+Proto.init({
+  end: 'buyer',
+  id: 'PG-013', name: '支付结果页', reqs: 'REQ-028；REQ-027（合并 S2）；REQ-046（支付结果确认中 S4）', sprint: '1A',
+  nav: '',
+  states: [['normal', '支付成功（G-1）'], ['merge', '合并支付成功（S2）'], ['confirming', '支付结果确认中（S4）'], ['fail', '支付失败（S4 沙箱）'], 'loading', 'error', ['noauth', '订单不存在']],
+  guide: null,
+  onState: function (s) {
+    clearTimeout(timer);
+    if (s === 'normal' && !timer) fill(false);
+    if (s === 'confirming') timer = setTimeout(function () { fill(true); Proto.setState('normal'); Proto.toast('支付成功', 'ok'); }, 3000);
+    else timer = null;
+  },
+  onReady: guard,
+  onUser: function (u) { if (!u) guard(); }
+});
+</script>
+</body>
+</html>

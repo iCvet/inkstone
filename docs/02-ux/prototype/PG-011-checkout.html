@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PG-011 确认订单页 — 砚台文化电商平台</title>
+<!-- 分包 A · buyer-trade V0.1（2026-11-21）。说明见 docs/02-ux/pages/buyer-trade.md「PG-011 确认订单页」。需登录。
+     G-1 第 3–5 步：默认地址已选中 → 勾选孤品确认 → 提交订单（不滚动可见）。地址参数 #sim=price|taken|limit|offshelf|stock|neterr 预设下一次提交的结果。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<link rel="stylesheet" href="assets/buyer-widgets.css">
+<style>
+  .co-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+  .co-side { position: sticky; top: 68px; }
+  .addr-cur { display: flex; gap: 12px; align-items: flex-start; }
+  .addr-cur .who { font-weight: bold; }
+  .addr-cur .grow { word-break: break-all; }
+  .co-item { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; }
+  .co-item + .co-item { border-top: 1px dashed var(--c-line2); }
+  .co-item .img-ph { width: 72px; height: 72px; flex: none; }
+  .co-item .amt { text-align: right; white-space: nowrap; }
+  .co-confirm { margin: 2px 0 8px 84px; }
+  .co-confirm .notice-strong { cursor: pointer; }
+  .co-confirm .notice-strong input { width: 18px; height: 18px; margin: 1px 0 0; flex: none; }
+  .co-confirm.has-err .notice-strong { outline: 3px solid #000; outline-offset: 2px; }
+  .co-std-tip { margin: 0 0 8px 84px; font-size: 13px; }
+  .co-mark { margin: 0 0 8px 84px; }
+  .sum-kv { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; font-size: 14px; }
+  .sum-kv .pay { font-size: 22px; font-weight: bold; }
+  .addr-opt { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--c-line); border-radius: var(--radius); padding: 10px 12px; margin-bottom: 8px; cursor: pointer; }
+  .addr-opt.on { border: 2px solid #000; }
+  .region-row { display: flex; gap: 8px; max-width: 420px; }
+  .region-row select { flex: 1; min-width: 0; }
+  .sim-box select { height: 26px; font: 12px var(--font); }
+  @container device (min-width: 768px) and (max-width: 959px) {
+    .co-layout { grid-template-columns: minmax(0, 1fr) 260px; }
+  }
+  @container device (max-width: 767px) {
+    .co-layout { grid-template-columns: 1fr; }
+    .co-side { position: static; }
+    .co-item .img-ph { width: 60px; height: 60px; }
+    .co-confirm, .co-std-tip, .co-mark { margin-left: 0; }
+    .region-row { max-width: none; }
+    .b-bottombar .sum-m { line-height: 1.2; }
+  }
+</style>
+</head>
+<body>
+<div class="device"><div class="device-scroll">
+  <div id="shell-header"></div>
+
+  <main class="b-main">
+    <div class="b-breadcrumb"><a href="PG-001-home.html">首页</a> &gt; <span id="crumb-from"><a href="PG-004-product-detail.html">商品详情</a></span> &gt; 确认订单</div>
+    <h1 class="mb8">确认订单</h1>
+
+    <!-- 提交失败的提示（价格已变化 / 已被拍下 / 待支付上限 / 已下架 / 库存不足），页内提示条，随状态消失 -->
+    <div id="co-alert"></div>
+
+    <div class="co-layout" data-state="normal standard cart noaddr nodefault">
+      <div>
+        <!-- 收货地址（REQ-026 规则 2、REQ-003 规则 4） -->
+        <div class="card" id="addr-card">
+          <div class="card-title">收货地址 <a class="small" id="addr-change" data-open="ov-addr-pick">更换地址</a></div>
+          <div id="addr-box"></div>
+          <div class="small weak mt8">首期只配送中国大陆地址</div>
+        </div>
+
+        <!-- 商品信息（按店铺分组；孤品勾选框紧挨该孤品的商品信息，REQ-026 规则 8） -->
+        <div id="goods"></div>
+        <div class="anno anno-block">每次进入确认订单页都是一次新的下单：孤品勾选框默认未勾选、不记忆以前的选择（REQ-026-AC6）；在同一页上的重复提交只生成 1 笔订单（REQ-010 规则 6）。价格变化提示后已勾选的确认继续有效，再次点击「提交订单」才算确认（REQ-026-AC2）。</div>
+      </div>
+
+      <!-- 金额汇总与提交（电脑宽度右栏吸附，1280×720 不滚动可见，G-1 第 5 步） -->
+      <div class="co-side">
+        <div class="card">
+          <div class="card-title">金额</div>
+          <div class="sum-kv">
+            <span>商品金额</span><span class="money" id="s-goods">¥6,800.00</span>
+            <span>运费</span><span class="money">¥0.00</span>
+            <span class="bold">应付金额</span><span class="money pay" id="s-pay">¥6,800.00</span>
+          </div>
+          <div class="small weak mt8" id="s-split" data-state="cart">共 2 个店铺，提交后按店铺拆分为 2 笔订单，在收银台一次支付</div>
+          <button class="btn btn-primary btn-lg btn-block mt16 d-only" id="submit">提交订单</button>
+          <div class="disabled-reason mt8 hidden" id="submit-reason">请选择收货地址</div>
+        </div>
+        <div class="anno anno-block sim-box">原型模拟下一次提交的结果：
+          <select id="sim"><option value="ok">通过 → 收银台</option><option value="price">价格已变化</option><option value="taken">孤品已被他人拍下</option><option value="limit">待支付订单已达上限</option><option value="offshelf">商品已下架 / 店铺冻结</option><option value="stock">库存不足（标准品）</option><option value="neterr">网络错误</option></select>
+          <br>校验顺序：地址 → 孤品勾选（页面）→ 登录、商品状态与库存、价格、待支付上限、孤品确认（服务端）。</div>
+      </div>
+    </div>
+
+    <div data-state="loading noauth"><div class="co-layout"><div><div class="card"><div class="sk w40"></div><div class="sk h40"></div></div><div class="card"><div class="sk w40"></div><div class="sk h120"></div></div></div><div class="card"><div class="sk h120"></div></div></div></div>
+    <div class="anno anno-block" data-state="noauth">未登录直接打开：骨架 + 登录弹窗（PG-050）；从详情页点「立即购买」时登录在详情页完成，成功后直接进入本页（REQ-001-AC6）。</div>
+    <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">网络或服务异常，请稍后重试</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button><a class="btn" href="PG-004-product-detail.html">返回商品页</a></div></div>
+  </main>
+
+  <div id="shell-footer"></div>
+
+  <!-- 手机底部固定操作栏：提交订单（NFR-016） -->
+  <div class="b-bottombar" data-state="normal standard cart noaddr nodefault">
+    <span class="grow sum-m small">应付 <b id="m-pay" style="font-size:18px">¥6,800.00</b><br><span class="disabled-reason hidden" id="m-reason">请选择收货地址</span></span>
+    <button class="btn btn-primary btn-lg" id="submit-m">提交订单</button>
+  </div>
+
+  <!-- PG-011-L1 选择收货地址 -->
+  <div class="ov" id="ov-addr-pick"><div class="mask"></div><div class="modal">
+    <div class="modal-hd"><span>选择收货地址</span><button class="x-btn" data-close>×</button></div>
+    <div class="modal-bd"><div id="addr-list"></div>
+      <div class="small weak">共 <span id="addr-n">2</span> / 20 条 · 修改或删除地址请到「个人中心 › 收货地址」（PG-052）</div></div>
+    <div class="modal-ft"><button class="btn" id="addr-add">新增收货地址</button><button class="btn btn-primary" id="addr-pick-ok">确定</button></div>
+  </div></div>
+
+  <!-- PG-011-L2 新增收货地址（字段、校验、文案同 PG-052-L1，分包 B 定义） -->
+  <div class="ov" id="ov-addr-new" data-static><div class="mask"></div><div class="modal">
+    <div class="modal-hd"><span>新增收货地址</span><button class="x-btn" data-close>×</button></div>
+    <div class="modal-bd"><div id="addr-form-modal"></div></div>
+    <div class="modal-ft"><button class="btn" data-close>取消</button><button class="btn btn-primary" data-save-addr="addr-form-modal">保存并使用</button></div>
+  </div></div>
+</div></div>
+
+<script src="assets/proto.js"></script>
+<script src="assets/buyer-widgets.js"></script>
+<script>
+var $ = Proto.$, $$ = Proto.$$, money = Proto.money, esc = Proto.esc;
+var CONFIRM_TEXT = '我已知晓并确认：该商品不支持七天无理由退货';   /* 文案不得改动（REQ-026 规则 8） */
+var REG = { '广东省': { '肇庆市': ['端州区', '鼎湖区', '高要区'], '广州市': ['越秀区', '天河区', '海珠区'] }, '江西省': { '上饶市': ['婺源县', '信州区'], '南昌市': ['东湖区', '西湖区'] },
+  '安徽省': { '黄山市': ['歙县', '屯溪区'], '合肥市': ['蜀山区', '庐阳区'] }, '北京市': { '北京市': ['东城区', '西城区', '海淀区'] } };
+var G1 = { id: 'g1', n: '端溪麻子坑 蝠寿双全随形砚', spec: '孤品', pr: 6800, q: 1, u: true };
+var S1 = { id: 's1', n: '歙石 · 金星罗纹门字砚', spec: '尺寸：6 寸（200×133×25 毫米）；石种：歙石', pr: 360, q: 1 };
+/* 购物车结算（合并支付示例，ux-spec 6.13.7）：墨石斋商品为「端石 · 云蝠纹门字砚」（G1 已售出，不能再下单） */
+var YW = { id: 'yw', n: '端石 · 云蝠纹门字砚', spec: '孤品', pr: 2180, q: 1, u: true };
+var GOODS, ADDR, sel, nextSim, blocked = false;
+function initData(st) {
+  var g1 = JSON.parse(JSON.stringify(G1));   /* 每次进入都是新的下单：勾选框默认未勾选 */
+  GOODS = st === 'standard' ? [{ shop: '青石居', items: [JSON.parse(JSON.stringify(S1))] }] :
+    st === 'cart' ? [{ shop: '墨石斋', items: [JSON.parse(JSON.stringify(YW))] }, { shop: '青石居', items: [{ id: 's1', n: '歙石 · 金星罗纹门字砚', spec: '尺寸：6 寸（200×133×25 毫米）；石种：歙石', pr: 360, q: 2 },{ id: 's2', n: '乌金石 · 荷塘清趣储水茶盘 600×400', spec: '底座：无底座', pr: 1280, q: 1 }] }] :
+    [{ shop: '墨石斋', items: [g1] }];
+  ADDR = st === 'noaddr' ? [] : [
+    { id: 1, name: '林小砚', phone: '13800000001', region: '广东省 肇庆市 端州区', detail: '端州三路 88 号 2 栋 301', def: st !== 'nodefault' },
+    { id: 2, name: '林小砚', phone: '13800000001', region: '江西省 上饶市 婺源县', detail: '紫阳镇文公北路 16 号', def: false }];
+  sel = st === 'nodefault' || st === 'noaddr' ? null : 1;   /* 自动选中默认地址（G-1 第 3 步） */
+  blocked = false; $('#co-alert').innerHTML = ''; $('#goods').innerHTML = '';
+  nextSim = Proto.param('sim') || 'ok'; $('#sim').value = nextSim;
+  $('#crumb-from').innerHTML = st === 'cart' ? '<a href="PG-010-cart.html">购物车</a>' : '<a href="PG-004-product-detail.html' + (st === 'standard' ? '#state=standard' : '') + '">商品详情</a>';
+}
+/* ---------- 地址 ---------- */
+function addrForm(pid) {
+  var first = ADDR.length === 0;
+  return '<div class="form form-v" id="' + pid + '-f">' +
+    '<div class="form-row"><div class="lbl req">收货人</div><div class="ctl"><input class="ipt" name="name" maxlength="20" placeholder="2–20 字" data-required="请填写收货人" data-minlen="2" data-maxlen="20" data-len-msg="收货人需 2–20 字"><div class="form-err"></div></div></div>' +
+    '<div class="form-row"><div class="lbl req">手机号</div><div class="ctl"><input class="ipt" name="phone" maxlength="11" inputmode="numeric" placeholder="11 位手机号" data-required="请填写手机号" data-pattern="^1\\d{10}$" data-pattern-msg="请输入正确的手机号"><div class="form-err"></div></div></div>' +
+    '<div class="form-row"><div class="lbl req">所在地区</div><div class="ctl"><div class="region-row"><select class="ipt" name="prov"><option value="">省</option>' + Object.keys(REG).map(function (p) { return '<option>' + p + '</option>'; }).join('') +
+      '</select><select class="ipt" name="city"><option value="">市</option></select><select class="ipt" name="dist" data-required="请选择所在地区（省 / 市 / 区县）"><option value="">区县</option></select></div><div class="form-err"></div><div class="form-tip">首期只支持中国大陆地址</div></div></div>' +
+    '<div class="form-row"><div class="lbl req">详细地址</div><div class="ctl"><textarea class="ipt" name="detail" maxlength="100" data-counter placeholder="街道、门牌号等，5–100 字" data-required="请填写详细地址" data-minlen="5" data-maxlen="100" data-len-msg="详细地址需 5–100 字"></textarea><div class="form-err"></div></div></div>' +
+    '<div class="form-row"><div class="ctl"><label class="check"><input type="checkbox" name="def"' + (first ? ' checked disabled' : '') + '><span>设为默认地址' + (first ? '（第一条地址自动设为默认）' : '') + '</span></label></div></div></div>';
+}
+function renderAddr() {
+  var box = $('#addr-box'), cur = ADDR.filter(function (a) { return a.id === sel; })[0];
+  $('#addr-change').style.display = ADDR.length ? '' : 'none';
+  if (!ADDR.length) {   /* 没有任何地址：直接展开新增表单（REQ-026-AC3） */
+    box.innerHTML = '<div class="notice">您还没有收货地址，请先填写（保存后自动选中）</div>' + addrForm('addr-inline') + '<button class="btn btn-primary" data-save-addr="addr-inline">保存地址</button>';
+    Proto.bindCounters(box);
+  } else if (!cur) {
+    box.innerHTML = '<div class="notice-warn">请选择收货地址</div><button class="btn" data-open="ov-addr-pick">选择收货地址</button>';
+  } else {
+    box.innerHTML = '<div class="addr-cur"><div class="grow"><span class="who">' + esc(cur.name) + '　' + esc(cur.phone) + '</span> ' + (cur.def ? '<span class="tag">默认</span>' : '') +
+      '<div>' + esc(cur.region + ' ' + cur.detail) + '</div></div></div>';
+  }
+  $('#addr-list').innerHTML = ADDR.map(function (a) {
+    return '<label class="addr-opt' + (a.id === sel ? ' on' : '') + '"><input type="radio" name="pick" value="' + a.id + '"' + (a.id === sel ? ' checked' : '') + '><span class="grow"><b>' + esc(a.name) + '　' + esc(a.phone) + '</b> ' + (a.def ? '<span class="tag">默认</span>' : '') + '<br>' + esc(a.region + ' ' + a.detail) + '</span></label>';
+  }).join('');
+  $('#addr-n').textContent = ADDR.length;
+  var noSel = !cur;
+  ['#submit', '#submit-m'].forEach(function (s) { $(s).disabled = noSel || blocked; });
+  $('#submit-reason').classList.toggle('hidden', !noSel && !blocked); $('#m-reason').classList.toggle('hidden', !noSel && !blocked);
+  $('#submit-reason').textContent = $('#m-reason').textContent = blocked ? '商品当前不可购买' : '请选择收货地址';
+}
+function cascade(f) {
+  var p = f.querySelector('[name=prov]'), c = f.querySelector('[name=city]'), d = f.querySelector('[name=dist]');
+  p.onchange = function () { c.innerHTML = '<option value="">市</option>' + (REG[p.value] ? Object.keys(REG[p.value]).map(function (x) { return '<option>' + x + '</option>'; }).join('') : ''); d.innerHTML = '<option value="">区县</option>'; };
+  c.onchange = function () { d.innerHTML = '<option value="">区县</option>' + ((REG[p.value] || {})[c.value] || []).map(function (x) { return '<option>' + x + '</option>'; }).join(''); };
+}
+function saveAddr(pid, btn) {
+  var f = document.getElementById(pid + '-f') || document.getElementById(pid);
+  if (ADDR.length >= 20) return Proto.toast('最多保存 20 个地址', 'err');
+  var errs = Proto.validate(f, { summary: false });
+  if (errs.length) { errs[0].el.focus(); return; }
+  Proto.submit(btn, function () {
+    var v = function (n) { return f.querySelector('[name=' + n + ']').value.trim(); };
+    var def = ADDR.length === 0 || f.querySelector('[name=def]').checked, id = Date.now();
+    if (def) ADDR.forEach(function (a) { a.def = false; });
+    ADDR.push({ id: id, name: v('name'), phone: v('phone'), region: v('prov') + ' ' + v('city') + ' ' + v('dist'), detail: v('detail'), def: def });
+    sel = id;   /* 保存后自动选中（REQ-003 规则 4） */
+    Proto.close('ov-addr-new'); Proto.close('ov-addr-pick'); renderAddr(); Proto.toast('已保存并选中该地址', 'ok');
+  }, 600, '保存中…');
+}
+/* ---------- 商品与金额 ---------- */
+function renderGoods() {
+  var keep = $$('#goods textarea').map(function (t) { return t.value; });   /* 重绘时保留已填写的留言 */
+  $('#goods').innerHTML = GOODS.map(function (g, gi) {
+    return '<div class="card"><div class="card-title">' + esc(g.shop) + '<span class="small weak">快递 · 包邮（运费 ¥0.00）· 仅配送中国大陆</span></div>' +
+      g.items.map(function (it) {
+        var h = '<div class="co-item" id="item-' + it.id + '"><div class="img-ph"><span>主图</span></div><div class="grow"><div class="clamp2">' + esc(it.n) + '</div><div class="small sub">' + esc(it.spec) + '</div>' +
+          (it.u ? '<span class="tag tag-dark">孤品</span>' : '') + (it.mark ? ' <span class="tag tag-dark">' + esc(it.mark) + '</span>' : '') + '</div>' +
+          '<div class="amt"><div>' + money(it.pr) + (it.oldPr ? ' <span class="strike small">' + money(it.oldPr) + '</span>' : '') + '</div><div class="small sub">× ' + it.q + '</div><div class="bold">' + money(it.pr * it.q) + '</div></div></div>';
+        if (it.u) h += '<div class="co-confirm" id="ck-wrap-' + it.id + '"><label class="notice-strong"><input type="checkbox" class="co-ck" data-item="' + it.id + '"' + (it.ck ? ' checked' : '') + '><span>' + CONFIRM_TEXT + '</span></label>' +
+          '<div class="form-err">请先勾选确认：该商品不支持七天无理由退货</div><div class="small sub mt8">商品存在质量问题（与描述不符、破损或瑕疵、少件或错发）或未收到货时，仍可在确认收货后 7 天内申请售后。</div></div>';
+        else h += '<div class="co-std-tip">售后说明：支持七天无理由退货</div>';
+        return h;
+      }).join('') +
+      '<div class="form-v mt8"><div class="form-row" style="margin-bottom:0"><div class="lbl">买家留言（选填）</div><div class="ctl"><textarea class="ipt" maxlength="200" data-counter rows="2" placeholder="给商家的备注，如「请用木盒包装」，最多 200 字"></textarea></div></div></div></div>';
+  }).join('');
+  $$('#goods textarea').forEach(function (t, i) { if (keep[i]) t.value = keep[i]; });
+  Proto.bindCounters($('#goods'));
+  var sum = 0; GOODS.forEach(function (g) { g.items.forEach(function (i) { sum += i.pr * i.q; }); });
+  $('#s-goods').textContent = $('#s-pay').textContent = $('#m-pay').textContent = money(sum);
+}
+document.addEventListener('change', function (e) {
+  if (e.target.classList.contains('co-ck')) {   /* 勾选状态保存在下单数据中，价格变化后重绘不丢失 */
+    GOODS.forEach(function (g) { g.items.forEach(function (i) { if (i.id === e.target.getAttribute('data-item')) i.ck = e.target.checked; }); });
+    var w = e.target.closest('.co-confirm'); if (e.target.checked) w.classList.remove('has-err');
+  }
+  if (e.target.name === 'pick') { $$('.addr-opt').forEach(function (l) { l.classList.toggle('on', l.contains(e.target)); }); }
+  if (e.target.id === 'sim') nextSim = e.target.value;
+});
+function alertBox(html) { $('#co-alert').innerHTML = html; $('#co-alert').scrollIntoView({ block: 'center' }); }
+function submit(btn) {
+  if (btn.disabled) return;
+  $('#co-alert').innerHTML = '';
+  /* 页面校验：每件孤品都须单独勾选（REQ-026 规则 8、REQ-027 规则 8）；未勾选不生成订单、不锁库存、不计入 P-09 */
+  var miss = $$('.co-ck').filter(function (c) { return !c.checked; });
+  $$('.co-confirm').forEach(function (w) { w.classList.remove('has-err'); });
+  if (miss.length) { miss.forEach(function (c) { c.closest('.co-confirm').classList.add('has-err'); }); miss[0].closest('.co-confirm').scrollIntoView({ block: 'center' }); return; }
+  var isCart = Proto.state() === 'cart', isStd = Proto.state() === 'standard';
+  Proto.submit(btn, function () {
+    var r = nextSim; nextSim = 'ok'; $('#sim').value = 'ok';
+    if (r === 'price') {   /* 价格已变化：不生成订单，金额更新为当前价格；已勾选的确认保留 */
+      var it = GOODS[0].items[0]; it.oldPr = it.pr; it.pr = isStd ? 320 : isCart ? 2080 : 6600; renderGoods();
+      return alertBox('<div class="notice-warn">价格已变化，当前价格 ' + money(it.pr) + '（' + esc(it.n) + '）。请核对应付金额后再次点击「提交订单」。</div>');
+    }
+    if (r === 'taken') {
+      GOODS[0].items[0].mark = '已被拍下'; renderGoods(); blocked = !isCart; renderAddr();
+      return alertBox(isCart ? '<div class="notice-warn">以下商品无法下单，本次未生成任何订单：' + esc(GOODS[0].items[0].n) + '（已被拍下）。请返回购物车移除后再提交。 <a class="btn btn-sm" href="PG-010-cart.html">返回购物车</a></div>'
+        : '<div class="notice-warn">该孤品已被其他买家拍下 <a class="btn btn-sm" href="PG-004-product-detail.html#state=locked">返回商品页</a></div>');
+    }
+    if (r === 'limit') return alertBox('<div class="notice-warn">您有 5 笔待支付订单，请先完成支付或取消 <a class="btn btn-sm" href="PG-020-orders.html#tab=pending">去处理</a></div>');
+    if (r === 'offshelf') { GOODS[0].items[0].mark = '已下架'; renderGoods(); blocked = !isCart; renderAddr();
+      return alertBox('<div class="notice-warn">商品已下架，未生成订单 <a class="btn btn-sm" href="' + (isCart ? 'PG-010-cart.html">返回购物车' : 'PG-001-home.html">去逛逛') + '</a></div>'); }
+    if (r === 'stock') return alertBox('<div class="notice-warn">库存不足，当前仅剩 1 件（歙石 · 金星罗纹门字砚 6 寸 / 歙石）</div>');
+    if (r === 'neterr') return Proto.toast('提交失败，请重试', 'err');
+    var p = GOODS[0].items[0].oldPr ? '&amt=' + GOODS[0].items[0].pr : '';
+    location.href = isCart ? 'PG-012-cashier.html#state=merge' : isStd ? 'PG-012-cashier.html#order=2026112116020601' + p : 'PG-012-cashier.html' + (p ? '#' + p.slice(1) : '');
+  }, 800, '提交中…');
+}
+document.addEventListener('click', function (e) {
+  var t;
+  if ((t = e.target.closest('#submit, #submit-m'))) return submit(t);
+  if ((t = e.target.closest('[data-save-addr]'))) return saveAddr(t.getAttribute('data-save-addr'), t);
+  if (e.target.closest('#addr-add')) {
+    if (ADDR.length >= 20) return Proto.toast('最多保存 20 个地址', 'err');
+    $('#addr-form-modal').innerHTML = addrForm('addr-form-modal'); Proto.bindCounters($('#addr-form-modal')); cascade($('#addr-form-modal-f')); return Proto.open('ov-addr-new');
+  }
+  if (e.target.closest('#addr-pick-ok')) { var r = $('#addr-list input:checked'); if (r) sel = +r.value; Proto.close('ov-addr-pick'); renderAddr(); }
+});
+/* 需登录页面（ux-spec 6.9）——建议并入 proto.js */
+function guard() {
+  if (Proto.user()) return;
+  var want = Proto.state(); Proto.setState('loading', true);
+  BuyerWidgets.login.open({ onSuccess: function () { Proto.setState(want === 'loading' || want === 'noauth' ? 'normal' : want); } });
+  var x = document.querySelector('#login-ov [data-close]');
+  if (x) x.onclick = function () { if (history.length > 1) history.back(); else location.href = 'PG-001-home.html'; };
+}
+Proto.init({
+  end: 'buyer',
+  id: 'PG-011', name: '确认订单页', reqs: 'REQ-026、REQ-003（规则 4）、REQ-010；REQ-027（S2）；REQ-009（规格 S2）', sprint: '1A',
+  nav: '',
+  states: [['normal', '孤品立即购买（G-1）'], ['standard', '标准品（S2）'], ['cart', '购物车结算（S2）'], ['noaddr', '没有任何地址'], ['nodefault', '有地址无默认'], 'loading', 'error', ['noauth', '未登录']],
+  guide: null,
+  onState: function (s) {
+    if (['normal', 'standard', 'cart', 'noaddr', 'nodefault'].indexOf(s) < 0) return;
+    initData(s); renderGoods(); renderAddr();
+    if (!ADDR.length) cascade($('#addr-inline-f'));
+  },
+  onReady: guard,
+  onUser: function (u) { if (!u) guard(); }
+});
+</script>
+</body>
+</html>

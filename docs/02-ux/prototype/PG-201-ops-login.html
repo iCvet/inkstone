@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PG-201 运营后台登录</title>
+<!-- 分包 D · ops。说明见 docs/02-ux/pages/ops.md「PG-201」。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<style>
+  .login-box .a-brand { display: inline-block; }
+  .login-box h1 { font-size: 20px; margin: 16px 0 2px; }
+  .login-box .form-v .ipt { max-width: 100%; height: 36px; }
+  .pwd-wrap { position: relative; }
+  .pwd-wrap .eye { position: absolute; right: 8px; top: 7px; font-size: 12px; border: 0; background: none; cursor: pointer; text-decoration: underline; color: #555; }
+  .anno-wrap { width: 400px; margin: 12px auto 0; }
+</style>
+</head>
+<body class="a-noside">
+<div class="login-wrap"><div>
+  <div class="login-box">
+    <span class="a-brand">运营后台</span>
+    <h1>登录运营后台</h1>
+    <p class="sub small">砚台文化电商平台 · 平台运营管理员使用</p>
+
+    <div class="notice mt16" data-state="redirect" id="redirect-tip">请先登录。登录后将回到「文化档案审核」</div>
+    <div class="notice-warn mt16" data-state="expired">登录已过期，请重新登录</div>
+
+    <form id="login-form" class="form-v mt16" autocomplete="off" novalidate>
+      <div class="form-row"><div class="lbl req">账号</div><div class="ctl"><input class="ipt" id="acc" maxlength="32" placeholder="请输入账号" data-required="请输入账号" value="admin"></div></div>
+      <div class="form-row"><div class="lbl req">密码</div><div class="ctl"><div class="pwd-wrap"><input class="ipt" id="pwd" type="password" maxlength="32" placeholder="请输入密码" data-required="请输入密码"><button type="button" class="eye" id="eye">显示</button></div></div></div>
+      <button class="btn btn-primary btn-lg btn-block" id="btn-login" type="submit">登录</button>
+    </form>
+  </div>
+  <div class="anno-wrap">
+    <div class="anno anno-block">只支持账号 + 密码登录；不提供注册、找回密码、验证码入口（REQ-002 规则 1，找回由技术人员重置）。商家账号、买家账号登录统一提示「账号或密码错误」，不暴露账号类型。</div>
+    <div class="anno anno-block">原型操作：账号 admin + 任意非空密码登录成功；密码输入 <b>wrong</b> 模拟密码错误，连续 5 次后锁定 15 分钟（P-11）。登录成功回到地址中的 redirect 页面，没有则进入 PG-202。</div>
+    <div class="anno anno-block">直接打开 <a href="PG-201-ops-login.html#state=redirect&redirect=PG-210-archive-review.html">未登录访问「文化档案审核」被跳转</a>（REQ-002-AC4）。</div>
+  </div>
+</div></div>
+
+<script src="assets/proto.js"></script>
+<script>
+var fails = 0;
+function target() { return Proto.param('redirect') || 'PG-202-ops-home.html'; }
+function pageName(file) { var f = (file || '').split('#')[0]; for (var i = 0; i < Proto.PAGES.length; i++) if (Proto.PAGES[i].file === f) return Proto.PAGES[i].name; return '原页面'; }
+document.getElementById('eye').addEventListener('click', function () {
+  var p = document.getElementById('pwd'); p.type = p.type === 'password' ? 'text' : 'password'; this.textContent = p.type === 'password' ? '显示' : '隐藏';
+});
+document.getElementById('login-form').addEventListener('submit', function (e) {
+  e.preventDefault();
+  var f = this, btn = document.getElementById('btn-login');
+  if (Proto.state() === 'locked') { Proto.fieldError('#pwd', '失败次数过多，请 15 分钟后再试'); return; }
+  var errs = Proto.validate(f, { summary: false });
+  if (errs.length) { errs[0].el.focus(); return; }
+  Proto.submit(btn, function () {
+    var pwd = document.getElementById('pwd'), acc = document.getElementById('acc').value.trim();
+    if (pwd.value === 'wrong' || acc !== 'admin') {
+      fails++; pwd.value = '';
+      if (fails >= 5) { Proto.setState('locked'); return; }
+      Proto.fieldError(pwd, '账号或密码错误'); pwd.focus(); return;
+    }
+    if (pwd.value === 'svc') { Proto.toast('登录失败，请稍后重试', 'err'); return; }
+    location.href = target();
+  }, 700, '登录中…');
+});
+Proto.init({
+  end: 'ops', noShell: true,
+  id: 'PG-201', name: '运营后台登录', reqs: 'REQ-002', sprint: '1A',
+  states: [['normal', '默认'], ['redirect', '未登录访问跳转'], ['expired', '登录已过期'], ['wrong', '账号或密码错误'], ['locked', '失败锁定'], ['svcerr', '服务异常']],
+  defaultState: 'normal',
+  onState: function (s) {
+    Proto.clearErrors(document.getElementById('login-form'));
+    document.getElementById('redirect-tip').textContent = '请先登录。登录后将回到「' + pageName(Proto.param('redirect') || 'PG-210-archive-review.html') + '」';
+    if (s === 'wrong') Proto.fieldError('#pwd', '账号或密码错误');
+    if (s === 'locked') Proto.fieldError('#pwd', '失败次数过多，请 15 分钟后再试');
+    if (s === 'svcerr') Proto.toast('登录失败，请稍后重试', 'err');
+  }
+});
+</script>
+</body>
+</html>

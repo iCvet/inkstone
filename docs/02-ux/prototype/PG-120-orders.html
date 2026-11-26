@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PG-120 订单管理 — 商家后台原型</title>
+<!-- 分包 C · merchant  V0.1（2026-11-21）。说明见 docs/02-ux/pages/merchant.md「PG-120」。G-1 第 8–12 步在本页完成（ux-spec 4.2 约束不得改变）。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<style>
+  .tabs .cnt { font-size: 12px; color: var(--c-sub); margin-left: 2px; }
+  .gcell { display: flex; gap: 8px; align-items: flex-start; min-width: 240px; }
+  .gcell .img-ph { width: 44px; height: 44px; flex: none; font-size: 10px; }
+  .why { display: block; font-size: 12px; color: var(--c-sub); margin-top: 3px; }
+  .why::before { content: "ⓘ "; }
+  .tbl tr.hl td { background: #f0f0f0; }
+  .ship-goods { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 12px; }
+  .ship-goods td, .ship-goods th { border: 1px solid var(--c-line2); padding: 6px 8px; text-align: left; }
+  .ship-goods th { background: var(--c-fill); }
+  .modal .ipt { max-width: 100%; }
+  .addr-box { background: var(--c-fill2); border: 1px solid var(--c-line2); padding: 8px 10px; font-size: 13px; margin-bottom: 12px; }
+</style>
+</head>
+<body>
+<div id="shell-top"></div>
+<nav id="shell-side"></nav>
+
+<main class="a-main">
+  <div class="a-crumb"><a href="PG-104-merchant-home.html">首页</a> / 订单管理</div>
+  <div class="a-head"><h1>订单管理</h1><span class="small weak">只显示本店订单；收货人手机号与地址在列表中脱敏（NFR-008），完整信息见待发货 / 已发货订单的详情和发货弹层</span></div>
+
+  <div data-state="normal empty">
+    <div class="tabs" id="tabs"></div>
+    <div class="filter-bar">
+      <label>订单号</label><input class="ipt ipt-sm" id="q-no" maxlength="16" placeholder="16 位订单号">
+      <label>商品名称</label><input class="ipt ipt-sm" id="q-name" maxlength="60" placeholder="关键词">
+      <label>下单时间</label><input class="ipt ipt-sm" id="q-from" placeholder="2026-11-01" style="width:110px"> 至 <input class="ipt ipt-sm" id="q-to" placeholder="2026-11-21" style="width:110px">
+      <button class="btn btn-primary" onclick="render()">查询</button><button class="btn" onclick="resetQ()">重置</button>
+      <span class="grow"></span><span class="small weak">数据时点：2026-11-21 14:36:00（G-1 第 7 步之后）</span>
+    </div>
+  </div>
+
+  <div class="tbl-wrap" data-state="normal">
+    <table class="tbl">
+      <thead><tr><th>订单号</th><th>商品</th><th>买家</th><th>收货地区</th><th class="num">实付金额</th><th>状态</th><th>下单时间</th><th>操作</th></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+    <div class="ps ps-inline" id="list-empty" style="display:none"><div class="ps-title">没有符合条件的订单</div><div class="ps-desc">调整筛选条件后重试</div></div>
+  </div>
+  <div class="pager" data-state="normal"><span class="weak" id="total"></span><a class="is-disabled">上一页</a><a class="on">1</a><a class="is-disabled">下一页</a></div>
+  <div class="anno anno-block mt8" data-state="normal"><b>G-1 第 8–12 步：</b>默认「全部」页签、按下单时间倒序，首行即刚支付的 G1 订单（待发货）→ 点该行「发货」→ 下拉选「顺丰速运」→ 输入「SF1234567890」→ 点「确认发货」，弹层关闭、该行变为「已发货」、菜单角标减 1。发货不再二次确认（弹层本身即确认步骤，ux-spec 6.2）。
+    <br>模拟：<a href="PG-101-merchant-login.html#state=expired&from=PG-120-orders.html">2 小时无操作后再次点击「订单管理」</a>（REQ-002-AC3）｜<a onclick="resetShip()">复位本页发货数据</a></div>
+
+  <div data-state="loading"><div class="tbl-wrap" style="padding:12px 16px"><div class="sk w40"></div><div class="sk h40"></div><div class="sk h40"></div><div class="sk h40"></div><div class="sk w60"></div></div></div>
+  <div class="ps" data-state="empty"><div class="ps-ico">空</div><div class="ps-title">暂无订单</div><div class="ps-desc">买家支付成功后，订单会出现在这里并计入「待发货」</div></div>
+  <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">请检查网络后重试</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+  <div class="ps" data-state="noauth"><div class="ps-ico">锁</div><div class="ps-title">入驻申请审核通过后开通</div><div class="ps-desc">审核通过前，您只能查看和编辑入驻申请</div><div class="ps-actions"><a class="btn btn-primary" href="PG-103-settle-apply.html">查看入驻申请</a></div></div>
+</main>
+
+<!-- PG-120-L1 发货弹层（PG-121 共用）：REQ-031 规则 3、8 -->
+<div class="ov" id="ship-ov" data-static>
+  <div class="mask"></div>
+  <div class="modal modal-lg" role="dialog">
+    <div class="modal-hd"><span>发货 · 订单 <span class="mono" id="s-no"></span></span><button class="x-btn" data-close>×</button></div>
+    <div class="modal-bd">
+      <div class="addr-box" id="s-addr"></div>
+      <table class="ship-goods" id="s-goods"></table>
+      <div class="form" id="ship-form" style="max-width:none">
+        <div class="form-row"><div class="lbl req">快递公司</div><div class="ctl row">
+          <select class="ipt" id="s-company" style="max-width:220px" data-required="请选择快递公司" onchange="coChg()">
+            <option value="">请选择快递公司</option><option>顺丰速运</option><option>京东物流</option><option>中国邮政 EMS</option><option>中通</option><option>圆通</option><option>韵达</option><option>申通</option><option>极兔</option><option>其他</option></select>
+          <input class="ipt st-off" id="s-other" maxlength="20" style="max-width:200px" placeholder="快递公司名称（≤ 20 字）" data-required="请填写快递公司名称"></div></div>
+        <div class="form-row"><div class="lbl req">运单号</div><div class="ctl"><input class="ipt" id="s-waybill" maxlength="30" style="max-width:300px" placeholder="6–30 位字母或数字" data-required="请填写运单号" data-pattern="^[A-Za-z0-9]{6,30}$" data-pattern-msg="运单号需为 6–30 位字母或数字"><div class="form-tip">一个订单只对应一个运单号，首期不支持拆分包裹（REQ-031 规则 5）</div></div></div>
+      </div>
+      <div class="anno anno-block">模拟：<a onclick="raceRefund=true;Proto.toast('已模拟：买家刚刚提交了仅退款申请，现在点击「确认发货」')">发货时买家刚提交了仅退款申请</a>（REQ-031 异常与边界）</div>
+    </div>
+    <div class="modal-ft"><button class="btn" data-close>取消</button><button class="btn btn-primary" id="s-ok" onclick="doShip(this)">确认发货</button></div>
+  </div>
+</div>
+
+<script src="assets/proto.js"></script>
+<script>
+var MS = Proto.mstate(), raceRefund = false, curNo = null;
+var B1 = ['砚友0001', '13800000001', '林小砚', '广东省 肇庆市 端州区', '端州三路 88 号 2 栋 301'];
+var B1b = ['砚友0001', '13800000001', '林小砚', '江西省 上饶市 婺源县', '紫阳镇文公北路 16 号'];
+var B2 = ['砚友0002', '13800000002', '周砚秋', '浙江省 杭州市 西湖区', '文三路 120 号 5 幢 602'];
+/* 墨石斋订单（T1 = 2026-11-21 14:36:00 快照，按 ux-spec 6.13）。砚友0001 的订单只有 6.13.7 列出的几笔；其余为砚友0002。
+   取消原因按 5.7.1：「买家取消 · {原因}」「系统取消 · 超时未支付 / 商品违规下架 / 店铺冻结」 */
+var O = [
+  { no: '2026112114351201', g: [['端溪麻子坑 蝠寿双全随形砚', '孤品', 1, 6800, 0]], b: B1, amt: 6800, st: '待发货', t: '2026-11-21 14:35:12', g1: 1 },
+  { no: '2026112110582001', g: [['端溪老坑 · 蕉叶白随形砚', '孤品', 1, 3680, 0]], b: B2, amt: 3680, st: '待发货', t: '2026-11-21 10:58:20', block: 1 },
+  { no: '2026112016201801', g: [['端石 · 素面淌池砚（习字款）6 寸', '标准品', 3, 168, 1], ['端石 · 松鹤延年山子', '孤品', 1, 2980, 1]], b: B2, amt: 3484, st: '待发货', t: '2026-11-20 16:20:18', refunded: 3148 },
+  { no: '2026111711403001', g: [['端石 · 太平有象镇纸', '孤品', 1, 1860, 0]], b: B2, amt: 1860, st: '已取消', t: '2026-11-17 11:40:30', note: '取消原因：买家取消 · 不想买了 · 取消时间 2026-11-17 11:52:06' },
+  { no: '2026111611052001', g: [['端溪宋坑 · 云纹抄手砚', '孤品', 1, 3200, 0]], b: B2, amt: 3200, st: '已取消', t: '2026-11-16 11:05:20', note: '取消原因：系统取消 · 商品违规下架 · 取消时间 2026-11-16 11:30:00', s4: 1 },
+  { no: '2026111520113006', g: [['端溪老坑 · 蕉叶白随形砚', '孤品', 1, 3680, 0]], b: B1, amt: 3680, st: '已取消', t: '2026-11-15 20:11:30', note: '取消原因：系统取消 · 超时未支付 · 取消时间 2026-11-15 20:41:30' },
+  { no: '2026111211084520', g: [['端溪坑仔岩 · 青花荷叶砚', '孤品', 1, 12800, 1]], b: B1, amt: 12800, st: '已关闭', t: '2026-11-12 11:08:45', refunded: 12800, note: '发货前全额退款（SH2026111214300001），订单关闭 · 2026-11-12 16:02:20' },
+  { no: '2026111014102201', g: [['端溪宋坑 · 古琴式砚', '孤品', 1, 4200, 0]], b: B2, amt: 4200, st: '已完成', t: '2026-11-10 14:10:22', refunded: 600, note: '买家确认 · 2026-11-18 16:40:08' },
+  { no: '2026110714205001', g: [['端溪梅花坑 · 竹节随形砚', '孤品', 1, 2400, 1]], b: B2, amt: 2400, st: '已关闭', t: '2026-11-07 14:20:50', refunded: 2400, note: '已发货阶段退货退款完成，订单关闭 · 2026-11-12 10:40:00（未生成结算记录）' },
+  { no: '2026110614250801', g: [['端溪梅花坑 · 石眼云月砚', '孤品', 1, 5600, 0]], b: B2, amt: 5600, st: '已完成', t: '2026-11-06 14:25:08', note: '买家确认 · 2026-11-13 09:40:15' },
+  { no: '2026110418221501', g: [['端石 · 螭龙纹长方砚', '孤品', 1, 2700, 0]], b: B2, amt: 2700, st: '已完成', t: '2026-11-04 18:22:15', note: '买家确认 · 2026-11-11 20:05:30' },
+  { no: '2026103115204001', g: [['端溪麻子坑 · 荷鱼随形砚', '孤品', 1, 3800, 0]], b: B1, amt: 3800, st: '已完成', t: '2026-10-31 15:20:40', note: '买家确认 · 2026-11-07 11:30:20' }
+];
+var TABS = ['全部', '待支付', '待发货', '已发货', '已完成', '已取消', '已关闭'];
+var TAGC = { '待支付': '', '待发货': '', '已发货': '', '已完成': 'tag-weak', '已取消': 'tag-weak', '已关闭': 'tag-weak' };
+var cur = Proto.param('tab') === 'wait' ? '待发货' : '全部';
+var shipped = Proto.store('m.shipped') || {};
+O.forEach(function (o) { if (shipped[o.no]) { o.st = '已发货'; o.ship = shipped[o.no].co + ' ' + shipped[o.no].no + ' · ' + shipped[o.no].t; } });
+function money(n) { return Proto.money(n); }
+function find(no) { return O.filter(function (o) { return o.no === no; })[0]; }
+function badge() { var n = O.filter(function (o) { return o.st === '待发货'; }).length, a = document.querySelector('.a-side a[href="PG-120-orders.html"]'), b = a && a.querySelector('.badge');
+  if (a && !b && n) { b = document.createElement('span'); b.className = 'badge'; a.appendChild(b); } if (b) { b.textContent = n; b.style.display = n ? '' : 'none'; } }
+function render() {
+  var qn = document.getElementById('q-no').value.trim(), qg = document.getElementById('q-name').value.trim();
+  document.getElementById('tabs').innerHTML = TABS.map(function (t) { var n = O.filter(function (o) { return t === '全部' || o.st === t; }).length;
+    return '<a class="' + (cur === t ? 'on' : '') + '" onclick="cur=\'' + t + '\';render()">' + t + (t === '待发货' ? '<span class="cnt">' + n + '</span>' : '') + '</a>'; }).join('');
+  var list = O.filter(function (o) { return (cur === '全部' || o.st === cur) && (!qn || o.no.indexOf(qn) >= 0) && (!qg || o.g.some(function (g) { return g[0].indexOf(qg) >= 0; })); });
+  document.getElementById('tbody').innerHTML = list.map(function (o) {
+    var ops = '';
+    if (o.st === '待发货') ops += '<a class="btn btn-sm btn-primary" onclick="openShip(\'' + o.no + '\')">发货</a>';
+    ops += '<a href="PG-121-order-detail.html#no=' + o.no + (o.g1 && o.st === '已发货' ? '&state=shipped' : '') + '">详情</a>';
+    return '<tr id="r' + o.no + '"><td class="mono nowrap">' + o.no + '</td><td>' + o.g.map(function (g) {
+        return '<div class="gcell"><div class="img-ph"><span>主图</span></div><div><div>' + g[0] + ' <span class="weak">× ' + g[2] + '</span></div><div class="small">' + (g[1] === '孤品' ? '<span class="tag tag-dark">孤品</span>' : '<span class="tag">标准品</span><span class="sprint">S2</span>') + '</div></div></div>'; }).join('') + '</td>' +
+      '<td>' + o.b[0] + '<div class="small weak">' + Proto.maskPhone(o.b[1]) + '</div></td><td>' + o.b[3] + '</td><td class="num">' + money(o.amt) + (o.refunded ? '<div class="small">已退款 ' + money(o.refunded) + '<span class="sprint">S2</span></div>' : '') + '</td>' +
+      '<td><span class="tag ' + TAGC[o.st] + '">' + o.st + '</span>' + (o.block ? '<span class="why">售后：<a href="PG-123-aftersale-detail.html#state=preship">待商家处理（仅退款）</a><span class="sprint">S2</span></span>' : '') +
+      (o.refunded && o.st === '待发货' ? '<span class="why">部分商品已在发货前退款，按应发件数发货</span>' : '') + (o.ship ? '<span class="why">' + o.ship + '</span>' : '') + (o.note ? '<span class="why">' + o.note + (o.s4 ? '<span class="sprint">S4</span>' : '') + '</span>' : '') + '</td>' +
+      '<td class="nowrap">' + o.t + '</td><td class="ops">' + ops + '</td></tr>';
+  }).join('');
+  document.getElementById('list-empty').style.display = list.length ? 'none' : '';
+  document.getElementById('total').textContent = '共 ' + list.length + ' 条，每页 20 条';
+  badge();
+}
+function resetQ() { ['q-no', 'q-name', 'q-from', 'q-to'].forEach(function (id) { document.getElementById(id).value = ''; }); render(); }
+function openShip(no) {
+  var o = find(no);
+  if (o.block) { document.getElementById('r' + no).classList.add('hl'); return Proto.toast('该订单有待处理的退款申请，请先处理售后', 'err'); }   /* REQ-031 规则 4、AC3 */
+  curNo = no; raceRefund = false;
+  document.getElementById('s-no').textContent = no;
+  document.getElementById('s-addr').innerHTML = '<b>收货人：</b>' + o.b[2] + '　' + o.b[1] + '<br><b>收货地址：</b>' + o.b[3] + ' ' + o.b[4] + '<div class="small weak">待发货订单对本店完整显示收货信息（REQ-031 规则 2）</div>';
+  document.getElementById('s-goods').innerHTML = '<tr><th>商品</th><th>购买件数</th><th>已退款件数<span class="sprint">S2</span></th><th>应发件数<span class="sprint">S2</span></th></tr>' + o.g.map(function (g) {
+    var left = g[2] - g[4]; return '<tr><td>' + g[0] + '</td><td>' + g[2] + '</td><td>' + g[4] + '</td><td>' + (left > 0 ? '<b>' + left + '</b>' : '<b>已退款，无需发货</b>') + '</td></tr>'; }).join('');
+  var f = document.getElementById('ship-form'); Proto.clearErrors(f);
+  document.getElementById('s-company').value = ''; document.getElementById('s-waybill').value = ''; document.getElementById('s-other').value = ''; coChg();
+  Proto.open('ship-ov');
+}
+function coChg() { document.getElementById('s-other').classList.toggle('st-off', document.getElementById('s-company').value !== '其他'); }
+function doShip(btn) {
+  var f = document.getElementById('ship-form');
+  var errs = Proto.validate(f, { summary: false }); if (errs.length) { errs[0].el.focus(); return; }
+  Proto.submit(btn, function () {
+    var o = find(curNo);
+    if (raceRefund) { Proto.close('ship-ov'); o.block = 1; render(); return Proto.toast('发货失败：该订单有待处理的退款申请，请先处理售后', 'err'); }
+    var co = document.getElementById('s-company').value; if (co === '其他') co = document.getElementById('s-other').value.trim();
+    var wb = document.getElementById('s-waybill').value.trim(), t = o.g1 ? '2026-11-21 14:38:05' : '2026-11-21 14:40:00';
+    o.st = '已发货'; o.ship = co + ' ' + wb + ' · ' + t;
+    shipped[o.no] = { co: co, no: wb, t: t }; Proto.store('m.shipped', shipped);
+    Proto.close('ship-ov'); render(); Proto.toast('已发货', 'ok');
+  }, 600, '提交中…');
+}
+function resetShip() { Proto.store('m.shipped', null); location.reload(); }
+Proto.init({
+  end: 'merchant',
+  id: 'PG-120', name: '订单管理', reqs: 'REQ-031、REQ-032（1B）、REQ-035（应发件数 S2）', sprint: '1A',
+  nav: 'PG-120',
+  states: ['normal', 'loading', 'empty', 'error', ['noauth', '无权限（入驻申请人）']],
+  onReady: function () { render(); if (MS === 'applicant') Proto.setState('noauth'); }
+});
+document.getElementById('ship-form').addEventListener('keydown', function (e) { if (e.key === 'Enter') doShip(document.getElementById('s-ok')); });
+</script>
+</body>
+</html>

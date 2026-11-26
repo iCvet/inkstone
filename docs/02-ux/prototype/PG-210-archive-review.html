@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PG-210 文化档案审核列表</title>
+<!-- 分包 D · ops。说明见 docs/02-ux/pages/ops.md「PG-210」。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<style>
+  .tabs .cnt { font-size: 12px; color: var(--c-sub); margin-left: 2px; }
+  .tbl .nm { font-weight: bold; }
+  .tbl .meta { font-size: 12px; color: var(--c-sub); }
+  .date { width: 140px; }
+</style>
+</head>
+<body>
+<div id="shell-top"></div>
+<nav id="shell-side"></nav>
+
+<main class="a-main">
+  <div class="a-crumb"><a href="PG-202-ops-home.html">首页</a> / 文化档案审核</div>
+  <div class="a-head"><h1>文化档案审核</h1><span class="anno">原型数据时点：2026-11-20 17:00（G1 的 V1 正待审核；审核通过后即为 G-1 演示使用的生效版本）</span></div>
+
+  <div data-state="normal empty filterempty">
+    <div class="tabs" id="tabs"></div>
+    <div class="filter-bar">
+      <label>店铺</label><select class="ipt ipt-sm" id="f-shop"><option value="">全部店铺</option><option>墨石斋</option><option>青石居</option></select>
+      <label>商品名称</label><input class="ipt" style="max-width:200px" id="f-kw" maxlength="60" placeholder="输入商品名称">
+      <label>修订版本</label><select class="ipt ipt-sm" id="f-rev"><option value="">全部</option><option value="1">是</option><option value="0">否</option></select>
+      <label>提交时间</label><span class="row" style="gap:4px"><input class="ipt date" type="date" id="f-from" value=""> 至 <input class="ipt date" type="date" id="f-to"></span>
+      <button class="btn btn-primary" id="btn-q">查询</button><button class="btn" id="btn-r">重置</button>
+      <span class="form-err" id="date-err" style="width:100%">开始日期不能晚于结束日期</span>
+    </div>
+  </div>
+
+  <div class="tbl-wrap" data-state="normal"><table class="tbl">
+    <thead><tr><th>店铺</th><th>商品</th><th>商品状态</th><th>版本</th><th>修订版本</th><th id="th-time">提交时间 ↑</th><th>状态</th><th>操作</th></tr></thead>
+    <tbody id="rows"></tbody></table></div>
+  <div class="pager" data-state="normal"><span class="weak" id="total"></span><a class="is-disabled">上一页</a><a class="on">1</a><a class="is-disabled">下一页</a></div>
+  <div class="anno anno-block mt8" data-state="normal">「待审核」按提交时间从早到晚排列（REQ-012 规则 1）；其他页签按审核时间倒序。「全部」不含商家尚未提交的草稿；已失效、已作废的版本只在「全部」中出现。点「审核 / 查看」进入 PG-211，返回后保留页签、筛选与页码。原型中修订版本的行统一进入 PG-211 的「修订 V2」状态演示。</div>
+
+  <div data-state="loading"><div class="filter-bar"><div class="sk w60"></div></div><div class="card"><div class="sk h40"></div><div class="sk h40"></div><div class="sk h40"></div></div></div>
+  <div class="ps" data-state="empty" id="ps-empty"><div class="ps-ico">空</div><div class="ps-title">暂无待审核的档案</div><div class="ps-desc">新的提交会按提交时间从早到晚排列</div></div>
+  <div class="ps" data-state="filterempty"><div class="ps-ico">空</div><div class="ps-title">没有符合条件的档案</div><div class="ps-actions"><button class="btn" onclick="resetF()">重置筛选</button></div></div>
+  <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">网络或服务异常</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+  <div class="ps" data-state="noauth"><div class="ps-ico">锁</div><div class="ps-title">登录已过期，请重新登录</div><div class="ps-desc">连续 2 小时没有操作已自动退出，登录后将回到本页</div><div class="ps-actions"><a class="btn btn-primary" href="PG-201-ops-login.html#state=expired&redirect=PG-210-archive-review.html">重新登录</a></div></div>
+</main>
+
+<script src="assets/proto.js"></script>
+<script>
+var D211 = 'PG-211-archive-review-detail.html';
+var DATA = [
+  { shop: '墨石斋', name: '端溪麻子坑 蝠寿双全随形砚', type: '孤品', cat: '砚台', pst: '在售', ver: 'V1', rev: false, sub: '2026-11-20 09:15:22', st: '待审核', link: D211 },
+  { shop: '青石居', name: '歙石 · 金星罗纹门字砚', type: '标准品', cat: '砚台', pst: '在售', ver: 'V2', rev: true, base: 'V1', sub: '2026-11-20 13:02:48', st: '待审核', link: D211 + '#state=revision' },
+  { shop: '墨石斋', name: '端溪坑仔岩 · 青花荷叶砚', type: '孤品', cat: '砚台', pst: '在售', ver: 'V2', rev: true, base: 'V1', sub: '2026-11-20 16:45:03', st: '待审核', link: D211 + '#state=revision' },
+  { shop: '青石居', name: '乌金石 · 荷塘清趣储水茶盘 600×400', type: '标准品', cat: '石茶盘（茶海）', pst: '在售', ver: 'V1', rev: false, sub: '2026-11-17 14:22:16', st: '已驳回', done: '2026-11-18 11:30:09', why: '工艺说明称「清代宫廷御制工艺」，没有可核验的依据，并暗示古董属性', link: D211 + '#state=rejected1' },
+  { shop: '青石居', name: '歙石 · 金星罗纹门字砚', type: '标准品', cat: '砚台', pst: '在售', ver: 'V1', rev: false, sub: '2026-11-13 10:05:00', st: '已通过', done: '2026-11-14 09:05:10', link: D211 + '#state=approved' },
+  { shop: '青石居', name: '乌金石 · 云龙随形茶盘', type: '孤品', cat: '石茶盘（茶海）', pst: '在售', ver: 'V1', rev: false, sub: '2026-11-13 09:30:44', st: '已通过', done: '2026-11-13 15:52:44', link: D211 + '#state=approved' },
+  { shop: '墨石斋', name: '端石 · 松鹤延年山子', type: '孤品', cat: '案头摆件', pst: '在售', ver: 'V1', rev: false, sub: '2026-11-13 09:12:05', st: '已通过', done: '2026-11-13 15:40:18', link: D211 + '#state=approved' },
+  { shop: '墨石斋', name: '端溪坑仔岩 · 青花荷叶砚', type: '孤品', cat: '砚台', pst: '在售', ver: 'V1', rev: false, sub: '2026-11-11 16:02:10', st: '已通过', done: '2026-11-12 10:25:02', link: D211 + '#state=approved' },
+  { shop: '墨石斋', name: '端溪老坑 · 蕉叶白随形砚', type: '孤品', cat: '砚台', pst: '在售', ver: 'V1', rev: false, sub: '2026-11-11 15:30:40', st: '已通过', done: '2026-11-12 10:20:31', link: D211 + '#state=approved' }
+];
+var TABS = [['待审核', '待审核'], ['已通过', '生效中'], ['已驳回', '已驳回'], ['已下线', '已下线'], ['', '全部']];
+var tab = '待审核';
+function esc(s) { return Proto.esc(s); }
+function tagOf(st) { return st === '已驳回' ? 'tag tag-dark' : (st === '已下线' || st === '已失效' || st === '已作废') ? 'tag tag-weak' : 'tag'; }
+function filt(withTab) {
+  var shop = val('f-shop'), kw = val('f-kw'), rev = val('f-rev'), from = val('f-from'), to = val('f-to');
+  return DATA.filter(function (r) {
+    if (withTab && tab && r.st !== tab) return false;
+    if (shop && r.shop !== shop) return false;
+    if (kw && r.name.indexOf(kw) < 0) return false;
+    if (rev !== '' && String(+r.rev) !== rev) return false;
+    if (from && r.sub.slice(0, 10) < from) return false;
+    if (to && r.sub.slice(0, 10) > to) return false;
+    return true;
+  });
+}
+function val(id) { return document.getElementById(id).value.trim(); }
+function render() {
+  document.getElementById('tabs').innerHTML = TABS.map(function (t) {
+    var n = DATA.filter(function (r) { return !t[0] || r.st === t[0]; }).length;
+    return '<button class="' + (t[0] === tab ? 'on' : '') + '" data-tab="' + t[0] + '">' + t[1] + '<span class="cnt">' + n + '</span></button>';
+  }).join('');
+  if (Proto.state() !== 'normal' && Proto.state() !== 'filterempty') return;
+  var rows = filt(true);
+  rows.sort(function (a, b) { return tab === '待审核' ? (a.sub < b.sub ? -1 : 1) : ((b.done || b.sub) < (a.done || a.sub) ? -1 : 1); });
+  document.getElementById('th-time').textContent = tab === '待审核' ? '提交时间 ↑' : '提交时间';
+  if (!rows.length) {
+    var hasFilter = val('f-shop') || val('f-kw') || val('f-rev') || val('f-from') || val('f-to');
+    if (hasFilter) { Proto.setState('filterempty'); return; }
+    document.querySelector('#ps-empty .ps-title').textContent = '暂无' + (tab === '已通过' ? '生效中' : (tab || '')) + '的档案';
+    document.querySelector('#ps-empty .ps-desc').textContent = tab === '待审核' ? '新的提交会按提交时间从早到晚排列' : '';
+    Proto.setState('empty'); return;
+  }
+  if (Proto.state() === 'filterempty') Proto.setState('normal');
+  document.getElementById('rows').innerHTML = rows.map(function (r) {
+    return '<tr><td>' + esc(r.shop) + '</td>' +
+      '<td><div class="nm">' + esc(r.name) + '</div><div class="meta">' + r.type + ' · ' + r.cat + '</div></td>' +
+      '<td>' + r.pst + '</td><td>' + r.ver + '</td>' +
+      '<td>' + (r.rev ? '是<div class="meta">生效版本 ' + r.base + '</div>' : '否') + '</td>' +
+      '<td class="nowrap">' + r.sub + '</td>' +
+      '<td><span class="' + tagOf(r.st) + '">' + (r.st === '已通过' ? '已通过（生效中）' : r.st) + '</span>' + (r.done ? '<div class="meta">' + r.done + '</div>' : '') + (r.why ? '<div class="meta">原因：' + esc(r.why) + '</div>' : '') + '</td>' +
+      '<td class="ops"><a href="' + r.link + '">' + (r.st === '待审核' ? '审核' : '查看') + '</a></td></tr>';
+  }).join('');
+  document.getElementById('total').textContent = '共 ' + rows.length + ' 条';
+}
+function check() {
+  var from = val('f-from'), to = val('f-to'), bad = from && to && from > to;
+  var e = document.getElementById('date-err'); e.style.display = bad ? 'block' : 'none';
+  return !bad;
+}
+function resetF() { ['f-shop', 'f-kw', 'f-rev', 'f-from', 'f-to'].forEach(function (id) { document.getElementById(id).value = ''; }); check(); Proto.setState('normal'); render(); }
+document.getElementById('btn-q').addEventListener('click', function () { if (!check()) return; Proto.setState('normal'); render(); });
+document.getElementById('btn-r').addEventListener('click', resetF);
+document.addEventListener('click', function (e) { var b = e.target.closest('[data-tab]'); if (!b) return; tab = b.getAttribute('data-tab'); Proto.setState('normal'); render(); });
+Proto.init({
+  end: 'ops',
+  id: 'PG-210', name: '文化档案审核列表', reqs: 'REQ-012；REQ-011-AC1；REQ-002-AC4', sprint: '1A',
+  nav: 'PG-210',
+  states: ['normal', 'loading', ['empty', '空数据'], ['filterempty', '筛选无结果'], ['error', '加载失败'], 'noauth'],
+  onState: function (s) {
+    if (s === 'empty' && !document.getElementById('rows').innerHTML) { /* 直接切到空数据：演示待审核为空 */ }
+    if (s === 'normal') setTimeout(render, 0);
+  }
+});
+render();
+</script>
+</body>
+</html>

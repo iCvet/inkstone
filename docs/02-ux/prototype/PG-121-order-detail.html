@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PG-121 订单详情（商家） — 商家后台原型</title>
+<!-- 分包 C · merchant  V0.1（2026-11-21）。说明见 docs/02-ux/pages/merchant.md「PG-121」。地址参数：#no=订单号（列表进入），#state=场景。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<style>
+  .st-box { display: flex; gap: 16px; align-items: flex-start; }
+  .st-box .big { font-size: 22px; font-weight: bold; }
+  .st-box .grow .sub { margin-top: 4px; }
+  .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+  .goods .img-ph { width: 48px; height: 48px; font-size: 10px; flex: none; }
+  .goods td { vertical-align: middle; }
+  .policy { border: 2px solid #000; padding: 8px 12px; font-weight: bold; font-size: 13px; }
+  .copy { font-size: 12px; margin-left: 6px; }
+  .addr-box { background: var(--c-fill2); border: 1px solid var(--c-line2); padding: 8px 10px; font-size: 13px; margin-bottom: 12px; }
+  .ship-goods { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 12px; }
+  .ship-goods td, .ship-goods th { border: 1px solid var(--c-line2); padding: 6px 8px; text-align: left; }
+  .ship-goods th { background: var(--c-fill); }
+  .modal .ipt { max-width: 100%; }
+  .sum { text-align: right; font-size: 13px; line-height: 1.9; }
+  .sum b { font-size: 16px; }
+</style>
+</head>
+<body>
+<div id="shell-top"></div>
+<nav id="shell-side"></nav>
+
+<main class="a-main">
+  <div class="a-crumb"><a href="PG-104-merchant-home.html">首页</a> / <a href="PG-120-orders.html">订单管理</a> / 订单详情</div>
+  <div class="a-head"><h1>订单详情 <span class="mono" id="h-no" style="font-size:16px"></span></h1><a class="btn" href="PG-120-orders.html">返回订单列表</a></div>
+
+  <div data-state="loading"><div class="card"><div class="sk h40 w40"></div><div class="sk w60"></div></div><div class="two"><div class="card"><div class="sk h120"></div></div><div class="card"><div class="sk h120"></div></div></div></div>
+  <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">请检查网络后重试</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+  <div class="ps" data-state="notfound"><div class="ps-ico">?</div><div class="ps-title">订单不存在</div><div class="ps-desc">订单号可能有误，或不属于本店</div><div class="ps-actions"><a class="btn btn-primary" href="PG-120-orders.html">返回订单列表</a></div></div>
+  <div class="ps" data-state="noauth"><div class="ps-ico">锁</div><div class="ps-title">入驻申请审核通过后开通</div><div class="ps-desc">审核通过前，您只能查看和编辑入驻申请</div><div class="ps-actions"><a class="btn btn-primary" href="PG-103-settle-apply.html">查看入驻申请</a></div></div>
+
+  <div id="detail" data-state="normal shipped nolog refundblock partial unpaid done aftersale cancelled closed"></div>
+</main>
+
+<!-- PG-120-L1 发货弹层（与 PG-120 同一组件）/ PG-121-L1 修改物流信息（同一表单，标题与按钮不同） -->
+<div class="ov" id="ship-ov" data-static>
+  <div class="mask"></div>
+  <div class="modal modal-lg" role="dialog">
+    <div class="modal-hd"><span id="s-title">发货</span><button class="x-btn" data-close>×</button></div>
+    <div class="modal-bd">
+      <div class="notice" id="s-modtip" style="display:none">订单已发货、买家尚未确认收货时可以修改（REQ-031 规则 6）。每次修改都留痕；<b>自动确认收货时间不变</b>（不重置 P-02）；修改后物流轨迹重新生成，买家订单详情显示最新物流信息。</div>
+      <div class="addr-box" id="s-addr"></div>
+      <table class="ship-goods" id="s-goods"></table>
+      <div class="form" id="ship-form" style="max-width:none">
+        <div class="form-row"><div class="lbl req">快递公司</div><div class="ctl row">
+          <select class="ipt" id="s-company" style="max-width:220px" data-required="请选择快递公司" onchange="coChg()">
+            <option value="">请选择快递公司</option><option>顺丰速运</option><option>京东物流</option><option>中国邮政 EMS</option><option>中通</option><option>圆通</option><option>韵达</option><option>申通</option><option>极兔</option><option>其他</option></select>
+          <input class="ipt st-off" id="s-other" maxlength="20" style="max-width:200px" placeholder="快递公司名称（≤ 20 字）" data-required="请填写快递公司名称"></div></div>
+        <div class="form-row"><div class="lbl req">运单号</div><div class="ctl"><input class="ipt" id="s-waybill" maxlength="30" style="max-width:300px" placeholder="6–30 位字母或数字" data-required="请填写运单号" data-pattern="^[A-Za-z0-9]{6,30}$" data-pattern-msg="运单号需为 6–30 位字母或数字"></div></div>
+      </div>
+    </div>
+    <div class="modal-ft"><button class="btn" data-close>取消</button><button class="btn btn-primary" id="s-ok" onclick="doShip(this)">确认发货</button></div>
+  </div>
+</div>
+
+<script src="assets/proto.js"></script>
+<script>
+var MS = Proto.mstate();
+var B1 = ['砚友0001', '13800000001', '林小砚', '广东省 肇庆市 端州区', '端州三路 88 号 2 栋 301'];
+var B2 =['砚友0002', '13800000002', '周砚秋', '浙江省 杭州市 西湖区', '文三路 120 号 5 幢 602'];
+var U = '孤品', CONF = function (t) { return { u: 1, t: t }; };
+var G1 = ['端溪麻子坑 蝠寿双全随形砚', U, 1, 6800, 0, 0];
+function nodes(t0) { /* 模拟物流 5 个节点，间隔 2 分钟（REQ-032 规则 2） */
+  var d = new Date(t0.replace(' ', 'T') + '+08:00'), f = function (m) { var x = new Date(d.getTime() + m * 60000 + 8 * 3600000); return x.toISOString().slice(0, 19).replace('T', ' '); };
+  return [['已签收', f(10), '已签收，签收人：本人'], ['派送中', f(8), '快递员正在派送，请保持电话畅通'], ['到达目的城市', f(6), '快件已到达目的城市'], ['运输中', f(4), '快件已发出，运输中'], ['已揽收', f(2), '快递员已揽收']];
+}
+var BASE = [['2026-11-21 14:35:40', '系统', '支付成功', '模拟支付 · 支付单号 ZF2026112114353901'], ['2026-11-21 14:35:12', '买家（砚友0001）', '提交订单', '已勾选七天无理由确认']];
+var ORD = {
+  '2026112114351201': { sc: 'normal', st: '待发货', b: B1, g: [G1], t: '2026-11-21 14:35:12', pay: ['模拟支付', '2026-11-21 14:35:40', 'ZF2026112114353901'], msg: '请用木盒包装', conf: CONF('2026-11-21 14:35:12'), logs: BASE },
+  '2026112110582001': { sc: 'refundblock', st: '待发货', b: B2, g: [['端溪老坑 · 蕉叶白随形砚', U, 1, 3680, 0, 0, 'SH2026112111300001 待商家处理']], t: '2026-11-21 10:58:20', pay: ['模拟支付', '2026-11-21 10:59:02', 'ZF2026112110584401'], conf: CONF('2026-11-21 10:58:20'),
+    as: [['SH2026112111300001', '仅退款', '其他（发货前退款）', 3680, '待商家处理', '处理截止 2026-11-23 11:30:00', 'preship']], logs: [['2026-11-21 11:30:00', '买家（砚友0002）', '申请售后', '仅退款 ¥3,680.00，售后单 SH2026112111300001'], ['2026-11-21 10:59:02', '系统', '支付成功', '模拟支付 · 支付单号 ZF2026112110584401'], ['2026-11-21 10:58:20', '买家（砚友0002）', '提交订单', '已勾选七天无理由确认']] },
+  '2026112016201801': { sc: 'partial', st: '待发货', b: B2, g: [['端石 · 素面淌池砚（习字款）6 寸', '标准品', 3, 168, 1, 168], ['端石 · 松鹤延年山子', U, 1, 2980, 1, 2980]], t: '2026-11-20 16:20:18', pay: ['模拟支付', '2026-11-20 16:21:02', 'ZF2026112016204001'], conf: CONF('2026-11-20 16:20:18'),
+    as: [['SH2026112017120001', '仅退款', '其他（发货前退款）', 2980, '已退款', '退款时间 2026-11-20 17:30:41', 'refunded&sh=SH2026112017120001'], ['SH2026112017050001', '仅退款（1 件）', '七天无理由（发货前退款）', 168, '已退款', '退款时间 2026-11-20 17:20:15', 'refunded&sh=SH2026112017050001']], logs: [['2026-11-20 17:30:41', '系统', '退款成功', 'SH2026112017120001 ¥2,980.00；端石 · 松鹤延年山子恢复在售'], ['2026-11-20 17:20:15', '系统', '退款成功', 'SH2026112017050001 ¥168.00；该规格可售库存回补 1 件'], ['2026-11-20 16:21:02', '系统', '支付成功', '模拟支付'], ['2026-11-20 16:20:18', '买家（砚友0002）', '提交订单', '购物车结算；含孤品，已勾选七天无理由确认']] },
+  /* 待支付示例取 S-B 快照（2026-11-26 22:10:00）：砚友0001 拍下远山笔山（6.13.3 / 6.13.7） */
+  '2026112621553018': { sc: 'unpaid', st: '待支付', b: B1, g: [['端石 · 远山笔山', U, 1, 580, 0, 0]], t: '2026-11-26 21:55:30', conf: CONF('2026-11-26 21:55:30'), due: '2026-11-26 22:25:30', logs: [['2026-11-26 21:55:30', '买家（砚友0001）', '提交订单', '已勾选七天无理由确认；支付截止 2026-11-26 22:25:30']] },
+  /* 卧牛镇纸：S-B 已发货、退货退款进行中（6.13.5 SH2026112609300001） */
+  '2026112418201145': { sc: 'shipped', st: '已发货', b: B1, g: [['端石 · 卧牛镇纸', U, 1, 1680, 0, 0, 'SH2026112609300001 待买家退货']], t: '2026-11-24 18:20:11', pay: ['模拟支付', '2026-11-24 18:20:40', 'ZF2026112418203501'], conf: CONF('2026-11-24 18:20:11'), ship: ['顺丰速运', 'SF2611250912', '2026-11-25 09:12:40'], pause: 1,
+    as: [['SH2026112609300001', '退货退款', '商品与描述不符', 1680, '待买家退货', '寄回截止 2026-12-03 15:12:40', 'waitreturn']], logs: [['2026-11-26 15:12:40', '墨石斋', '同意售后', 'SH2026112609300001 退货退款；退货地址：宋城一路 12 号'], ['2026-11-26 09:30:00', '买家（砚友0001）', '申请售后', '退货退款 ¥1,680.00；自动确认收货计时暂停'], ['2026-11-25 09:12:40', '墨石斋', '发货', '顺丰速运 SF2611250912'], ['2026-11-24 18:20:40', '系统', '支付成功', '模拟支付'], ['2026-11-24 18:20:11', '买家（砚友0001）', '提交订单', '已勾选七天无理由确认']] },
+  /* 取消原因按 ux-spec 5.7.1 */
+  '2026111520113006': { sc: 'cancelled', st: '已取消', b: B1, g: [['端溪老坑 · 蕉叶白随形砚', U, 1, 3680, 0, 0]], t: '2026-11-15 20:11:30', conf: CONF('2026-11-15 20:11:30'), cancel: ['系统取消 · 超时未支付', '2026-11-15 20:41:30'], logs: [['2026-11-15 20:41:30', '系统', '超时自动取消', '取消原因：系统取消 · 超时未支付；商品恢复在售'], ['2026-11-15 20:11:30', '买家（砚友0001）', '提交订单', '已勾选七天无理由确认']] },
+  '2026111711403001': { sc: 'cancelled', st: '已取消', b: B2, g: [['端石 · 太平有象镇纸', U, 1, 1860, 0, 0]], t: '2026-11-17 11:40:30', conf: CONF('2026-11-17 11:40:30'), cancel: ['买家取消 · 不想买了', '2026-11-17 11:52:06'], logs: [['2026-11-17 11:52:06', '买家（砚友0002）', '取消订单', '取消原因：买家取消 · 不想买了；商品恢复在售'], ['2026-11-17 11:40:30', '买家（砚友0002）', '提交订单', '已勾选七天无理由确认']] },
+  '2026111611052001': { sc: 'cancelvio', st: '已取消', b: B2, g: [['端溪宋坑 · 云纹抄手砚', U, 1, 3200, 0, 0]], t: '2026-11-16 11:05:20', conf: CONF('2026-11-16 11:05:20'), cancel: ['系统取消 · 商品违规下架', '2026-11-16 11:30:00'], logs: [['2026-11-16 11:30:00', '系统', '自动取消', '取消原因：系统取消 · 商品违规下架（取消前已向支付通道确认未付款）'], ['2026-11-16 11:05:20', '买家（砚友0002）', '提交订单', '已勾选七天无理由确认']] },
+  '2026111211084520': { sc: 'closed', st: '已关闭', b: B1, g: [['端溪坑仔岩 · 青花荷叶砚', U, 1, 12800, 1, 12800]], t: '2026-11-12 11:08:45', pay: ['模拟支付', '2026-11-12 11:09:20', 'ZF2026111211091501'], conf: CONF('2026-11-12 11:08:45'), closed: '2026-11-12 16:02:20',
+    as: [['SH2026111214300001', '仅退款', '其他（发货前退款）', 12800, '已退款', '退款时间 2026-11-12 16:02:20 · TK2026111216022001', 'refunded&sh=SH2026111214300001']], logs: [['2026-11-12 16:02:20', '系统', '订单关闭', '订单内全部商品已退款；孤品恢复在售'], ['2026-11-12 16:02:20', '系统', '退款成功', 'SH2026111214300001 ¥12,800.00 · TK2026111216022001'], ['2026-11-12 16:02:18', '墨石斋', '同意售后', 'SH2026111214300001 仅退款（发货前退款）'], ['2026-11-12 14:30:00', '买家（砚友0001）', '申请售后', 'SH2026111214300001 仅退款（发货前退款）· 其他 · ¥12,800.00'], ['2026-11-12 11:09:20', '系统', '支付成功', '模拟支付'], ['2026-11-12 11:08:45', '买家（砚友0001）', '提交订单', '已勾选七天无理由确认']] },
+  '2026111014102201': { sc: 'done', st: '已完成', b: B2, g: [['端溪宋坑 · 古琴式砚', U, 1, 4200, 0, 600]], t: '2026-11-10 14:10:22', pay: ['模拟支付', '2026-11-10 14:10:50', 'ZF2026111014104501'], conf: CONF('2026-11-10 14:10:22'), ship: ['顺丰速运', 'SF2468013579', '2026-11-10 17:02:30'], done: ['2026-11-18 16:40:08', '买家确认'], js: ['JS2026111816400801', 'guqin'],
+    as: [['SH2026111910300001', '仅退款', '商品破损或瑕疵', 600, '已退款', '退款时间 2026-11-19 15:20:41 · TK2026111915204101（冲减结算记录）', 'refunded&sh=SH2026111910300001']], logs: [['2026-11-19 15:20:41', '系统', '退款成功', 'SH2026111910300001 ¥600.00 · TK2026111915204101；结算记录 JS2026111816400801 冲减'], ['2026-11-18 16:40:08', '买家（砚友0002）', '确认收货', '完成方式：买家确认；生成结算记录 JS2026111816400801'], ['2026-11-10 17:02:30', '墨石斋', '发货', '顺丰速运 SF2468013579']] },
+  '2026110714205001': { sc: 'closed', st: '已关闭', b: B2, g: [['端溪梅花坑 · 竹节随形砚', U, 1, 2400, 0, 2400]], t: '2026-11-07 14:20:50', pay: ['模拟支付', '2026-11-07 14:21:30', 'ZF2026110714210501'], conf: CONF('2026-11-07 14:20:50'), ship: ['顺丰速运', 'SF1357924680', '2026-11-07 17:30:00'], closed: '2026-11-12 10:40:00', noJs: 1,
+    as: [['SH2026111014000001', '退货退款', '商品与描述不符', 2400, '已退款', '退款时间 2026-11-12 10:40:00', 'refunded&sh=SH2026111014000001']], logs: [['2026-11-12 10:40:00', '系统', '订单关闭', '订单在「已发货」阶段全部退款，未生成结算记录；孤品转为已下架'], ['2026-11-12 10:39:57', '墨石斋', '确认收到退货', 'SH2026111014000001'], ['2026-11-10 14:00:00', '买家（砚友0002）', '申请售后', '退货退款 ¥2,400.00；自动确认收货计时暂停'], ['2026-11-07 17:30:00', '墨石斋', '发货', '顺丰速运 SF1357924680']] },
+  '2026110614250801': { sc: 'done', st: '已完成', b: B2, g: [['端溪梅花坑 · 石眼云月砚', U, 1, 5600, 0, 0]], t: '2026-11-06 14:25:08', pay: ['模拟支付', '2026-11-06 14:25:40', 'ZF2026110614253501'], conf: CONF('2026-11-06 14:25:08'), ship: ['顺丰速运', 'SF1122334455', '2026-11-06 17:15:00'], done: ['2026-11-13 09:40:15', '买家确认'], js: ['JS2026111309401501', 'shiyan'],
+    as: [['SH2026111510200001', '仅退款', '商品破损或瑕疵', 200, '已撤销', '买家于 2026-11-15 18:00:00 撤销', 'revoked']], logs: [['2026-11-15 18:00:00', '买家（砚友0002）', '撤销售后', 'SH2026111510200001'], ['2026-11-13 09:40:15', '买家（砚友0002）', '确认收货', '完成方式：买家确认；生成结算记录 JS2026111309401501'], ['2026-11-06 17:15:00', '墨石斋', '发货', '顺丰速运 SF1122334455']] },
+  '2026110418221501': { sc: 'done', st: '已完成', b: B2, g: [['端石 · 螭龙纹长方砚', U, 1, 2700, 0, 0]], t: '2026-11-04 18:22:15', pay: ['模拟支付', '2026-11-04 18:22:46', 'ZF2026110418224001'], conf: CONF('2026-11-04 18:22:15'), ship: ['京东物流', 'JD0088776655', '2026-11-05 10:10:00'], done: ['2026-11-11 20:05:30', '买家确认'], js: ['JS2026111120053001', 'chilong'], logs: [['2026-11-11 20:05:30', '买家（砚友0002）', '确认收货', '完成方式：买家确认；生成结算记录 JS2026111120053001'], ['2026-11-05 10:10:00', '墨石斋', '发货', '京东物流 JD0088776655']] },
+  '2026103115204001': { sc: 'done', st: '已完成', b: B1, g: [['端溪麻子坑 · 荷鱼随形砚', U, 1, 3800, 0, 0]], t: '2026-10-31 15:20:40', pay: ['模拟支付', '2026-10-31 15:21:12', 'ZF2026103115210501'], conf: CONF('2026-10-31 15:20:40'), ship: ['顺丰速运', 'SF0099887766', '2026-11-01 09:30:00'], done: ['2026-11-07 11:30:20', '买家确认'], js: ['JS2026110711302001', 'heyu'], expired: 1, logs: [['2026-11-07 11:30:20', '买家（砚友0001）', '确认收货', '完成方式：买家确认；生成结算记录 JS2026110711302001'], ['2026-11-01 09:30:00', '墨石斋', '发货', '顺丰速运 SF0099887766']] }
+};
+/* G1 的演示场景（同一订单在 G-1 链路中的不同时点） */
+var G1SC = {
+  shipped: { st: '已发货', ship: ['顺丰速运', 'SF1234567890', '2026-11-21 14:38:05'], auto: '9 天 23 小时后自动确认收货（2026-12-01 14:38:05）', logs: [['2026-11-21 14:38:05', '墨石斋', '发货', '顺丰速运 SF1234567890']].concat(BASE) },
+  nolog: { st: '已发货', ship: ['顺丰速运', 'SF1234567890', '2026-11-21 14:38:05'], nolog: 1, auto: '9 天 23 小时后自动确认收货（2026-12-01 14:38:05）', logs: [['2026-11-21 14:38:05', '墨石斋', '发货', '顺丰速运 SF1234567890']].concat(BASE) },
+  done: { st: '已完成', ship: ['顺丰速运', 'SF1234567890', '2026-11-21 14:38:05'], done: ['2026-11-21 14:52:30', '买家确认'], js: ['JS2026112114523001', 'normal'], logs: [['2026-11-21 14:52:30', '买家（砚友0001）', '确认收货', '完成方式：买家确认；生成结算记录 JS2026112114523001'], ['2026-11-21 14:38:05', '墨石斋', '发货', '顺丰速运 SF1234567890']].concat(BASE) },
+  /* S-B（2026-11-26 22:10:00），按 ux-spec 6.13.4 故事线 */
+  aftersale: { st: '已完成', ship: ['顺丰速运', 'SF1234567890', '2026-11-21 14:38:05'], done: ['2026-11-21 14:52:30', '买家确认'], js: ['JS2026112114523001', 'g1sb'], g6: 'SH2026112509300001 待商家处理',
+    as: [['SH2026112509300001', '退货退款', '商品破损或瑕疵', 6800, '待商家处理', '处理截止 2026-11-27 09:30:00（第 2 / 3 次）', 'normal'], ['SH2026112310200001', '仅退款', '商品破损或瑕疵', 500, '已拒绝', '2026-11-24 09:12:30 拒绝（第 1 / 3 次）', 'rejected']],
+    logs: [['2026-11-25 09:30:00', '买家（砚友0001）', '申请售后', '修改后重新申请 SH2026112509300001：退货退款 ¥6,800.00'], ['2026-11-24 09:12:30', '墨石斋', '拒绝售后', 'SH2026112310200001；理由：砚边所示位置为端石天然石皮纹理，并非运输磕损'], ['2026-11-23 10:20:00', '买家（砚友0001）', '申请售后', 'SH2026112310200001：仅退款 ¥500.00'], ['2026-11-21 14:52:30', '买家（砚友0001）', '确认收货', '完成方式：买家确认'], ['2026-11-21 14:38:05', '墨石斋', '发货', '顺丰速运 SF1234567890']].concat(BASE) },
+  /* 2026-11-29 10:05:35 退货退款完成：订单已关闭 */
+  closed: { st: '已关闭', ship: ['顺丰速运', 'SF1234567890', '2026-11-21 14:38:05'], done: ['2026-11-21 14:52:30', '买家确认'], closed: '2026-11-29 10:05:35', js: ['JS2026112114523001', 'g1cancel'], g: [['端溪麻子坑 蝠寿双全随形砚', U, 1, 6800, 1, 6800, 'SH2026112509300001 已退款']],
+    as: [['SH2026112509300001', '退货退款', '商品破损或瑕疵', 6800, '已退款', '退款时间 2026-11-29 10:05:35 · TK2026112910053501', 'refunded'], ['SH2026112310200001', '仅退款', '商品破损或瑕疵', 500, '已拒绝', '2026-11-24 09:12:30 拒绝', 'rejected']],
+    logs: [['2026-11-29 10:05:35', '系统', '订单关闭', '订单内全部商品已退款；G1 转为已下架；结算记录冲减后转为已取消'], ['2026-11-29 10:05:35', '系统', '退款成功', 'SH2026112509300001 ¥6,800.00 · TK2026112910053501'], ['2026-11-29 10:05:33', '墨石斋', '确认收到退货', 'SH2026112509300001'], ['2026-11-27 16:20:11', '买家（砚友0001）', '填写退货物流', '顺丰速运 SF5555555555'], ['2026-11-27 09:05:12', '墨石斋', '同意售后', 'SH2026112509300001；退货地址：宋城一路 12 号'], ['2026-11-25 09:30:00', '买家（砚友0001）', '申请售后', 'SH2026112509300001'], ['2026-11-24 09:12:30', '墨石斋', '拒绝售后', 'SH2026112310200001'], ['2026-11-21 14:52:30', '买家（砚友0001）', '确认收货', '完成方式：买家确认'], ['2026-11-21 14:38:05', '墨石斋', '发货', '顺丰速运 SF1234567890']].concat(BASE) }
+};
+var SC2NO = { normal: '2026112114351201', shipped: '2026112114351201', nolog: '2026112114351201', done: '2026112114351201', aftersale: '2026112114351201', closed: '2026112114351201', refundblock: '2026112110582001', partial: '2026112016201801', unpaid: '2026112621553018', cancelled: '2026111520113006', cancelvio: '2026111611052001' };
+var O, modHist = [];
+function m(n) { return Proto.money(n); }
+function build(s) {
+  var no = Proto.param('no'), base;
+  if (no && ORD[no] && (ORD[no].sc === s || (no === SC2NO[s]))) base = ORD[no]; else { no = SC2NO[s]; base = ORD[no]; if (Proto.param('no') && Proto.param('no') !== no) Proto.setParam('no', null); }
+  O = JSON.parse(JSON.stringify(base)); O.no = no;
+  if (no === '2026112114351201') {
+    var sh = (Proto.store('m.shipped') || {})[no];
+    if (s === 'normal' && sh && !Proto.param('state')) s = 'shipped';
+    if (G1SC[s]) Object.assign(O, JSON.parse(JSON.stringify(G1SC[s])));
+    if (G1SC[s] && G1SC[s].g6) O.g[0][6] = G1SC[s].g6;
+  }
+  return s;
+}
+function render(s) {
+  s = build(s);
+  var full = O.st === '待发货' || O.st === '已发货', b = O.b, unique = O.g.some(function (g) { return g[1] === U; });
+  var amt = O.g.reduce(function (a, g) { return a + g[2] * g[3]; }, 0), refunded = O.g.reduce(function (a, g) { return a + g[5]; }, 0);
+  document.getElementById('h-no').textContent = O.no;
+  var desc = { '待支付': '买家尚未付款；支付截止 ' + (O.due || '') + '，超时未付款系统自动取消订单并恢复商品在售。商家不能取消订单（A-26）。', '待发货': '买家已付款，请尽快发货。',
+    '已发货': O.pause ? '订单有进行中的售后，自动确认收货已暂停，售后结束后继续计时。' : (O.auto || ''),
+    '已完成': '订单已完成（' + (O.done ? O.done[1] : '') + '）。' + (O.expired ? '已超过售后期（售后截止 = 完成时间 + 7 天）。' : '售后期为确认收货后 7 天（P-03）。'),
+    '已取消': '订单已取消，商品已恢复在售。', '已关闭': '订单内全部商品已退款，订单关闭。' + (O.noJs ? '订单在「已发货」阶段关闭，未生成结算记录。' : '') }[O.st];
+  var act = '';
+  if (O.st === '待发货') act = '<button class="btn btn-primary btn-lg" onclick="openShip()">发货</button>';
+  if (O.st === '已发货') act = '<button class="btn" onclick="openMod()">修改物流信息</button>';
+  var h = '<div class="card"><div class="st-box"><div class="grow"><div class="big">' + O.st + '</div><div class="sub">' + desc + '</div>' +
+    (s === 'refundblock' ? '<div class="notice-warn mt8">该订单有待处理的退款申请，请先处理售后（REQ-031 规则 4）。<a href="PG-123-aftersale-detail.html#state=' + O.as[0][6] + '">去处理售后</a><span class="sprint">S2</span></div>' : '') +
+    (s === 'partial' ? '<div class="notice mt8">部分商品已在发货前退款：发货时按「应发件数」发货，已全部退款的商品无需发货（REQ-031 规则 8）。<span class="sprint">S2</span></div>' : '') +
+    (s === 'aftersale' ? '<div class="notice-warn mt8">订单有进行中的售后：售后结束前，结算记录不能转为可结算（REQ-034 规则 9）。<span class="sprint">S2</span></div>' : '') +
+    '</div>' + act + '</div></div>';
+  h += '<div class="two"><div class="card"><div class="card-title">订单信息</div><dl class="kv">' +
+    '<dt>订单号</dt><dd><span class="mono">' + O.no + '</span><a class="copy" data-toast="已复制">复制</a></dd><dt>下单时间</dt><dd>' + O.t + '</dd>' +
+    '<dt>支付方式</dt><dd>' + (O.pay ? O.pay[0] + '<div class="small weak">S4 起用支付沙箱支付的订单显示「{机构名}（沙箱）」<span class="sprint">S4</span></div>' : '—') + '</dd><dt>支付时间</dt><dd>' + (O.pay ? O.pay[1] : '—') + '</dd><dt>支付单号</dt><dd class="mono">' + (O.pay ? O.pay[2] : '—') + '</dd>' +
+    (O.ship ? '<dt>发货时间</dt><dd>' + O.ship[2] + '</dd>' : '') + (O.done ? '<dt>完成时间</dt><dd>' + O.done[0] + '</dd><dt>完成方式</dt><dd>' + O.done[1] + '</dd>' : '') +
+    (O.cancel ? '<dt>取消</dt><dd>取消原因：' + O.cancel[0] + ' · 取消时间 ' + O.cancel[1] + (O.sc === 'cancelvio' ? '<span class="sprint">S4</span>' : '') + '</dd>' : '') + (O.closed ? '<dt>关闭时间</dt><dd>' + O.closed + '</dd>' : '') +
+    (O.js ? '<dt>结算记录</dt><dd><a href="PG-141-settlement-detail.html#state=' + O.js[1] + '">' + O.js[0] + '</a><span class="sprint">S2</span></dd>' : '') + '</dl></div>' +
+    '<div class="card"><div class="card-title">收货信息<span class="small weak">' + (full ? '待发货 / 已发货订单完整显示' : '非待发货 / 已发货订单脱敏显示（NFR-008）') + '</span></div><dl class="kv">' +
+    '<dt>买家</dt><dd>' + b[0] + '（' + Proto.maskPhone(b[1]) + '）</dd><dt>收货人</dt><dd>' + b[2] + '</dd><dt>手机号</dt><dd>' + (full ? b[1] : Proto.maskPhone(b[1])) + '</dd>' +
+    '<dt>收货地址</dt><dd>' + b[3] + (full ? ' ' + b[4] : '') + '</dd><dt>买家留言</dt><dd>' + (O.msg || '—') + '</dd></dl></div></div>';
+  h += '<div class="card"><div class="card-title">商品<span class="small weak">订单快照：商品之后的修改不影响本订单（REQ-008 规则 5）</span></div><table class="tbl goods"><thead><tr><th>商品</th><th class="num">单价</th><th class="num">数量</th><th class="num">小计</th><th class="num">已退款<span class="sprint">S2</span></th><th>应发件数<span class="sprint">S2</span></th><th>售后<span class="sprint">S2</span></th></tr></thead><tbody>' +
+    O.g.map(function (g) { var left = g[2] - g[4]; return '<tr><td><div class="row"><div class="img-ph"><span>快照主图</span></div><div>' + g[0] + '<div class="small">' + (g[1] === U ? '<span class="tag tag-dark">孤品</span>' : '<span class="tag">标准品</span>') + '</div></div></div></td><td class="num">' + m(g[3]) + '</td><td class="num">' + g[2] + '</td><td class="num">' + m(g[2] * g[3]) + '</td><td class="num">' + (g[5] ? m(g[5]) + (g[4] ? '（' + g[4] + ' 件）' : '') : '—') + '</td><td>' + (O.st === '待发货' ? (left > 0 ? left : '<b>已退款，无需发货</b>') : '—') + '</td><td>' + (g[6] || '—') + '</td></tr>'; }).join('') +
+    '</tbody></table><div class="sum mt8">商品金额 ' + m(amt) + '　运费 ¥0.00　<b>实付金额 ' + m(amt) + '</b>' + (refunded ? '<br>已退款合计 ' + m(refunded) + '<span class="sprint">S2</span>' : '') + '</div></div>';
+  h += '<div class="card"><div class="card-title">售后政策</div>' + (unique ? '<div class="policy">售后政策：不支持七天无理由退货 · 买家已于 ' + O.conf.t + ' 勾选确认「我已知晓并确认：该商品不支持七天无理由退货」</div><div class="small weak mt8">确认记录随订单保存，不能修改或删除（REQ-026 规则 8、REQ-031 规则 7）' + (O.g.length > 1 ? '；订单中的标准品支持七天无理由退货' : '') + '</div>' : '<div>支持七天无理由退货</div>') + '</div>';
+  if (O.ship) {
+    var ns = O.nolog ? null : (O.ship[2] >= '2026-11-21 14:38' ? nodes(O.ship[2]) : nodes(O.ship[2]));
+    h += '<div class="card" id="logistics"><div class="card-title">物流信息<span class="sprint">轨迹 1B</span></div><dl class="kv"><dt>快递公司</dt><dd>' + O.ship[0] + '</dd><dt>运单号</dt><dd><span class="mono">' + O.ship[1] + '</span><a class="copy" data-toast="已复制">复制</a></dd></dl>' +
+      '<div class="mt16">' + (O.nolog ? '<div class="ps ps-inline" style="border:1px dashed var(--c-line)"><div class="ps-title">物流信息暂时无法获取</div><div class="ps-desc">快递公司和运单号照常显示，稍后刷新重试</div></div>'
+        : O.fresh ? '<div class="notice">商家已发货，等待揽收</div>' : '<ul class="timeline">' + ns.map(function (n) { return '<li>' + n[0] + ' · ' + n[2] + '<time>' + n[1] + '</time></li>'; }).join('') + '</ul>') + '</div>' +
+      (modHist.length ? '<div class="section-title">物流修改记录</div><table class="tbl"><thead><tr><th>修改时间</th><th>修改前</th><th>修改后</th></tr></thead><tbody>' + modHist.map(function (r) { return '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td><td>' + r[2] + '</td></tr>'; }).join('') + '</tbody></table>' : '') +
+      '<div class="small weak mt8">演示期轨迹为模拟数据，节点间隔 2 分钟，按时间倒序；「已签收」不改变订单状态（REQ-032）</div></div>';
+  }
+  if (O.as) h += '<div class="card"><div class="card-title">售后记录<span class="sprint">S2</span></div><table class="tbl"><thead><tr><th>售后单号</th><th>类型</th><th>原因</th><th class="num">退款金额</th><th>状态</th><th>说明</th></tr></thead><tbody>' +
+    O.as.map(function (a) { return '<tr><td><a class="mono" href="PG-123-aftersale-detail.html#state=' + a[6] + '">' + a[0] + '</a></td><td>' + a[1] + '</td><td>' + a[2] + '</td><td class="num">' + m(a[3]) + '</td><td><span class="tag ' + (a[4] === '退款异常' ? 'tag-dark' : a[4] === '已退款' ? 'tag-weak' : '') + '">' + a[4] + '</span></td><td>' + a[5] + '</td></tr>'; }).join('') + '</tbody></table></div>';
+  h += '<div class="card"><div class="card-title">操作记录</div><table class="tbl"><thead><tr><th style="width:170px">时间</th><th style="width:170px">操作人</th><th style="width:120px">操作</th><th>说明</th></tr></thead><tbody>' +
+    O.logs.map(function (r) { return '<tr><td class="nowrap">' + r[0] + '</td><td>' + r[1] + '</td><td>' + r[2] + '</td><td>' + r[3] + '</td></tr>'; }).join('') + '</tbody></table></div>';
+  document.getElementById('detail').innerHTML = h;
+}
+function fillAddr() {
+  document.getElementById('s-addr').innerHTML = '<b>收货人：</b>' + O.b[2] + '　' + O.b[1] + '<br><b>收货地址：</b>' + O.b[3] + ' ' + O.b[4];
+  document.getElementById('s-goods').innerHTML = '<tr><th>商品</th><th>购买件数</th><th>已退款件数<span class="sprint">S2</span></th><th>应发件数<span class="sprint">S2</span></th></tr>' + O.g.map(function (g) { var l = g[2] - g[4]; return '<tr><td>' + g[0] + '</td><td>' + g[2] + '</td><td>' + g[4] + '</td><td><b>' + (l > 0 ? l : '已退款，无需发货') + '</b></td></tr>'; }).join('');
+  Proto.clearErrors(document.getElementById('ship-form'));
+}
+var mode = 'ship';
+function openShip() {
+  if (Proto.state() === 'refundblock') return Proto.toast('该订单有待处理的退款申请，请先处理售后', 'err');
+  mode = 'ship'; fillAddr(); document.getElementById('s-title').textContent = '发货 · 订单 ' + O.no; document.getElementById('s-ok').textContent = '确认发货'; document.getElementById('s-modtip').style.display = 'none';
+  document.getElementById('s-company').value = ''; document.getElementById('s-waybill').value = ''; coChg(); Proto.open('ship-ov');
+}
+function openMod() {
+  mode = 'mod'; fillAddr(); document.getElementById('s-title').textContent = '修改物流信息 · 订单 ' + O.no; document.getElementById('s-ok').textContent = '确定'; document.getElementById('s-modtip').style.display = '';
+  document.getElementById('s-company').value = O.ship[0]; document.getElementById('s-waybill').value = O.ship[1]; coChg(); Proto.open('ship-ov');
+}
+function coChg() { document.getElementById('s-other').classList.toggle('st-off', document.getElementById('s-company').value !== '其他'); }
+function doShip(btn) {
+  if (Proto.validate('#ship-form', { summary: false }).length) return;
+  var co = document.getElementById('s-company').value; if (co === '其他') co = document.getElementById('s-other').value.trim();
+  var wb = document.getElementById('s-waybill').value.trim();
+  if (mode === 'ship') return Proto.submit(btn, function () {
+    var sh = Proto.store('m.shipped') || {}; if (O.no === '2026112114351201') { sh[O.no] = { co: co, no: wb, t: '2026-11-21 14:38:05' }; Proto.store('m.shipped', sh); }
+    Proto.close('ship-ov'); Proto.toast('已发货', 'ok'); ORD[O.no].st = '已发货'; ORD[O.no].ship = [co, wb, '2026-11-21 14:38:05']; ORD[O.no].fresh = 1; ORD[O.no].auto = '9 天 23 小时 59 分后自动确认收货（2026-12-01 14:38:05）';
+    ORD[O.no].logs = [['2026-11-21 14:38:05', '墨石斋', '发货', co + ' ' + wb]].concat(ORD[O.no].logs); Proto.setParam('no', O.no); ORD[O.no].sc = 'shipped'; SC2NO.shipped = O.no; G1SC.shipped && O.no === '2026112114351201' && (G1SC.shipped.fresh = 1); Proto.setState('shipped');
+  }, 600);
+  if (co === O.ship[0] && wb === O.ship[1]) return Proto.fieldError('#s-waybill', '物流信息未修改');
+  var old = O.ship[0] + ' ' + O.ship[1];
+  Proto.confirm({ title: '确认修改物流信息？', content: '修改为「' + Proto.esc(co + ' ' + wb) + '」。修改后买家看到最新的物流信息，物流轨迹重新生成；自动确认收货时间不变。',
+    onOk: function () {
+      modHist.unshift(['2026-11-21 15:10:22', old, co + ' ' + wb]);
+      var tgt = O.no === '2026112114351201' ? G1SC[Proto.state()] : ORD[O.no]; tgt.ship = [co, wb, O.ship[2]]; tgt.fresh = 1;
+      tgt.logs = [['2026-11-21 15:10:22', '墨石斋', '修改物流信息', old + ' → ' + co + ' ' + wb + '（不重置自动确认收货计时）']].concat(tgt.logs);
+      Proto.close('ship-ov'); render(Proto.state()); Proto.toast('已修改物流信息', 'ok');
+    } });
+}
+Proto.init({
+  end: 'merchant',
+  id: 'PG-121', name: '订单详情（商家）', reqs: 'REQ-031、REQ-026（确认记录）、REQ-032（1B）、REQ-035（S2）', sprint: '1A',
+  nav: 'PG-120',
+  defaultState: (function () { var no = Proto.param('no'); return no && ORD[no] ? ORD[no].sc : 'normal'; })(),
+  states: [['normal', '待发货（G1）'], ['shipped', '已发货'], ['nolog', '物流获取失败'], ['refundblock', '待发货·有退款申请'], ['partial', '待发货·部分已退款 S2'], ['unpaid', '待支付（S-B）'], ['done', '已完成'], ['aftersale', '已完成·售后中（S-B）S2'], ['closed', '已关闭（G1 11-29）'], ['cancelled', '已取消·超时'], ['cancelvio', '已取消·违规下架 S4'], ['notfound', '订单不存在'], 'loading', 'error', ['noauth', '无权限（入驻申请人）']],
+  onReady: function () { if (MS === 'applicant') Proto.setState('noauth'); },
+  onState: function (s) { if (SC2NO[s]) { modHist = []; render(s); } }
+});
+</script>
+</body>
+</html>

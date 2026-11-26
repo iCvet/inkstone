@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PG-002 类目商品列表页 — 砚台文化电商平台</title>
+<!-- 分包 A · buyer-trade V0.1（2026-11-21）。说明见 docs/02-ux/pages/buyer-trade.md「PG-002 类目商品列表页」。
+     地址参数：#cat=yan|tea|desk（默认 yan）、#sort=time|asc|desc（默认 time）、#page=N（超出范围显示最后一页） -->
+<link rel="stylesheet" href="assets/proto.css">
+<link rel="stylesheet" href="assets/buyer-widgets.css">
+<style>
+  .cat-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+  .cat-head h1 { margin: 0; }
+  .sort-bar { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; background: #fff; border: 1px solid var(--c-line); border-radius: var(--radius); padding: 6px 10px; margin-bottom: 12px; font-size: 13px; }
+  .sort-bar .lb { color: var(--c-sub); margin-right: 4px; }
+  .sort-bar button { border: 1px solid transparent; background: none; padding: 3px 10px; cursor: pointer; font: 13px var(--font); border-radius: 2px; }
+  .sort-bar button.on { border-color: #000; font-weight: bold; }
+  @container device (max-width: 767px) {
+    .sort-bar { padding: 4px 6px; }
+    .sort-bar .lb { display: none; }
+    .sort-bar button { padding: 3px 6px; }
+  }
+</style>
+</head>
+<body>
+<div class="device"><div class="device-scroll">
+  <div id="shell-header"></div>
+
+  <main class="b-main">
+    <div class="b-breadcrumb"><a href="PG-001-home.html">首页</a> &gt; <span id="crumb">砚台</span></div>
+    <div class="tabs" id="cat-tabs">
+      <a data-cat="yan" href="#cat=yan">砚台</a><a data-cat="tea" href="#cat=tea">石茶盘（茶海）</a><a data-cat="desk" href="#cat=desk">案头摆件</a>
+    </div>
+    <div class="cat-head"><h1 id="cat-title">砚台</h1><span class="small weak" id="cat-count" data-state="normal">共 25 件</span></div>
+
+    <div class="sort-bar" data-state="normal">
+      <span class="lb">排序</span>
+      <button data-sort="time" class="on">上架时间</button><button data-sort="asc">价格从低到高</button><button data-sort="desc">价格从高到低</button>
+    </div>
+
+    <!-- 正常：卡片网格，每页 20 件 -->
+    <div data-state="normal">
+      <div class="grid" id="grid"></div>
+      <div class="pager d-only" id="pager"></div>
+      <div class="load-more m-only" id="load-more"></div>
+      <div class="anno anno-block mt16">默认按上架时间从新到旧；多规格标准品按最低价参与价格排序（REQ-004-AC4）；切换排序回到第 1 页。电脑宽度为分页器，手机宽度滚动到底部自动加载下一页（每次 20 件，「加载中…」→「没有更多了」，失败「加载失败，点击重试」）。页码超出范围（篡改地址，如 <a href="#cat=yan&page=9">#page=9</a>）时显示最后一页。「端石 · 𠮷羊铭门字砚」含扩展区汉字「𠮷」（U+20BB7），须正常显示（NFR-017）。从详情返回时保留排序、页码和滚动位置。</div>
+    </div>
+
+    <!-- 加载中 -->
+    <div data-state="loading"><div class="sk w40 h40"></div><div class="grid"><div class="sk" style="height:240px"></div><div class="sk" style="height:240px"></div><div class="sk" style="height:240px"></div><div class="sk" style="height:240px"></div></div></div>
+    <!-- 空数据（REQ-004 异常与边界） -->
+    <div class="ps" data-state="empty"><div class="ps-ico">空</div><div class="ps-title">该分类暂无商品</div><div class="ps-desc">可以问问 AI 导购，让它帮您了解和挑选</div><div class="ps-actions"><button class="btn btn-primary" onclick="BuyerWidgets.guide.open()">问问 AI 导购<span class="sprint">1B</span></button></div></div>
+    <!-- 加载失败 -->
+    <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">网络或服务异常，请稍后重试</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+  </main>
+
+  <div id="shell-footer"></div>
+</div></div>
+
+<script src="assets/proto.js"></script>
+<script src="assets/buyer-widgets.js"></script>
+<script>
+/* 统一示例商品：[名称, 最低价, 类目, 类型(1 孤品 / 0 标准品单价 / 2 标准品多规格「起」), 状态('' 在售 / locked 已被拍下 / soldout 已售罄)]，按上架时间从新到旧。
+   已售出孤品、已下架 / 违规下架商品、已冻结店铺的商品不在列表中（REQ-004 规则 4）。
+   列表页快照 = G-1 演示前 2026-11-21 14:30（ux-spec 6.13.3）：蕉叶白此时已售出、不展示；「鱼跃龙门随形砚」为分册补充的「已被拍下」示例。 */
+var RAW = [
+  ['端溪麻子坑 蝠寿双全随形砚', 6800, 'yan', 1, ''], ['端石 · 卧牛镇纸', 1680, 'desk', 1, ''], ['乌金石 · 云龙随形茶盘', 4600, 'tea', 1, ''],
+  ['歙石 · 金星罗纹门字砚', 280, 'yan', 2, ''], ['端溪坑仔岩 · 青花荷叶砚', 12800, 'yan', 1, ''], ['端石 · 松鹤延年山子', 2980, 'desk', 1, ''],
+  ['端石 · 𠮷羊铭门字砚', 1980, 'yan', 1, ''], ['乌金石 · 荷塘清趣储水茶盘 600×400', 1280, 'tea', 2, ''], ['端石 · 远山笔山', 580, 'desk', 1, ''],
+  ['端石 · 云蝠纹门字砚', 2180, 'yan', 1, ''], ['歙石 · 眉纹抄手砚', 1580, 'yan', 1, ''], ['洮河石 · 绿漪云纹砚', 2360, 'yan', 1, ''],
+  ['端石 · 福禄寿三星摆件', 3380, 'desk', 1, ''], ['澄泥 · 仿汉瓦当砚', 420, 'yan', 0, ''], ['端石 · 鱼跃龙门随形砚', 5200, 'yan', 1, 'locked'],
+  ['乌金石 · 竹韵排水茶盘 800×500', 1680, 'tea', 2, ''], ['端石 · 素面淌池砚（习字款）', 168, 'yan', 2, ''], ['歙石 · 鱼子纹长方砚', 980, 'yan', 1, ''],
+  ['端石 · 石眼荷塘砚', 8600, 'yan', 1, ''], ['端石 · 竹节镇纸（一对）', 260, 'desk', 2, ''], ['端石 · 灵芝随形砚', 2680, 'yan', 1, ''],
+  ['端石 · 山水纹茶盘', 7800, 'tea', 1, ''], ['澄泥 · 蟾蜍砚', 1260, 'yan', 1, ''], ['歙石 · 龙尾山水砚', 3200, 'yan', 1, ''],
+  ['歙石 · 荷叶笔舔', 360, 'desk', 2, ''], ['端石 · 八寸平板砚（书法练习）', 128, 'yan', 0, ''], ['洮河石 · 鸭头绿蝉形砚', 4200, 'yan', 1, ''],
+  ['乌金石 · 莲叶干泡台', 1080, 'tea', 1, ''], ['歙石 · 圆形太平有象砚', 1880, 'yan', 1, ''], ['端石 · 书卷砚', 3960, 'yan', 1, ''],
+  ['澄泥 · 鹅形砚（入门款）', 236, 'yan', 0, 'soldout'], ['歙石 · 罗纹小茶盘', 680, 'tea', 0, 'soldout'], ['歙石 · 金晕椭圆砚', 1350, 'yan', 1, ''],
+  ['端石 · 松竹梅三友砚', 4880, 'yan', 1, ''], ['歙石 · 学生习字砚（四寸）', 98, 'yan', 2, ''], ['端石 · 瓜瓞绵绵随形砚', 6280, 'yan', 1, ''], ['歙石 · 水波纹随形砚', 1460, 'yan', 1, '']
+];
+var DATA = RAW.map(function (r, i) { return { n: r[0], p: r[1], cat: r[2], u: r[3] === 1, m: r[3] === 2, st: r[4], t: i }; });
+var CATS = { yan: '砚台', tea: '石茶盘（茶海）', desk: '案头摆件' }, SIZE = 20, mLoaded = 1;
+function href(p) {
+  if (p.st === 'locked') return 'PG-004-product-detail.html#state=locked';
+  if (p.st === 'soldout') return 'PG-004-product-detail.html#state=soldout';
+  if (!p.u && p.n.indexOf('金星罗纹') >= 0) return 'PG-004-product-detail.html#state=standard';
+  return 'PG-004-product-detail.html';
+}
+function card(p) {
+  return '<a class="p-card' + (p.st ? ' is-dim' : '') + '" href="' + href(p) + '">' + (p.u ? '<span class="tag tag-dark corner">孤品</span>' : '') +
+    (p.st === 'locked' ? '<span class="tag tag-dark status">已被拍下</span>' : p.st === 'soldout' ? '<span class="tag tag-dark status">已售罄</span>' : '') +
+    '<div class="img-ph"><span>主图</span></div><div class="bd"><div class="nm clamp2">' + Proto.esc(p.n) + '</div><div class="pr">' + Proto.money(p.p) + (p.m ? ' 起' : '') + '</div></div></a>';
+}
+function isNarrow() { var v = document.querySelector('.device-view') || document.querySelector('.device'); return v && v.clientWidth < 768; }
+function render() {
+  var cat = CATS[Proto.param('cat')] ? Proto.param('cat') : 'yan', sort = Proto.param('sort') || 'time';
+  var list = DATA.filter(function (p) { return p.cat === cat; });
+  list.sort(function (a, b) { return sort === 'asc' ? a.p - b.p || a.t - b.t : sort === 'desc' ? b.p - a.p || a.t - b.t : a.t - b.t; });
+  var pages = Math.max(1, Math.ceil(list.length / SIZE)), page = Math.min(Math.max(1, +Proto.param('page') || 1), pages);
+  document.getElementById('crumb').textContent = CATS[cat];
+  document.getElementById('cat-title').textContent = CATS[cat];
+  document.getElementById('cat-count').textContent = '共 ' + list.length + ' 件';
+  Proto.$$('#cat-tabs a').forEach(function (a) { a.classList.toggle('on', a.getAttribute('data-cat') === cat); });
+  Proto.$$('.b-nav a').forEach(function (a) { a.classList.toggle('on', a.getAttribute('href') === 'PG-002-category.html#cat=' + cat); });
+  Proto.$$('[data-sort]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-sort') === sort); });
+  Proto.cfg.nav = cat;
+  var shown = isNarrow() ? list.slice(0, mLoaded * SIZE) : list.slice((page - 1) * SIZE, page * SIZE);
+  document.getElementById('grid').innerHTML = shown.map(card).join('');
+  var pg = '<span class="weak">共 ' + list.length + ' 条</span><a class="' + (page <= 1 ? 'is-disabled' : '') + '" data-page="' + (page - 1) + '">上一页</a>';
+  for (var i = 1; i <= pages; i++) pg += '<a class="' + (i === page ? 'on' : '') + '" data-page="' + i + '">' + i + '</a>';
+  document.getElementById('pager').innerHTML = pg + '<a class="' + (page >= pages ? 'is-disabled' : '') + '" data-page="' + (page + 1) + '">下一页</a>';
+  document.getElementById('load-more').innerHTML = mLoaded * SIZE < list.length ? '<a data-more>上滑加载更多（滚动到底部自动加载）</a>' : '没有更多了';
+}
+document.addEventListener('click', function (e) {
+  var a = e.target.closest('[data-page]'); if (a && !a.classList.contains('is-disabled')) { Proto.setParam('page', a.getAttribute('data-page')); render(); document.querySelector('.device-scroll').scrollTop = 0; return; }
+  var s = e.target.closest('[data-sort]'); if (s) { Proto.setParam('sort', s.getAttribute('data-sort') === 'time' ? null : s.getAttribute('data-sort')); Proto.setParam('page', null); mLoaded = 1; render(); return; }
+  var c = e.target.closest('#cat-tabs a'); if (c) { e.preventDefault(); Proto.setParam('cat', c.getAttribute('data-cat')); Proto.setParam('page', null); mLoaded = 1; render(); return; }
+  if (e.target.closest('[data-more]')) loadMore();
+});
+function loadMore() {
+  var lm = document.getElementById('load-more'); lm.textContent = '加载中…';
+  setTimeout(function () { mLoaded++; render(); }, 600);
+}
+window.addEventListener('hashchange', function () { mLoaded = 1; render(); });
+Proto.init({
+  end: 'buyer',
+  id: 'PG-002', name: '类目商品列表页', reqs: 'REQ-004、REQ-010（已被拍下角标）、REQ-042（展示范围 S4）', sprint: '1A',
+  nav: Proto.param('cat') || 'yan',
+  states: ['normal', 'loading', 'empty', 'error'],
+  guide: null,
+  onReady: function () {
+    render();
+    var sc = document.querySelector('.device-scroll');
+    sc.addEventListener('scroll', function () {
+      if (!isNarrow() || Proto.state() !== 'normal' || !document.querySelector('[data-more]')) return;
+      if (sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 80) loadMore();
+    });
+  }
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PG-022 申请售后 — 砚台文化电商平台</title>
+<!-- 分包 A · buyer-trade V0.1（2026-11-21）。说明见 docs/02-ux/pages/buyer-trade.md「PG-022 申请售后」。Sprint 2，需登录。
+     售后类型、原因、退款金额按「订单状态 × 商品类型（以订单快照的七天无理由属性为准）」组合（REQ-034 规则 2–5）。
+     地址参数：#state=场景；#order=订单号&item=商品；#from=原售后单号（修改后重新申请）；#sim=limit|expired|inprogress|neterr 预设提交结果 -->
+<link rel="stylesheet" href="assets/proto.css">
+<link rel="stylesheet" href="assets/buyer-widgets.css">
+<style>
+  .as-wrap { max-width: 820px; }
+  .as-goods { display: flex; gap: 12px; align-items: flex-start; }
+  .as-goods .img-ph { width: 80px; height: 80px; flex: none; }
+  .opt-group { display: flex; gap: 8px; flex-wrap: wrap; }
+  .opt { border: 1px solid #777; background: #fff; padding: 6px 14px; border-radius: 3px; cursor: pointer; font: 14px var(--font); display: inline-flex; gap: 6px; align-items: center; }
+  .opt input { margin: 0; }
+  .opt.on { border: 2px solid #000; font-weight: bold; }
+  .amt-ipt { display: flex; align-items: center; gap: 6px; max-width: 260px; }
+  .amt-ipt .ipt { max-width: 180px; }
+  .amt-fixed { font-size: 20px; font-weight: bold; }
+  .stepper { display: inline-flex; border: 1px solid #777; }
+  .stepper button { width: 32px; border: 0; background: #f2f2f2; cursor: pointer; font-size: 15px; }
+  .stepper button[disabled] { color: #bbb; cursor: not-allowed; }
+  .stepper input { width: 44px; text-align: center; border: 0; border-left: 1px solid #ccc; border-right: 1px solid #ccc; height: 30px; font: 14px var(--font); }
+  .up-item { position: relative; }
+  .up-item .del { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; background: #333; color: #fff; border: 0; font-size: 12px; cursor: pointer; line-height: 20px; padding: 0; }
+  .up-item.is-bad .img-ph { border: 2px solid #000; }
+  .up-item .bad { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(255,255,255,.92); font-size: 11px; font-weight: bold; padding: 2px; text-align: center; }
+  .sim-box select { height: 26px; font: 12px var(--font); }
+  @container device (max-width: 767px) {
+    .as-goods .img-ph { width: 64px; height: 64px; }
+    .opt { flex: 1 1 calc(50% - 8px); justify-content: flex-start; }
+    #as-submit { width: 100%; }
+  }
+</style>
+</head>
+<body>
+<div class="device"><div class="device-scroll">
+  <div id="shell-header"></div>
+
+  <main class="b-main"><div class="as-wrap">
+    <div class="b-breadcrumb"><a href="PG-001-home.html">首页</a> &gt; <a href="PG-020-orders.html">我的订单</a> &gt; <a href="PG-021-order-detail.html" id="crumb-order">订单详情</a> &gt; 申请售后</div>
+    <h1 class="mb8">申请售后<span class="sprint">S2</span></h1>
+
+    <div data-state="normal unique-paid unique-shipped std-done std-paid reapply limit expired inprogress">
+      <!-- 申请的订单商品（订单快照） -->
+      <div class="card">
+        <div class="as-goods"><div class="img-ph"><span>主图（快照）</span></div>
+          <div class="grow"><div class="bold clamp2" id="g-name"></div><div class="small sub" id="g-spec"></div><div id="g-tags" class="mt8"></div></div>
+          <div class="right small"><div>实付 <b class="money" id="g-paid"></b></div><div class="sub" id="g-refunded"></div><div class="sub">订单号 <span class="mono" id="g-order"></span></div></div></div>
+      </div>
+      <!-- 孤品提示（REQ-034 规则 3）：顶部强提示 -->
+      <div class="notice-strong mb16" id="unique-tip">该商品为孤品，不支持七天无理由退货；商品存在质量问题时可以申请售后</div>
+    </div>
+
+    <!-- 不能申请的情况（REQ-034 异常与边界） -->
+    <div class="ps" data-state="limit"><div class="ps-ico">!</div><div class="ps-title">该商品售后申请次数已达上限</div><div class="ps-desc">同一订单商品最多申请 3 次（撤销、被拒绝后重新申请都计入）</div><div class="ps-actions"><a class="btn btn-primary" href="PG-021-order-detail.html#order=2026112114351201">返回订单详情</a></div>
+      <div class="anno mt8">演示分支：G1 在 6.13 故事线中只申请过 2 次</div></div>
+    <div class="ps" data-state="expired"><div class="ps-ico">!</div><div class="ps-title">已超过售后期</div><div class="ps-desc">售后期截止 2026-11-14 11:30:20，此后不再受理售后申请</div><div class="ps-actions"><a class="btn btn-primary" href="PG-021-order-detail.html#order=2026103115204001">返回订单详情</a></div></div>
+    <div class="ps" data-state="inprogress"><div class="ps-ico">…</div><div class="ps-title">售后处理中</div><div class="ps-desc">该商品已有进行中的售后（SH2026112509300001），处理结束后才能再次申请</div><div class="ps-actions"><a class="btn btn-primary" href="PG-023-aftersale-detail.html">查看售后</a></div></div>
+
+    <!-- 申请表单 -->
+    <div class="card" id="as-card" data-state="normal unique-paid unique-shipped std-done std-paid reapply">
+      <div class="notice" id="reapply-tip">修改后重新申请：已带入原申请 <span class="mono">SH2026112310200001</span>（已拒绝）的类型、原因、说明和凭证，可以修改后提交；提交后生成新的售后单，原售后单保持「已拒绝」。</div>
+      <div class="small sub mb16" id="period"></div>
+      <div class="form" id="as-form">
+        <div class="form-row" id="row-type"><div class="lbl req">售后类型</div><div class="ctl"><div class="opt-group" id="types"></div><div class="form-err"></div><div class="form-tip" id="type-tip"></div></div></div>
+        <div class="form-row" id="row-reason"><div class="lbl req">售后原因</div><div class="ctl"><div class="opt-group" id="reasons"></div><div class="form-err"></div><div class="form-tip" id="reason-tip"></div></div></div>
+        <div class="form-row" id="row-qty"><div class="lbl req">退款件数</div><div class="ctl"><span class="stepper"><button data-q="-1">−</button><input id="qty" value="1" readonly><button data-q="1">+</button></span> <span class="small sub" id="qty-tip"></span></div></div>
+        <div class="form-row" id="row-amt"><div class="lbl req">退款金额</div><div class="ctl">
+          <div class="amt-ipt" id="amt-edit"><span>¥</span><input class="ipt" id="amt" inputmode="decimal"></div>
+          <div class="amt-fixed money" id="amt-fixed"></div>
+          <div class="form-err"></div><div class="form-tip" id="amt-tip"></div></div></div>
+        <div class="form-row"><div class="lbl">问题说明</div><div class="ctl"><textarea class="ipt" id="desc" maxlength="500" data-counter rows="4" placeholder="补充描述问题，最多 500 字"></textarea></div></div>
+        <div class="form-row" id="row-evi"><div class="lbl" id="evi-lbl">凭证图片</div><div class="ctl"><div class="upload-list" id="evi"></div><div class="form-err"></div>
+          <div class="form-tip">最多 6 张，jpg / png，单张 ≤ 10MB。选择「商品与描述不符」「商品破损或瑕疵」「少件或错发」时至少 1 张。<a id="add-bad">模拟：上传一张 bmp 图片</a></div></div></div>
+        <div class="form-row"><div class="lbl"></div><div class="ctl"><button class="btn btn-primary btn-lg" id="as-submit">提交申请</button>
+          <div class="small weak mt8" id="count-tip"></div></div></div>
+      </div>
+      <div class="anno anno-block sim-box">原型模拟下一次提交的结果：<select id="sim"><option value="ok">通过 → 售后详情</option><option value="limit">次数已达上限</option><option value="expired">页面停留期间已超过售后期</option><option value="inprogress">已有进行中的售后</option><option value="neterr">网络错误</option></select>
+        <br>服务端同样校验类型、原因、件数、金额和售后期（REQ-034 规则 3、5）：绕过页面以孤品不可用原因提交提示「该商品不支持七天无理由退货，请选择商品质量相关原因」，以发货前部分金额提交提示「发货前退款只能全额退款」，均不生成售后单、不计入 P-17。</div>
+    </div>
+
+    <div data-state="loading"><div class="card"><div class="sk h40"></div></div><div class="card"><div class="sk w40"></div><div class="sk h40"></div><div class="sk h40"></div><div class="sk h120"></div></div></div>
+    <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">网络或服务异常，请稍后重试</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+    <div class="ps" data-state="noauth"><div class="ps-ico">?</div><div class="ps-title">订单不存在</div><div class="ps-desc">&nbsp;</div><div class="ps-actions"><a class="btn btn-primary" href="PG-020-orders.html">我的订单</a></div></div>
+  </div></main>
+
+  <div id="shell-footer"></div>
+</div></div>
+
+<script src="assets/proto.js"></script>
+<script src="assets/buyer-widgets.js"></script>
+<script>
+var $ = Proto.$, $$ = Proto.$$, money = Proto.money, esc = Proto.esc;
+var Q4 = ['商品与描述不符', '商品破损或瑕疵', '少件或错发', '未收到货'], Q6 = ['七天无理由'].concat(Q4, ['其他']);
+var NEED_EVI = ['商品与描述不符', '商品破损或瑕疵', '少件或错发'];
+var G1 = { order: '2026112114351201', n: '端溪麻子坑 蝠寿双全随形砚', spec: '孤品 · 数量 1', u: true, paid: 6800, refunded: 0, q: 1, unit: 6800 };
+var SHIPPED_TIP = '订单已发货：可申请仅退款或退货退款。仅退款适用于未收到货等情况；需要寄回商品的请选择退货退款。';   /* PM-B15：已发货时仅退款不限原因（A-Q2） */
+function ext(a, b) { var o = {}; for (var k in a) o[k] = a[k]; for (k in b) o[k] = b[k]; return o; }
+/* 场景：订单状态 × 商品类型；示例订单按 ux-spec 6.13.5 / 6.13.7。chg: 该场景的原因范围待 CHG-002 */
+var SC = {
+  normal: ext(G1, { ost: '已完成', types: ['仅退款', '退货退款'], reasons: Q4, amt: 'edit', count: 0, period: '订单已完成 · 售后期至 2026-11-28 14:52:30（剩余 5 天 4 小时）' }),
+  'unique-paid': { order: '2026111211084520', n: '端溪坑仔岩 · 青花荷叶砚', spec: '孤品 · 数量 1', u: true, paid: 12800, refunded: 0, q: 1, unit: 12800, ost: '待发货', types: ['仅退款'], reasons: ['其他'], amt: 'full', count: 0, chg: 1,
+    period: '订单待发货：可申请仅退款（发货前退款，只能全额退款）。商家逾期未处理将自动同意。' },
+  'unique-shipped': { order: '2026112418201145', n: '端石 · 卧牛镇纸', spec: '孤品 · 数量 1', u: true, paid: 1680, refunded: 0, q: 1, unit: 1680, ost: '已发货', types: ['仅退款', '退货退款'], reasons: Q4, amt: 'edit', count: 0, period: SHIPPED_TIP },
+  'std-done': { order: '2026111816520710', n: '歙石 · 金星罗纹门字砚', spec: '尺寸：4 寸（133×90×20 毫米）；石种：歙石 · 数量 2', u: false, paid: 560, refunded: 0, q: 2, unit: 280, ost: '已完成', types: ['仅退款', '退货退款'], reasons: Q6, amt: 'edit', count: 0, period: '订单已完成 · 售后期至 2026-11-27 10:05:12（剩余 11 小时 55 分）' },
+  'std-paid': { order: '2026112516402719', n: '乌金石 · 荷塘清趣储水茶盘 600×400', spec: '底座：无底座 · 数量 1', u: false, paid: 1280, refunded: 0, q: 1, unit: 1280, ost: '待发货', types: ['仅退款'], reasons: ['七天无理由', '其他'], amt: 'qty', count: 0, chg: 1,
+    period: '订单待发货：可申请仅退款（发货前退款，按件全额退款）。商家逾期未处理将自动同意。' },
+  reapply: ext(G1, { ost: '已完成', types: ['仅退款', '退货退款'], reasons: Q4, amt: 'edit', count: 1, period: '订单已完成 · 售后期至 2026-11-28 14:52:30（剩余 3 天 5 小时）',
+    pre: { type: '仅退款', reason: '商品破损或瑕疵', amt: '500.00', desc: '砚边靠近砚额处有一处磕损，约 3 毫米，收到时包装完好。', evi: ['凭证 1 · 磕损处', '凭证 2 · 包装'] } })
+};
+SC.limit = ext(SC.normal, { count: 3 });
+SC.expired = { order: '2026103115204001', n: '端溪麻子坑 · 荷鱼随形砚', spec: '孤品 · 数量 1', u: true, paid: 3800, refunded: 0, q: 1, unit: 3800, ost: '已完成', types: [], reasons: [], amt: 'edit', count: 0, period: '' };
+SC.inprogress = ext(SC.normal, {});
+/* 从我的订单进入时按订单号取数据（#order=）：重复付款示例订单的标准品售后 */
+var BY_ORDER = { '2026111509202301': ext(SC['std-done'], { order: '2026111509202301', spec: '尺寸：6 寸（200×133×25 毫米）；石种：歙石 · 数量 2', paid: 720, unit: 360, period: '订单已完成 · 售后期至 2026-11-27 10:15:30（剩余 12 小时 05 分）' }) };
+var cur, form = {}, nextSim = 'ok';
+function opt(name, v, on, disabled) { return '<label class="opt' + (on ? ' on' : '') + '"><input type="radio" name="' + name + '" value="' + esc(v) + '"' + (on ? ' checked' : '') + (disabled ? ' disabled' : '') + '>' + esc(v) + '</label>'; }
+function setup(st) {
+  cur = SC[st]; if (!cur) return;
+  if (BY_ORDER[Proto.param('order')] && st === 'std-done') cur = BY_ORDER[Proto.param('order')];
+  var pre = cur.pre || {};
+  form = { type: pre.type || (cur.types.length === 1 ? cur.types[0] : ''), reason: pre.reason || '', qty: 1, evi: (pre.evi || []).map(function (x) { return { n: x }; }) };
+  nextSim = Proto.param('sim') || 'ok'; $('#sim').value = nextSim;
+  $('#g-name').textContent = cur.n; $('#g-spec').textContent = cur.spec; $('#g-paid').textContent = money(cur.paid);
+  $('#g-refunded').textContent = cur.refunded ? '已退款 ' + money(cur.refunded) : '已退款 ¥0.00';
+  $('#g-order').textContent = cur.order;
+  $('#g-tags').innerHTML = (cur.u ? '<span class="tag tag-dark">孤品</span> ' : '') + '<span class="tag">订单' + cur.ost + '</span>';
+  $('#unique-tip').style.display = cur.u ? '' : 'none';
+  $('#reapply-tip').style.display = st === 'reapply' ? '' : 'none';
+  $('#period').textContent = cur.period;
+  $('#desc').value = pre.desc || ''; $('#desc').dispatchEvent(new Event('input'));
+  $('#amt').value = pre.amt || (cur.paid - cur.refunded).toFixed(2);
+  $('#count-tip').textContent = '该商品已申请 ' + cur.count + ' / 3 次（撤销、被拒绝后重新申请都计入）';
+  $('#crumb-order').href = 'PG-021-order-detail.html#order=' + cur.order;
+  Proto.clearErrors($('#as-form'));
+  draw();
+}
+function draw() {
+  $('#types').innerHTML = cur.types.map(function (t) { return opt('type', t, form.type === t); }).join('');
+  $('#type-tip').textContent = cur.ost === '已发货' ? '仅退款适用于未收到货等情况；需要寄回商品的请选择退货退款' : cur.ost === '待发货' ? '订单待发货时只能申请仅退款' : '';
+  /* 发货前退款的原因范围按用户决策收窄（孤品只有「其他」，标准品「七天无理由」「其他」），与 REQ-034 规则 3 字面不同，待 CHG-002（ux-spec 5.2 第 7 条） */
+  $('#reasons').innerHTML = cur.reasons.map(function (r) { return opt('reason', r, form.reason === r); }).join('') + (cur.chg ? ' <span class="anno">待 CHG-002</span>' : '');
+  $('#reason-tip').textContent = cur.u && cur.ost !== '待发货' ? '孤品只能因质量问题或未收到货申请售后，不提供「七天无理由」和「其他」' : cur.u ? '发货前退款不属于七天无理由退货' : cur.ost === '待发货' ? '发货前退款可选「七天无理由」或「其他」' : '';
+  /* 退款金额：发货前退款只能全额（系统计算，不可修改）；发货后默认「实付 − 已退款」，可调低（REQ-034 规则 5） */
+  $('#row-qty').style.display = cur.amt === 'qty' ? '' : 'none';
+  var max = cur.amt === 'qty' ? cur.q : 0;
+  $('#qty').value = form.qty; $('[data-q="-1"]').disabled = form.qty <= 1; $('[data-q="1"]').disabled = form.qty >= max;
+  $('#qty-tip').textContent = '可退 1–' + max + ' 件（购买 ' + cur.q + ' 件 − 已退款 0 件），成交单价 ' + money(cur.unit);
+  $('#amt-edit').style.display = cur.amt === 'edit' ? '' : 'none';
+  $('#amt-fixed').style.display = cur.amt === 'edit' ? 'none' : '';
+  $('#amt-fixed').textContent = cur.amt === 'qty' ? money(cur.unit * form.qty) : money(cur.paid - cur.refunded);
+  $('#amt-tip').textContent = cur.amt === 'edit' ? '最多 ' + money(cur.paid - cur.refunded) + '（实付 − 已退款），可以调低，最少 ¥0.01' : cur.amt === 'qty' ? '发货前退款按件全额退款：成交单价 × 件数，不可修改' : '发货前退款只能全额退款，金额由系统计算，不可修改';
+  var need = NEED_EVI.indexOf(form.reason) >= 0;
+  $('#evi-lbl').classList.toggle('req', need);
+  $('#evi').innerHTML = form.evi.map(function (x, i) { return '<div class="up-item' + (x.bad ? ' is-bad' : '') + '"><div class="img-ph upload-item"><span>' + esc(x.n) + '</span></div>' + (x.bad ? '<div class="bad">✕ ' + x.bad + '</div>' : '') + '<button class="del" data-del-evi="' + i + '" title="删除">×</button></div>'; }).join('') +
+    (form.evi.length < 6 ? '<div class="upload-add" id="add-evi">＋<span>上传凭证</span><span>' + form.evi.length + ' / 6</span></div>' : '');
+}
+document.addEventListener('change', function (e) {
+  if (e.target.name === 'type') { form.type = e.target.value; $('#row-type').classList.remove('has-err'); draw(); }
+  if (e.target.name === 'reason') { form.reason = e.target.value; $('#row-reason').classList.remove('has-err'); draw(); }
+  if (e.target.id === 'sim') nextSim = e.target.value;
+});
+document.addEventListener('input', function (e) {   /* 金额只输入数字，最多两位小数（ux-spec 6.5） */
+  if (e.target.id !== 'amt') return;
+  var v = e.target.value.replace(/[^\d.]/g, ''), p = v.split('.'); if (p.length > 2) v = p[0] + '.' + p.slice(1).join('');
+  if (/\.\d{3,}$/.test(v)) v = v.replace(/(\.\d{2})\d+$/, '$1');
+  e.target.value = v; $('#row-amt').classList.remove('has-err');
+});
+document.addEventListener('focusout', function (e) { if (e.target.id === 'amt' && e.target.value && !isNaN(+e.target.value)) e.target.value = (+e.target.value).toFixed(2); });
+function validate() {
+  Proto.clearErrors($('#as-form')); var first = null;
+  function err(row, msg) { Proto.fieldError($(row + ' .ctl > *'), msg); if (!first) first = $(row); }
+  if (!form.type) err('#row-type', '请选择售后类型');
+  if (!form.reason) err('#row-reason', '请选择售后原因');
+  if (cur.amt === 'edit') {
+    var v = $('#amt').value.trim(), max = cur.paid - cur.refunded;
+    if (!v) err('#row-amt', '请填写退款金额');
+    else if (+v > max) err('#row-amt', '退款金额不能超过 ' + money(max));
+    else if (+v < 0.01) err('#row-amt', '退款金额不能低于 ¥0.01');
+  }
+  if (NEED_EVI.indexOf(form.reason) >= 0 && !form.evi.filter(function (x) { return !x.bad; }).length) err('#row-evi', '请上传至少 1 张凭证');
+  if (form.evi.some(function (x) { return x.bad; })) err('#row-evi', '请删除上传失败的图片');
+  if (first) first.scrollIntoView({ block: 'center' });
+  return !first;
+}
+document.addEventListener('click', function (e) {
+  var t;
+  if ((t = e.target.closest('[data-q]'))) { form.qty = Math.max(1, Math.min(cur.q, form.qty + +t.getAttribute('data-q'))); return draw(); }
+  if (e.target.closest('#add-evi')) { form.evi.push({ n: '凭证 ' + (form.evi.length + 1) }); $('#row-evi').classList.remove('has-err'); return draw(); }
+  if (e.target.closest('#add-bad')) { if (form.evi.length >= 6) return Proto.toast('最多上传 6 张凭证', 'err'); form.evi.push({ n: 'IMG_0412.bmp', bad: '仅支持 jpg / png 格式' }); return draw(); }
+  if ((t = e.target.closest('[data-del-evi]'))) { form.evi.splice(+t.getAttribute('data-del-evi'), 1); return draw(); }
+  if ((t = e.target.closest('#as-submit'))) {
+    if (!validate()) return;
+    Proto.submit(t, function () {
+      var r = nextSim; nextSim = 'ok'; $('#sim').value = 'ok';
+      if (r === 'limit') return Proto.setState('limit');
+      if (r === 'expired') return Proto.setState('expired');
+      if (r === 'inprogress') return Proto.setState('inprogress');
+      if (r === 'neterr') return Proto.toast('提交失败，请重试', 'err');
+      Proto.toast('售后申请已提交', 'ok');
+      setTimeout(function () { location.href = 'PG-023-aftersale-detail.html'; }, 600);
+    }, 900, '提交中…');
+  }
+});
+function guard() {
+  if (Proto.user()) return;
+  var want = Proto.state(); Proto.setState('loading', true);
+  BuyerWidgets.login.open({ onSuccess: function () { Proto.setState(want === 'loading' ? 'normal' : want); } });
+  var x = document.querySelector('#login-ov [data-close]');
+  if (x) x.onclick = function () { if (history.length > 1) history.back(); else location.href = 'PG-001-home.html'; };
+}
+Proto.init({
+  end: 'buyer',
+  id: 'PG-022', name: '申请售后', reqs: 'REQ-034（孤品原因限定、发货前全额退款、重新申请）', sprint: 'S2',
+  nav: '',
+  states: [['normal', '孤品·已完成'], ['unique-paid', '孤品·待发货'], ['unique-shipped', '孤品·已发货'], ['std-done', '标准品·已完成'], ['std-paid', '标准品·待发货'], ['reapply', '修改后重新申请'],
+    ['limit', '次数已达上限'], ['expired', '已超过售后期'], ['inprogress', '售后处理中'], 'loading', 'error', ['noauth', '订单不存在']],
+  guide: null,
+  onState: setup,
+  onReady: guard,
+  onUser: function (u) { if (!u) guard(); }
+});
+</script>
+</body>
+</html>

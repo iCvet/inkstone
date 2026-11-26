@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PG-005 店铺主页 — 墨石斋</title>
+<!-- 分包 A · buyer-trade V0.1（2026-11-21）。说明见 docs/02-ux/pages/buyer-trade.md「PG-005 店铺主页」。地址参数：#shop=moshizhai、#sort=time|asc|desc、#page=N -->
+<link rel="stylesheet" href="assets/proto.css">
+<link rel="stylesheet" href="assets/buyer-widgets.css">
+<style>
+  .shop-hd { display: flex; gap: 16px; align-items: center; }
+  .shop-hd .logo { width: 88px; height: 88px; flex: none; border-radius: 6px; }
+  .shop-hd h1 { margin: 0 0 4px; }
+  .shop-hd .acts { margin-left: auto; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+  .shop-intro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 16px; }
+  .shop-intro p { white-space: pre-line; margin: 0; font-size: 13px; line-height: 1.8; }
+  .sort-bar { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; background: #fff; border: 1px solid var(--c-line); border-radius: var(--radius); padding: 6px 10px; margin-bottom: 12px; font-size: 13px; }
+  .sort-bar button { border: 1px solid transparent; background: none; padding: 3px 10px; cursor: pointer; font: 13px var(--font); border-radius: 2px; }
+  .sort-bar button.on { border-color: #000; font-weight: bold; }
+  @container device (max-width: 767px) {
+    .shop-hd { flex-wrap: wrap; gap: 10px; }
+    .shop-hd .logo { width: 64px; height: 64px; }
+    .shop-hd .acts { margin-left: 0; width: 100%; align-items: stretch; }
+    .shop-hd .acts .btn { width: 100%; }
+    .shop-intro { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="device"><div class="device-scroll">
+  <div id="shell-header"></div>
+
+  <main class="b-main">
+    <!-- 店铺不存在（含篡改店铺标识） -->
+    <div class="ps" data-state="noauth"><div class="ps-ico">?</div><div class="ps-title">店铺不存在</div><div class="ps-desc">链接可能已失效</div><div class="ps-actions"><a class="btn btn-primary" href="PG-001-home.html">返回首页</a></div></div>
+    <div data-state="loading"><div class="card"><div class="row"><div class="sk" style="width:88px;height:88px"></div><div class="grow"><div class="sk w40 h40"></div><div class="sk w60"></div></div></div></div><div class="sk h120"></div><div class="grid"><div class="sk" style="height:220px"></div><div class="sk" style="height:220px"></div><div class="sk" style="height:220px"></div><div class="sk" style="height:220px"></div></div></div>
+    <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">网络或服务异常，请稍后重试</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+
+    <div data-state="normal offline empty frozen">
+      <div class="b-breadcrumb"><a href="PG-001-home.html">首页</a> &gt; 店铺 &gt; 墨石斋</div>
+      <!-- 店铺头部（REQ-007 规则 1） -->
+      <div class="card">
+        <div class="shop-hd">
+          <div class="img-ph logo"><span>店铺 Logo</span></div>
+          <div class="grow">
+            <h1>墨石斋</h1>
+            <div class="row small" data-state="normal empty"><span class="tag">客服在线</span><span class="sub">客服时间：每日 9:00–21:00</span></div>
+            <div class="row small" data-state="offline"><span class="tag tag-weak">客服离线</span><span class="sub">客服时间：每日 9:00–21:00 · 离线时发送的消息将作为留言，商家上线后回复</span></div>
+            <div class="row small" data-state="frozen"><span class="tag tag-dark">店铺暂停营业</span></div>
+          </div>
+          <div class="acts" data-state="normal offline empty">
+            <a class="btn btn-primary" href="PG-042-chat.html#shop=moshizhai" data-login-required>联系商家</a>
+            <span class="small weak d-only">游客点击先登录（PG-050）</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 店铺暂停营业（REQ-007 异常与边界、REQ-042 规则 2g，S4）：不展示商品列表、不出现联系入口 -->
+      <div data-state="frozen">
+        <div class="ps"><div class="ps-ico">—</div><div class="ps-title">店铺暂停营业</div><div class="ps-desc">该店铺暂时无法浏览商品。已购订单不受影响，可在「我的订单」中查看和联系商家。</div>
+          <div class="ps-actions"><a class="btn btn-primary" href="PG-001-home.html">去逛逛其他商品</a><a class="btn" href="PG-020-orders.html" data-login-required>我的订单</a></div>
+          <div class="anno mt16">店铺已冻结（S4）：简介、匠人故事和商品列表都不显示；导购以本店为上下文时自动解除并提示「店铺暂停营业」（PG-040，分包 B）。</div></div>
+      </div>
+
+      <div data-state="normal offline empty">
+        <!-- 简介与匠人 / 工作室故事：不属于知识库（REQ-007 规则 3、A-21） -->
+        <div class="card shop-intro">
+          <div><div class="card-title">店铺简介</div>
+            <p>墨石斋是位于广东肇庆的端砚工作室，主营端砚孤品与案头石雕，也制作入门习字砚。每件孤品单独拍摄实物照片、单独定价，并附经平台审核的文化档案。</p></div>
+          <div><div class="card-title">匠人 / 工作室故事</div>
+            <p>工作室由三位雕刻师组成，日常在肇庆端州的作坊里选料、设计、雕刻和打磨。我们习惯先看石，再定形：保留石材的天然轮廓，顺着石品和石形安排砚堂与雕饰。
+            作品从选料到上蜡全程手工完成，每月出品的孤品不多，欢迎在线咨询。</p></div>
+        </div>
+        <div class="anno anno-block">店铺简介和匠人故事由商家维护（PG-150，S3），不属于知识库，导购不把它们作为文化讲解的依据（REQ-007 规则 3）。本页导购上下文为「墨石斋」（REQ-016 规则 3，S3）。</div>
+
+        <!-- 店内商品（展示范围与排序同 REQ-004） -->
+        <div class="row-between mt16 mb8"><h2 style="margin:0">店内商品</h2><span class="small weak" id="cnt" data-state="normal offline">共 18 件</span></div>
+        <div data-state="normal offline">
+          <div class="sort-bar"><button data-sort="time" class="on">上架时间</button><button data-sort="asc">价格从低到高</button><button data-sort="desc">价格从高到低</button></div>
+          <div class="grid" id="grid"></div>
+          <div class="pager d-only" id="pager"></div>
+          <div class="load-more m-only">没有更多了</div>
+        </div>
+        <!-- 店铺没有在售商品 -->
+        <div class="ps" data-state="empty"><div class="ps-ico">空</div><div class="ps-title">店铺暂无在售商品</div><div class="ps-desc">可以先联系商家，或去看看其他店铺</div><div class="ps-actions"><a class="btn" href="PG-001-home.html">去逛逛</a></div></div>
+      </div>
+    </div>
+  </main>
+
+  <div id="shell-footer"></div>
+</div></div>
+
+<script src="assets/proto.js"></script>
+<script src="assets/buyer-widgets.js"></script>
+<script>
+/* 墨石斋的在售商品（含已被拍下的孤品），[名称, 最低价, 类型(1 孤品 / 0 单价 / 2 多规格), 状态]，按上架时间从新到旧。
+   快照同列表页（G-1 演示前 2026-11-21 14:30，ux-spec 6.13.3）：蕉叶白已售出不展示；「鱼跃龙门随形砚」为分册补充的「已被拍下」示例 */
+var RAW = [
+  ['端溪麻子坑 蝠寿双全随形砚', 6800, 1, ''], ['端石 · 卧牛镇纸', 1680, 1, ''], ['端溪坑仔岩 · 青花荷叶砚', 12800, 1, ''],
+  ['端石 · 松鹤延年山子', 2980, 1, ''], ['端石 · 𠮷羊铭门字砚', 1980, 1, ''], ['端石 · 远山笔山', 580, 1, ''],
+  ['端石 · 云蝠纹门字砚', 2180, 1, ''], ['端石 · 福禄寿三星摆件', 3380, 1, ''], ['端石 · 鱼跃龙门随形砚', 5200, 1, 'locked'],
+  ['端石 · 素面淌池砚（习字款）', 168, 2, ''], ['端石 · 石眼荷塘砚', 8600, 1, ''], ['端石 · 竹节镇纸（一对）', 260, 2, ''],
+  ['端石 · 灵芝随形砚', 2680, 1, ''], ['端石 · 山水纹茶盘', 7800, 1, ''], ['端石 · 八寸平板砚（书法练习）', 128, 0, ''],
+  ['端石 · 书卷砚', 3960, 1, ''], ['端石 · 松竹梅三友砚', 4880, 1, ''], ['端石 · 瓜瓞绵绵随形砚', 6280, 1, '']
+];
+var DATA = RAW.map(function (r, i) { return { n: r[0], p: r[1], u: r[2] === 1, m: r[2] === 2, st: r[3], t: i }; });
+function card(p) {
+  var h = p.st === 'locked' ? 'PG-004-product-detail.html#state=locked' : 'PG-004-product-detail.html';
+  return '<a class="p-card' + (p.st ? ' is-dim' : '') + '" href="' + h + '">' + (p.u ? '<span class="tag tag-dark corner">孤品</span>' : '') +
+    (p.st === 'locked' ? '<span class="tag tag-dark status">已被拍下</span>' : '') +
+    '<div class="img-ph"><span>主图</span></div><div class="bd"><div class="nm clamp2">' + Proto.esc(p.n) + '</div><div class="pr">' + Proto.money(p.p) + (p.m ? ' 起' : '') + '</div></div></a>';
+}
+function render() {
+  var sort = Proto.param('sort') || 'time', list = DATA.slice();
+  list.sort(function (a, b) { return sort === 'asc' ? a.p - b.p || a.t - b.t : sort === 'desc' ? b.p - a.p || a.t - b.t : a.t - b.t; });
+  Proto.$$('[data-sort]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-sort') === sort); });
+  document.getElementById('grid').innerHTML = list.map(card).join('');
+  document.getElementById('pager').innerHTML = '<span class="weak">共 ' + list.length + ' 条</span><a class="is-disabled">上一页</a><a class="on">1</a><a class="is-disabled">下一页</a>';
+}
+document.addEventListener('click', function (e) {
+  var s = e.target.closest('[data-sort]'); if (s) { Proto.setParam('sort', s.getAttribute('data-sort') === 'time' ? null : s.getAttribute('data-sort')); render(); }
+});
+var CTX = { type: 'shop', name: '墨石斋' };
+Proto.init({
+  end: 'buyer',
+  id: 'PG-005', name: '店铺主页', reqs: 'REQ-007；REQ-016（店铺上下文）；REQ-024（联系商家）；REQ-042（暂停营业 S4）', sprint: 'S3',
+  nav: '',
+  states: [['normal', '正常（客服在线）'], ['offline', '客服离线'], ['empty', '空数据（暂无在售商品）'], ['frozen', '店铺暂停营业（S4）'], ['noauth', '店铺不存在'], 'loading', 'error'],
+  guide: CTX,
+  onState: function (s) { Proto.cfg.guide = (s === 'normal' || s === 'offline' || s === 'empty') ? CTX : null; },
+  onReady: render
+});
+</script>
+</body>
+</html>

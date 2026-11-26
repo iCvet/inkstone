@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PG-020 我的订单 — 砚台文化电商平台</title>
+<!-- 分包 A · buyer-trade V0.1（2026-11-21）。说明见 docs/02-ux/pages/buyer-trade.md「PG-020 我的订单」。需登录。
+     地址参数：#tab=all|pending|paid|shipped|done|aftersale（默认 all）。原型示例时间 2026-11-26 22:10:00。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<link rel="stylesheet" href="assets/buyer-widgets.css">
+<style>
+  .od-card { background: #fff; border: 1px solid var(--c-line); border-radius: var(--radius); margin-bottom: 12px; }
+  .od-hd { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 8px 16px; border-bottom: 1px solid var(--c-line2); font-size: 13px; background: var(--c-fill2); }
+  .od-hd .mono { word-break: break-all; }
+  .od-bd { display: flex; gap: 16px; padding: 12px 16px; align-items: flex-start; }
+  .od-items { flex: 1; min-width: 0; }
+  .od-item { display: flex; gap: 10px; }
+  .od-item + .od-item { margin-top: 8px; }
+  .od-item .img-ph { width: 64px; height: 64px; flex: none; }
+  .od-pay { width: 150px; text-align: right; font-size: 13px; }
+  .od-st { width: 170px; font-size: 13px; }
+  .od-acts { width: 130px; display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+  .od-acts .btn { width: 100%; }
+  .merge-bar { position: sticky; bottom: 0; z-index: 20; display: flex; gap: 16px; align-items: center; background: #fff; border: 1px solid var(--c-line); padding: 10px 16px; border-radius: var(--radius); box-shadow: 0 -2px 6px rgba(0,0,0,.08); }
+  @container device (max-width: 1000px) {
+    .od-bd { flex-wrap: wrap; }
+    .od-items { flex-basis: 100%; }
+    .od-pay { width: auto; text-align: left; flex: 1; }
+    .od-st { width: auto; flex: 1; }
+    .od-acts { width: auto; flex-direction: row; flex-wrap: wrap; justify-content: flex-end; flex-basis: 100%; }
+    .od-acts .btn { width: auto; }
+  }
+  @container device (max-width: 767px) {
+    .od-hd, .od-bd { padding-left: 12px; padding-right: 12px; }
+    .od-bd { gap: 8px; }
+    .merge-bar { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="device"><div class="device-scroll">
+  <div id="shell-header"></div>
+
+  <main class="b-main">
+    <div class="b-breadcrumb"><a href="PG-001-home.html">首页</a> &gt; <a href="PG-051-account.html">个人中心</a> &gt; 我的订单</div>
+    <h1 class="mb8">我的订单</h1>
+    <!-- 页签（REQ-030 规则 1）：已取消、已关闭只出现在「全部」中 -->
+    <div class="tabs" id="tabs">
+      <a data-tab="all">全部</a><a data-tab="pending">待支付</a><a data-tab="paid">待发货</a><a data-tab="shipped">已发货</a><a data-tab="done">已完成</a><a data-tab="aftersale">售后<span class="sprint">S2</span></a>
+    </div>
+
+    <div data-state="normal">
+      <div class="notice small" id="merge-tip">可以勾选多笔待支付订单合并支付，生成新的支付单（S2，REQ-027 规则 7）；各订单的支付截止时间不变。</div>
+      <div id="list"></div>
+      <div class="pager d-only" id="pager"></div>
+      <div class="load-more m-only">上滑加载更多（每次 10 笔）</div>
+      <div class="merge-bar mt8" id="merge-bar"><span class="grow small">已选 <b id="mg-n">0</b> 笔待支付订单 · 合计 <b class="money" id="mg-sum">¥0.00</b></span><button class="btn btn-primary btn-lg" data-merge>合并支付<span class="sprint">S2</span></button></div>
+      <div class="anno anno-block mt16">按下单时间从新到旧，每页 10 笔（手机滚动加载）。卡片操作按状态显示：待支付——去支付、取消订单（PG-021-L1，原因单选 + 二次确认）；已发货——查看物流、确认收货（PG-021-L2）；已完成且在售后期内——申请售后（S2）；全部状态——联系商家（S3）。点卡片进入该订单的详情（PG-021 `#order=`）。示例为 ux-spec 6.13.7 的 11 笔订单（S-B 快照 2026-11-26 22:10:00），第 11 笔在第 2 页。待支付倒计时归零后先显示「支付时间已到，正在确认支付结果…」，确认未付款变为「已取消 · 超时未支付」，确认已付款变为「待发货」（原型默认未付款，PM-B07）。</div>
+    </div>
+
+    <div class="ps" data-state="empty"><div class="ps-ico">空</div><div class="ps-title">暂无订单</div><div class="ps-desc">去挑一方好砚吧</div><div class="ps-actions"><a class="btn btn-primary" href="PG-001-home.html">去逛逛</a></div></div>
+    <div data-state="loading noauth"><div class="card"><div class="sk w40"></div><div class="sk h40"></div><div class="sk w60"></div></div><div class="card"><div class="sk w40"></div><div class="sk h40"></div></div><div class="card"><div class="sk w40"></div><div class="sk h40"></div></div></div>
+    <div class="anno anno-block" data-state="noauth">未登录直接打开：骨架 + 登录弹窗（PG-050），登录后加载本人订单；关闭登录框回到上一页（ux-spec 6.9）。</div>
+    <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">网络或服务异常，请稍后重试</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+  </main>
+
+  <div id="shell-footer"></div>
+  <div class="b-bottombar" data-state="normal" id="merge-bar-m"><span class="grow small">已选 <b id="mg-n-m">0</b> 笔 · <b class="money" id="mg-sum-m">¥0.00</b></span><button class="btn btn-primary btn-lg" data-merge>合并支付</button></div>
+
+  <!-- PG-021-L1 取消订单（与订单详情共用）：原因单选 + 二次确认（REQ-029 规则 1） -->
+  <div class="ov" id="ov-cancel"><div class="mask"></div><div class="modal">
+    <div class="modal-hd"><span>确认取消订单？</span><button class="x-btn" data-close>×</button></div>
+    <div class="modal-bd form-v">
+      <p>取消后订单不可恢复，商品库存立即释放（孤品将重新开放购买）。</p>
+      <div class="form-row" id="cancel-row" style="margin:0"><div class="lbl req">取消原因 <span class="anno">待 CHG-002</span></div><div class="ctl">
+        <div class="radio-group"><label class="check"><input type="radio" name="cr" value="不想买了"><span>不想买了</span></label><label class="check"><input type="radio" name="cr" value="信息填错了"><span>信息填错了</span></label><label class="check"><input type="radio" name="cr" value="其他"><span>其他</span></label></div>
+        <div class="form-err">请选择取消原因</div></div></div>
+    </div>
+    <div class="modal-ft"><button class="btn" data-close>取消</button><button class="btn btn-primary" id="cancel-ok">确定</button></div>
+  </div></div>
+</div></div>
+
+<script src="assets/proto.js"></script>
+<script src="assets/buyer-widgets.js"></script>
+<script>
+var $ = Proto.$, $$ = Proto.$$, money = Proto.money, esc = Proto.esc;
+var ST = { pending: '待支付', confirming: '待支付', paid: '待发货', shipped: '已发货', done: '已完成', cancelled: '已取消', closed: '已关闭' };
+var S6 = '尺寸：6 寸（200×133×25 毫米）；石种：歙石', S4 = '尺寸：4 寸（133×90×20 毫米）；石种：歙石', SIZE = 10;
+/* 砚友0001 的订单（ux-spec 6.13.7，S-B 快照 2026-11-26 22:10:00，按下单时间从新到旧，第 11 笔在第 2 页）。items: [名称, 规格, 数量, 成交单价, 是否孤品] */
+var ORDERS = [
+  { no: '2026112621553018', shop: '墨石斋', time: '2026-11-26 21:55:30', st: 'pending', left: 930, end: '2026-11-26 22:25:30', items: [['端石 · 远山笔山', '孤品', 1, 580, 1]] },
+  { no: '2026112621480601', shop: '青石居', time: '2026-11-26 21:48:06', st: 'pending', left: 486, end: '2026-11-26 22:18:06', items: [['歙石 · 金星罗纹门字砚', S6, 1, 360]] },
+  { no: '2026112516402719', shop: '青石居', time: '2026-11-25 16:40:27', st: 'paid', items: [['乌金石 · 荷塘清趣储水茶盘 600×400', '底座：无底座', 1, 1280]] },
+  { no: '2026112418201145', shop: '墨石斋', time: '2026-11-24 18:20:11', st: 'shipped', as: 'SH2026112609300001', asLink: 'PG-023-aftersale-detail.html#as=SH2026112609300001', items: [['端石 · 卧牛镇纸', '孤品', 1, 1680, 1]] },
+  { no: '2026112114351201', shop: '墨石斋', time: '2026-11-21 14:35:12', st: 'done', as: 'SH2026112509300001', asLink: 'PG-023-aftersale-detail.html', items: [['端溪麻子坑 蝠寿双全随形砚', '孤品', 1, 6800, 1]] },
+  { no: '2026111816520710', shop: '青石居', time: '2026-11-18 16:52:07', st: 'done', asEnd: '2026-11-27 10:05:12', items: [['歙石 · 金星罗纹门字砚', S4, 2, 280]] },
+  { no: '2026111520113006', shop: '墨石斋', time: '2026-11-15 20:11:30', st: 'cancelled', why: '超时未支付', items: [['端溪老坑 · 蕉叶白随形砚', '孤品', 1, 3680, 1]] },
+  { no: '2026111509202301', shop: '青石居', time: '2026-11-15 09:20:23', st: 'done', asEnd: '2026-11-27 10:15:30', note: '检测到重复付款，已原路退回 ¥720.00', items: [['歙石 · 金星罗纹门字砚', S6, 2, 360]] },
+  { no: '2026111211084520', shop: '墨石斋', time: '2026-11-12 11:08:45', st: 'closed', items: [['端溪坑仔岩 · 青花荷叶砚', '孤品', 1, 12800, 1]] },
+  { no: '2026110515302201', shop: '青石居', time: '2026-11-05 15:30:22', st: 'done', as: 'SH2026111809150001', asLink: 'PG-023-aftersale-detail.html#state=refund-error', items: [['歙石 · 金星罗纹门字砚', S4, 1, 280]] },
+  { no: '2026103115204001', shop: '墨石斋', time: '2026-10-31 15:20:40', st: 'done', expired: true, items: [['端溪麻子坑 · 荷鱼随形砚', '孤品', 1, 3800, 1]] }
+];
+/* 售后单（S2，REQ-034 规则 10；ux-spec 6.13.5），按申请时间从新到旧 */
+var AS = [
+  { no: 'SH2026112609300001', order: '2026112418201145', goods: '端石 · 卧牛镇纸', type: '退货退款', amt: 1680, st: '待买家退货', tag: '', time: '寄回截止 2026-12-03 15:12:40（剩余 6 天 17 小时）', link: 'PG-023-aftersale-detail.html#as=SH2026112609300001' },
+  { no: 'SH2026112509300001', order: '2026112114351201', goods: '端溪麻子坑 蝠寿双全随形砚', type: '退货退款', amt: 6800, st: '待商家处理', tag: '', time: '商家处理截止 2026-11-27 09:30:00（剩余 11 小时 20 分）', link: 'PG-023-aftersale-detail.html' },
+  { no: 'SH2026112310200001', order: '2026112114351201', goods: '端溪麻子坑 蝠寿双全随形砚', type: '仅退款', amt: 500, st: '已拒绝', tag: 'tag-dark', time: '商家于 2026-11-24 09:12:30 拒绝（已修改后重新申请）', link: 'PG-023-aftersale-detail.html#state=rejected' },
+  { no: 'SH2026111809150001', order: '2026110515302201', goods: '歙石 · 金星罗纹门字砚（4 寸 / 歙石）', type: '仅退款', amt: 280, st: '退款异常', tag: 'tag-dark', time: '退款暂未成功，平台正在处理，无需您操作', link: 'PG-023-aftersale-detail.html#state=refund-error' },
+  { no: 'SH2026111214300001', order: '2026111211084520', goods: '端溪坑仔岩 · 青花荷叶砚', type: '仅退款（发货前退款）', amt: 12800, st: '已退款', tag: 'tag-weak', time: '2026-11-12 16:02:20 已原路退回', link: 'PG-023-aftersale-detail.html#as=SH2026111214300001' }
+];
+var cancelNo = null;
+function tab() { var t = Proto.param('tab'); return ['all', 'pending', 'paid', 'shipped', 'done', 'aftersale'].indexOf(t) >= 0 ? t : 'all'; }
+function sum(o) { return o.items.reduce(function (s, i) { return s + i[2] * i[3]; }, 0); }
+function orderCard(o, t) {
+  var tagCls = { done: 'tag-weak', cancelled: 'tag-weak', closed: 'tag-weak' }[o.st] || '';
+  var ck = t === 'pending' && o.st === 'pending' ? '<input type="checkbox" data-mg="' + o.no + '"' + (o.mg ? ' checked' : '') + ' title="勾选后合并支付">' : '';
+  var st = '<span class="tag ' + tagCls + '">' + ST[o.st] + '</span>' + (o.as ? ' <span class="tag">售后中</span>' : '');
+  var tip = '', acts = '', href = 'PG-021-order-detail.html#order=' + o.no;   /* 订单详情按订单号展示（PG-021 V0.2） */
+  if (o.st === 'pending') { tip = '支付剩余 <span class="countdown" data-cd="' + o.left + '" data-no="' + o.no + '"></span><div class="small weak">请在 ' + o.end + ' 前完成支付</div>';
+    acts = '<a class="btn btn-primary btn-sm" href="PG-012-cashier.html#order=' + o.no + '">去支付</a><button class="btn btn-sm" data-cancel="' + o.no + '">取消订单</button>'; }
+  if (o.st === 'confirming') tip = '<b>支付时间已到，正在确认支付结果…</b>';   /* 倒计时归零后先向支付通道确认（PM-B07） */
+  if (o.st === 'paid') tip = '等待商家发货';
+  if (o.st === 'shipped') {
+    acts = '<a class="btn btn-sm" href="' + href + '&anchor=logistics">查看物流</a>';
+    if (o.as) { tip = '售后中 ' + o.as + '，自动确认收货已暂停'; acts += '<a class="btn btn-sm" href="' + o.asLink + '">查看售后</a>'; }
+    else { tip = o.auto; acts += '<button class="btn btn-primary btn-sm" data-receive="' + o.no + '">确认收货</button>'; }
+  }
+  if (o.st === 'done') {
+    if (o.as) { tip = '售后处理中（' + o.as + '）'; acts = '<a class="btn btn-sm" href="' + o.asLink + '">查看售后</a>'; }
+    else if (o.expired) tip = '已超过售后期';
+    else { tip = '售后期至 ' + o.asEnd; acts = o.items.length === 1 ? '<a class="btn btn-sm" href="PG-022-aftersale-apply.html#order=' + o.no + '&state=std-done">申请售后<span class="sprint">S2</span></a>' : ''; }
+  }
+  if (o.note) tip += '<div class="small sub">' + o.note + '</div>';
+  if (o.st === 'cancelled') tip = '取消原因：' + o.why;
+  if (o.st === 'closed') tip = '订单内全部商品已退款';
+  acts += '<a class="btn btn-sm btn-text" href="PG-042-chat.html#shop=' + (o.shop === '墨石斋' ? 'moshizhai' : 'qingshiju') + '&order=' + o.no + '">联系商家<span class="sprint">S3</span></a>';
+  return '<div class="od-card"><div class="od-hd">' + ck + '<b>' + esc(o.shop) + '</b><span class="sub">订单号 <span class="mono">' + o.no + '</span></span><span class="sub">下单时间 ' + o.time + '</span><span class="grow"></span><a href="' + href + '">订单详情 ›</a></div>' +
+    '<div class="od-bd"><div class="od-items">' + o.items.map(function (i) {
+      return '<div class="od-item"><a class="img-ph" href="' + href + '"><span>缩略图</span></a><div class="grow"><a class="plain clamp2" href="' + href + '">' + esc(i[0]) + '</a><div class="small sub">' + esc(i[1]) + ' · × ' + i[2] + '</div>' + (i[4] ? '<span class="tag tag-dark">孤品</span>' : '') + '</div></div>';
+    }).join('') + '</div>' +
+    '<div class="od-pay">实付 <b class="money">' + money(sum(o)) + '</b><div class="small weak">含运费 ¥0.00</div></div>' +
+    '<div class="od-st">' + st + '<div class="small mt8">' + tip + '</div></div>' +
+    '<div class="od-acts">' + acts + '</div></div></div>';
+}
+function asCard(a) {
+  return '<div class="od-card"><div class="od-hd"><b>售后单号 <span class="mono">' + a.no + '</span></b><span class="sub">订单号 <span class="mono">' + a.order + '</span></span><span class="grow"></span><a href="' + a.link + '">售后详情 ›</a></div>' +
+    '<div class="od-bd"><div class="od-items"><div class="od-item"><div class="img-ph"><span>缩略图</span></div><div class="grow"><div class="clamp2">' + esc(a.goods) + '</div><div class="small sub">' + a.type + '</div></div></div></div>' +
+    '<div class="od-pay">退款金额 <b class="money">' + money(a.amt) + '</b></div><div class="od-st"><span class="tag ' + a.tag + '">' + a.st + '</span><div class="small mt8">' + (a.red ? '<span class="is-red">' + a.time + '</span>' : a.time) + '</div></div>' +
+    '<div class="od-acts"><a class="btn btn-sm" href="' + a.link + '">查看详情</a></div></div></div>';
+}
+function render() {
+  var t = tab();
+  $$('#tabs a').forEach(function (a) { a.classList.toggle('on', a.getAttribute('data-tab') === t); });
+  var list = t === 'all' ? ORDERS : t === 'aftersale' ? AS : ORDERS.filter(function (o) { return o.st === t || (t === 'pending' && o.st === 'confirming'); });
+  var pages = Math.max(1, Math.ceil(list.length / SIZE)), pg = Math.min(Math.max(1, +Proto.param('page') || 1), pages);
+  var shown = list.slice((pg - 1) * SIZE, pg * SIZE);   /* 每页 10 笔（REQ-030 规则 1）；手机滚动加载 */
+  $('#list').innerHTML = list.length ? shown.map(function (o) { return t === 'aftersale' ? asCard(o) : orderCard(o, t); }).join('') :
+    '<div class="ps"><div class="ps-ico">空</div><div class="ps-title">' + (t === 'aftersale' ? '暂无售后记录' : '暂无订单') + '</div><div class="ps-actions"><a class="btn btn-primary" href="PG-001-home.html">去逛逛</a></div></div>';
+  var ph = '<span class="weak">共 ' + list.length + ' 条</span><a class="' + (pg <= 1 ? 'is-disabled' : '') + '" data-page="' + (pg - 1) + '">上一页</a>';
+  for (var i = 1; i <= pages; i++) ph += '<a class="' + (i === pg ? 'on' : '') + '" data-page="' + i + '">' + i + '</a>';
+  $('#pager').innerHTML = list.length ? ph + '<a class="' + (pg >= pages ? 'is-disabled' : '') + '" data-page="' + (pg + 1) + '">下一页</a>' : '';
+  var showMerge = t === 'pending' && list.length > 0;
+  $('#merge-tip').style.display = $('#merge-bar').style.display = showMerge ? '' : 'none';
+  $('#merge-bar-m').classList.toggle('hidden', !showMerge);
+  var chosen = ORDERS.filter(function (o) { return o.mg && o.st === 'pending'; });
+  $('#mg-n').textContent = $('#mg-n-m').textContent = chosen.length;
+  $('#mg-sum').textContent = $('#mg-sum-m').textContent = money(chosen.reduce(function (s, o) { return s + sum(o); }, 0));
+  $$('[data-cd]').forEach(function (el) {
+    var o = ORDERS.filter(function (x) { return x.no === el.getAttribute('data-no'); })[0];
+    if (!o.endTs) o.endTs = Date.now() + o.left * 1000;   /* 以截止时刻计算，重绘不重置倒计时 */
+    /* 支付时限 P-01 到期：先显示「支付时间已到，正在确认支付结果…」，向支付通道确认后为「已取消 · 超时未支付」或「待发货」（PM-B07；原型默认未付款） */
+    Proto.countdown(el, Math.max(0, Math.round((o.endTs - Date.now()) / 1000)), { onEnd: function () {
+      if (o.st !== 'pending') return; o.st = 'confirming'; o.mg = false; render();
+      setTimeout(function () { if (o.st !== 'confirming') return; o.st = 'cancelled'; o.why = '超时未支付'; render(); }, 2500); } });
+  });
+}
+document.addEventListener('click', function (e) {
+  var t = e.target.closest('#tabs a');
+  if (t) { Proto.setParam('tab', t.getAttribute('data-tab') === 'all' ? null : t.getAttribute('data-tab')); Proto.setParam('page', null); return render(); }
+  if ((t = e.target.closest('[data-page]')) && !t.classList.contains('is-disabled')) { Proto.setParam('page', t.getAttribute('data-page')); render(); $('.device-scroll').scrollTop = 0; return; }
+  if ((t = e.target.closest('[data-cancel]'))) { cancelNo = t.getAttribute('data-cancel'); $$('[name=cr]').forEach(function (r) { r.checked = false; }); $('#cancel-row').classList.remove('has-err'); return Proto.open('ov-cancel'); }
+  if ((t = e.target.closest('#cancel-ok'))) {
+    var r = $('[name=cr]:checked'); if (!r) return $('#cancel-row').classList.add('has-err');
+    return Proto.submit(t, function () { var o = ORDERS.filter(function (x) { return x.no === cancelNo; })[0]; o.st = 'cancelled'; o.why = r.value; o.mg = false; Proto.close('ov-cancel'); render(); Proto.toast('订单已取消', 'ok'); }, 700, '处理中…');
+  }
+  if ((t = e.target.closest('[data-receive]'))) {
+    var no = t.getAttribute('data-receive');
+    return Proto.confirm({ title: '确认收货', content: '确认已收到商品？确认后货款将进入结算流程', okText: '确定',
+      onOk: function () { var o = ORDERS.filter(function (x) { return x.no === no; })[0]; o.st = 'done'; o.asEnd = '2026-12-03 22:10:05'; render(); Proto.toast('已确认收货', 'ok'); } });
+  }
+  if ((t = e.target.closest('[data-merge]'))) {
+    var n = ORDERS.filter(function (o) { return o.mg && o.st === 'pending'; }).length;
+    if (n < 2) return Proto.toast('请至少勾选 2 笔待支付订单', 'err');
+    return Proto.submit(t, function () { location.href = 'PG-012-cashier.html#state=merge&src=orders'; }, 500, '处理中…');
+  }
+});
+document.addEventListener('change', function (e) {
+  var c = e.target.closest('[data-mg]'); if (c) { ORDERS.filter(function (o) { return o.no === c.getAttribute('data-mg'); })[0].mg = c.checked; render(); }
+  if (e.target.name === 'cr') $('#cancel-row').classList.remove('has-err');
+});
+function guard() {
+  if (Proto.user()) return;
+  var want = Proto.state(); Proto.setState('loading', true);
+  BuyerWidgets.login.open({ onSuccess: function () { Proto.setState(want === 'loading' || want === 'noauth' ? 'normal' : want); } });
+  var x = document.querySelector('#login-ov [data-close]');
+  if (x) x.onclick = function () { if (history.length > 1) history.back(); else location.href = 'PG-001-home.html'; };
+}
+window.addEventListener('hashchange', render);
+Proto.init({
+  end: 'buyer',
+  id: 'PG-020', name: '我的订单', reqs: 'REQ-030、REQ-029、REQ-033；REQ-027（合并支付 S2）；REQ-034（售后页签 S2）；REQ-024（联系商家 S3）', sprint: '1A',
+  nav: '',
+  states: ['normal', 'empty', 'loading', 'error', ['noauth', '未登录']],
+  guide: null,
+  onReady: function () { render(); guard(); },
+  onUser: function (u) { if (!u) guard(); }
+});
+</script>
+</body>
+</html>

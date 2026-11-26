@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PG-233 退款异常</title>
+<!-- 分包 D · ops（V0.2）。说明见 docs/02-ux/pages/ops.md「PG-233」；口径见 0.4.2 与 ux-spec 5.7.2、5.7.3（渠道退款单号 TK + 16 位数字）。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<style>
+  .tabs .cnt { font-size: 12px; color: var(--c-sub); margin-left: 2px; }
+  .tbl td, .tbl th { padding: 8px 8px; }
+  .tbl .no { font-family: var(--mono); font-size: 12px; word-break: break-all; }
+  .tbl .meta { font-size: 12px; color: var(--c-sub); }
+  .tbl tr.just td { background: #f3f3f3; }
+  .date { width: 140px; }
+  .drawer { width: 620px; }
+  .ops-tbl td:nth-child(1) { white-space: nowrap; width: 140px; }
+  .ops-tbl td:nth-child(2) { white-space: nowrap; }
+  .buyer-view { border: 1px dashed #777; padding: 8px 10px; font-size: 13px; background: #fff; }
+</style>
+</head>
+<body>
+<div id="shell-top"></div>
+<nav id="shell-side"></nav>
+
+<main class="a-main">
+  <div class="a-crumb"><a href="PG-202-ops-home.html">首页</a> / 退款异常</div>
+  <div class="a-head"><h1>退款异常</h1>
+    <span class="row small"><label><input type="checkbox" id="sim-fail"> 模拟：重新发起后渠道仍失败</label><label><input type="checkbox" id="sim-race"> 模拟：他人已先重新发起</label></span></div>
+  <div class="notice">两类记录：<b>售后退款</b>失败（售后单为「退款异常」<span class="sprint">S2</span>）与<b>异常款项退回</b>失败（退回单为「退回失败」）。重新发起按原支付渠道执行，没有次数上限；首期不提供线下退款登记（REQ-035 规则 7、REQ-028 规则 11）。</div>
+
+  <div data-state="normal empty filterempty">
+    <div class="tabs" id="tabs"></div>
+    <div class="filter-bar">
+      <label>类型</label><select class="ipt ipt-sm" id="f-type"><option value="">全部类型</option><option>售后退款</option><option>异常款项退回</option></select>
+      <label>店铺</label><select class="ipt ipt-sm" id="f-shop"><option value="">全部店铺</option><option>墨石斋</option><option>青石居</option></select>
+      <label>支付渠道</label><select class="ipt ipt-sm" id="f-ch"><option value="">全部</option><option>模拟支付</option><option>{机构名}（沙箱）</option></select><span class="sprint">沙箱 S4</span>
+      <label>失败时间</label><span class="row" style="gap:4px"><input class="ipt date" type="date" id="f-from"> 至 <input class="ipt date" type="date" id="f-to"></span>
+      <input class="ipt" style="max-width:190px" id="f-kw" maxlength="20" placeholder="单号 / 订单号">
+      <button class="btn btn-primary" id="btn-q">查询</button><button class="btn" id="btn-r">重置</button>
+      <span class="form-err" id="date-err" style="width:100%">开始日期不能晚于结束日期</span>
+    </div>
+  </div>
+
+  <div class="tbl-wrap" data-state="normal"><table class="tbl">
+    <thead><tr><th>类型</th><th>单号 / 关联订单</th><th>店铺 / 买家</th><th class="num">金额</th><th>支付渠道</th><th>原因</th><th>最近失败时间 / 失败原因</th><th class="num">重新发起</th><th>状态</th><th>操作</th></tr></thead>
+    <tbody id="rows"></tbody></table></div>
+  <div class="pager" data-state="normal"><span class="weak" id="total"></span><a class="is-disabled">上一页</a><a class="on">1</a><a class="is-disabled">下一页</a></div>
+  <div class="anno anno-block mt8" data-state="normal">按最近失败时间倒序。买家端对应：退回失败时买家订单详情仍显示「正在原路退回」；售后退款异常在买家售后详情显示状态「退款异常」与说明「退款暂未成功，平台正在处理，无需您操作」，站内消息正文同此（ux-spec 5.7.2）；渠道退款单号统一为 TK + 16 位数字。处理后的行在当前页签保留显示（底纹标记「刚刚处理」），切换页签或查询后按新状态归类。Sprint 1A 只有异常款项退回失败记录；售后退款随 Sprint 2 上线；沙箱渠道随 Sprint 4（REQ-046 规则 5）。</div>
+
+  <div data-state="loading"><div class="filter-bar"><div class="sk w60"></div></div><div class="card"><div class="sk h40"></div><div class="sk h40"></div><div class="sk h40"></div></div></div>
+  <div class="ps" data-state="empty"><div class="ps-ico">空</div><div class="ps-title">暂无退款异常</div><div class="ps-desc">退款或退回失败的记录会出现在这里</div></div>
+  <div class="ps" data-state="filterempty"><div class="ps-ico">空</div><div class="ps-title">没有符合条件的记录</div><div class="ps-actions"><button class="btn" onclick="resetF()">重置筛选</button></div></div>
+  <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">网络或服务异常</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+  <div class="ps" data-state="noauth"><div class="ps-ico">锁</div><div class="ps-title">登录已过期，请重新登录</div><div class="ps-desc">连续 2 小时没有操作已自动退出，登录后将回到本页</div><div class="ps-actions"><a class="btn btn-primary" href="PG-201-ops-login.html#state=expired&redirect=PG-233-refund-exceptions.html">重新登录</a></div></div>
+</main>
+
+<!-- PG-233-L1 退款异常详情抽屉（新增编号） -->
+<div class="ov" id="l1-detail"><div class="mask"></div><div class="drawer">
+  <div class="drawer-hd"><span id="d-title">详情</span><button class="x-btn" data-close>×</button></div>
+  <div class="drawer-bd">
+    <dl class="kv mb16" id="d-kv"></dl>
+    <div class="section-title">买家端当前展示</div>
+    <div class="buyer-view" id="d-buyer"></div>
+    <div class="section-title">操作记录 <span class="small weak">按时间倒序，每次重新发起一条（6.17）</span></div>
+    <table class="tbl ops-tbl"><thead><tr><th>时间</th><th>操作人</th><th>操作</th><th>说明</th></tr></thead><tbody id="d-log"></tbody></table>
+  </div>
+  <div class="drawer-ft" id="d-ft"></div>
+</div></div>
+
+<script src="assets/proto.js"></script>
+<script>
+var A = '运营管理员（admin）', SYS = '系统', NOW = '2026-11-21 15:10:00';
+var DATA = [
+  { type: '异常款项退回', no: 'TH2026112014420001', order: '2026112014100801', pay: 'ZF2026112014103001', shop: '青石居', buyer: '砚友0002', ph: '13800000002', amt: 460000, ch: '模拟支付', why: '订单已取消后到账', whyDesc: '订单（乌金石 · 云龙随形茶盘）于 2026-11-20 14:40:08 超时未支付自动取消，该笔款项 2026-11-20 14:42:00 才到账', at: '2026-11-20 14:42:00', last: '2026-11-20 14:42:02', reason: '模拟退款失败（测试环境）', retry: 0, st: '退回失败',
+    log: [['2026-11-20 14:42:02', SYS, '退回失败', '渠道返回：模拟退款失败（测试环境）'], ['2026-11-20 14:42:00', SYS, '生成退回单', '订单已取消后到账，到账 ¥4,600.00，原路全额退回']] },
+  { type: '售后退款', no: 'SH2026111809150001', order: '2026110515302201', shop: '青石居', buyer: '砚友0001', ph: '13800000001', amt: 28000, ch: '模拟支付', why: '仅退款 · 商品破损或瑕疵', whyDesc: '商品：歙石 · 金星罗纹门字砚（4 寸 / 歙石）× 1；订单已完成（2026-11-12 11:20:00），售后期内申请；退款异常期间售后仍为进行中，结算记录 JS2026111211200001 保持待结算', at: '2026-11-18 09:15:00', last: '2026-11-18 14:20:11', reason: '模拟退款失败（测试环境）', retry: 0, st: '退款异常', s: 'S2',
+    log: [['2026-11-18 14:20:11', SYS, '退款失败', '渠道返回：模拟退款失败（测试环境）；售后单转为退款异常'], ['2026-11-18 14:20:10', '青石居', '同意仅退款', '退款 ¥280.00'], ['2026-11-18 09:15:00', '买家（砚友0001）', '申请售后', '仅退款 · 商品破损或瑕疵 · ¥280.00']] },
+  { type: '异常款项退回', no: 'TH2026112010220001', order: '2026112009553001', pay: 'ZF2026112009560001', shop: '青石居', buyer: '砚友0002', ph: '13800000002', amt: 35900, ch: '{机构名}（沙箱）', why: '金额不一致（应付 ¥360.00）', whyDesc: '通知金额 ¥359.00 与支付单应付 ¥360.00 不一致，订单保持待支付，之后超时取消', at: '2026-11-20 10:22:00', last: '2026-11-20 10:22:03', reason: '沙箱退款失败：渠道返回超时', retry: 0, st: '退回失败', s: 'S4',
+    log: [['2026-11-20 10:22:03', SYS, '退回失败', '渠道返回：沙箱退款失败：渠道返回超时'], ['2026-11-20 10:22:00', SYS, '生成退回单', '金额不一致（应付 ¥360.00，到账 ¥359.00），原路全额退回']] },
+  { type: '异常款项退回', no: 'TH2026111509300001', order: '2026111509202301', pay: 'ZF2026111509294501', shop: '青石居', buyer: '砚友0001', ph: '13800000001', amt: 72000, ch: '模拟支付', why: '重复付款', whyDesc: '订单已由支付单 ZF2026111509210001 付清，支付单 ZF2026111509294501 又到账', at: '2026-11-15 09:30:00', last: '2026-11-15 09:30:02', reason: '模拟退款失败（测试环境）', retry: 1, st: '已退回', done: '2026-11-15 14:00:03', rno: 'TK2026111514000301',
+    log: [['2026-11-15 14:00:03', SYS, '退回成功', '模拟支付（原路退回）；渠道退款单号 TK2026111514000301'], ['2026-11-15 14:00:00', A, '重新发起退回', '第 1 次重新发起，¥720.00'], ['2026-11-15 09:30:02', SYS, '退回失败', '渠道返回：模拟退款失败（测试环境）'], ['2026-11-15 09:30:00', SYS, '生成退回单', '重复付款，到账 ¥720.00，原路全额退回']] }
+];
+var TABS = [['wait', '待处理'], ['doing', '处理中'], ['done', '已完成'], ['', '全部']], tab = 'wait', sticky = {};
+var GROUP = { '退款异常': 'wait', '退回失败': 'wait', '退款中': 'doing', '退回中': 'doing', '已退款': 'done', '已退回': 'done' };
+function m(c) { return Proto.money(c / 100); }
+function v(id) { return document.getElementById(id).value.trim(); }
+function isAS(r) { return r.type === '售后退款'; }
+/* 买家端当前展示：售后按 ux-spec 5.7.2，异常款项按 5.7.3（退回失败对买家不可见，与退回中相同） */
+function buyerText(r) {
+  if (isAS(r)) return { '退款异常': '售后状态「退款异常」· 退款暂未成功，平台正在处理，无需您操作', '退款中': '售后状态「退款中」', '已退款': '售后状态「已退款」· 已退款 ' + m(r.amt) + '（' + r.ch + '（原路退回），退款单号 ' + r.rno + '）' }[r.st];
+  var ok = r.st === '已退回', a = m(r.amt), t, via = ' · 原路退回至「' + r.ch + '」';
+  if (/取消/.test(r.why)) t = ok ? '您的付款在订单取消后到账，已原路退回 ' + a : '您的付款在订单取消后到账，正在原路退回 ' + a;
+  else if (/重复/.test(r.why)) t = ok ? '检测到重复付款，已原路退回 ' + a : '检测到重复付款，正在原路退回 ' + a;
+  else if (/金额/.test(r.why)) t = ok ? '支付异常，款项已原路退回 ' + a : '支付异常，款项将原路退回 ' + a;
+  else t = ok ? '您的付款在支付单失效后到账，已原路退回 ' + a : '您的付款在支付单失效后到账，正在原路退回 ' + a;
+  return t + via;
+}
+function tagOf(st) { return GROUP[st] === 'wait' ? 'tag tag-dark' : GROUP[st] === 'done' ? 'tag tag-weak' : 'tag'; }
+function render() {
+  document.getElementById('tabs').innerHTML = TABS.map(function (t) { var n = DATA.filter(function (r) { return !t[0] || GROUP[r.st] === t[0]; }).length; return '<button class="' + (t[0] === tab ? 'on' : '') + '" data-tab="' + t[0] + '">' + t[1] + '<span class="cnt">' + n + '</span></button>'; }).join('');
+  if (Proto.state() !== 'normal' && Proto.state() !== 'filterempty') return;
+  var ty = v('f-type'), sh = v('f-shop'), ch = v('f-ch'), from = v('f-from'), to = v('f-to'), kw = v('f-kw');
+  var rows = DATA.filter(function (r) {
+    if (tab && GROUP[r.st] !== tab && !sticky[r.no]) return false;
+    if (ty && r.type !== ty) return false; if (sh && r.shop !== sh) return false; if (ch && r.ch !== ch) return false;
+    if (from && r.last.slice(0, 10) < from) return false; if (to && r.last.slice(0, 10) > to) return false;
+    if (kw && r.no.indexOf(kw) < 0 && r.order.indexOf(kw) < 0) return false; return true;
+  }).sort(function (a, b) { return a.last < b.last ? 1 : -1; });
+  if (!rows.length) { if (ty || sh || ch || from || to || kw) Proto.setState('filterempty'); else Proto.setState('empty'); return; }
+  if (Proto.state() === 'filterempty') Proto.setState('normal');
+  document.getElementById('rows').innerHTML = rows.map(function (r) {
+    var i = DATA.indexOf(r), wait = GROUP[r.st] === 'wait';
+    var btn = wait ? '<a data-retry="' + i + '">' + (isAS(r) ? '重新发起退款' : '重新发起退回') + '</a>' : '';
+    return '<tr class="' + (sticky[r.no] ? 'just' : '') + '"><td>' + r.type + (r.s ? '<span class="sprint">' + r.s + '</span>' : '') + '</td>' +
+      '<td><a class="no" data-d="' + i + '">' + r.no + '</a><div class="meta">订单 <span class="no">' + r.order + '</span></div></td>' +
+      '<td>' + r.shop + '<div class="meta">' + r.buyer + ' · ' + Proto.maskPhone(r.ph) + '</div></td>' +
+      '<td class="num"><b>' + m(r.amt) + '</b></td><td>' + Proto.esc(r.ch) + '</td><td>' + r.why + '</td>' +
+      '<td class="nowrap">' + r.last + '<div class="meta">' + r.reason + '</div></td><td class="num">' + r.retry + ' 次</td>' +
+      '<td><span class="' + tagOf(r.st) + '">' + r.st + '</span>' + (sticky[r.no] ? '<div class="meta">刚刚处理</div>' : '') + (r.done ? '<div class="meta">' + r.done + '</div>' : '') + '</td>' +
+      '<td class="ops">' + btn + '<a data-d="' + i + '">详情</a></td></tr>';
+  }).join('');
+  document.getElementById('total').textContent = '共 ' + rows.length + ' 条';
+}
+function openD(i) {
+  var r = DATA[i];
+  document.getElementById('d-title').innerHTML = (isAS(r) ? '售后退款异常' : '异常款项退回') + ' · ' + r.no + ' <span class="small weak">PG-233-L1</span>';
+  document.getElementById('d-kv').innerHTML = '<dt>类型</dt><dd>' + r.type + '</dd><dt>状态</dt><dd><span class="' + tagOf(r.st) + '">' + r.st + '</span></dd>' +
+    '<dt>' + (isAS(r) ? '售后单号' : '退回单号') + '</dt><dd class="mono">' + r.no + '</dd><dt>关联订单</dt><dd><a class="mono" href="PG-243-order-supervise-detail.html#state=' + (r.order === '2026112014100801' ? 'canceled' : 'normal') + '">' + r.order + '</a><span class="sprint">S4</span></dd>' +
+    (r.pay ? '<dt>关联支付单</dt><dd class="mono">' + r.pay + '</dd>' : '') + '<dt>店铺</dt><dd>' + r.shop + '</dd><dt>买家</dt><dd>' + r.buyer + ' · ' + Proto.maskPhone(r.ph) + '</dd>' +
+    '<dt>支付渠道</dt><dd>' + Proto.esc(r.ch) + '（原路退回）</dd><dt>' + (isAS(r) ? '申请时间' : '到账时间') + '</dt><dd>' + r.at + '</dd><dt>' + (isAS(r) ? '退款金额' : '退回金额') + '</dt><dd><b>' + m(r.amt) + '</b>' + (isAS(r) ? '' : '（到账全额）') + '</dd>' +
+    '<dt>' + (isAS(r) ? '售后类型 · 原因' : '退回原因') + '</dt><dd>' + r.why + '<div class="small weak">' + r.whyDesc + '</div></dd>' +
+    '<dt>最近失败</dt><dd>' + r.last + ' · ' + r.reason + '</dd><dt>重新发起次数</dt><dd>' + r.retry + ' 次（不设上限）</dd>' + (r.rno ? '<dt>渠道退款单号</dt><dd class="mono">' + r.rno + '（' + r.done + '）</dd>' : '');
+  document.getElementById('d-buyer').textContent = buyerText(r);
+  document.getElementById('d-log').innerHTML = r.log.map(function (x) { return '<tr><td>' + x[0] + '</td><td>' + x[1] + '</td><td>' + x[2] + '</td><td>' + Proto.esc(x[3]) + '</td></tr>'; }).join('');
+  document.getElementById('d-ft').innerHTML = (GROUP[r.st] === 'wait' ? '<button class="btn btn-primary" data-retry="' + i + '">' + (isAS(r) ? '重新发起退款' : '重新发起退回') + '</button>' : '') + '<button class="btn" data-close>关闭</button>';
+  Proto.open('l1-detail');
+}
+function retry(i) {
+  var r = DATA[i], as = isAS(r);
+  Proto.confirm({
+    title: as ? '确认重新发起退款？' : '确认重新发起退回？',
+    content: as ? '将通过原支付渠道（' + Proto.esc(r.ch) + '）向买家原路退款 <b>' + m(r.amt) + '</b>；售后单回到「退款中」。' : '将通过原支付渠道（' + Proto.esc(r.ch) + '）向付款人全额原路退回 <b>' + m(r.amt) + '</b>；退回单回到「退回中」，订单状态不变。',
+    onOk: function () {
+      Proto.close('l1-detail');
+      if (document.getElementById('sim-race').checked) {
+        r.st = as ? '退款中' : '退回中'; r.retry++; r.log.unshift(['2026-11-21 15:09:52', '运营管理员（ops02）', as ? '重新发起退款' : '重新发起退回', '第 ' + r.retry + ' 次重新发起，' + m(r.amt)]);
+        sticky[r.no] = true; document.getElementById('sim-race').checked = false; render(); Proto.toast('该记录已被处理', 'err'); return;
+      }
+      r.st = as ? '退款中' : '退回中'; r.retry++; sticky[r.no] = true;
+      r.log.unshift([NOW, A, as ? '重新发起退款' : '重新发起退回', '第 ' + r.retry + ' 次重新发起，' + m(r.amt)]);
+      render(); Proto.toast(as ? '已重新发起退款' : '已重新发起退回', 'ok');
+      setTimeout(function () {
+        if (document.getElementById('sim-fail').checked) {
+          r.st = as ? '退款异常' : '退回失败'; r.last = '2026-11-21 15:10:02';
+          r.log.unshift(['2026-11-21 15:10:02', SYS, as ? '退款失败' : '退回失败', '渠道返回：' + r.reason]);
+          Proto.toast('重新发起后仍失败：' + r.reason, 'err');
+        } else {
+          r.st = as ? '已退款' : '已退回'; r.done = '2026-11-21 15:10:02'; r.rno = 'TK2026112115100201';
+          r.log.unshift(['2026-11-21 15:10:02', SYS, as ? '退款成功' : '退回成功', r.ch + '（原路退回）；渠道退款单号 TK2026112115100201']);
+          Proto.toast(as ? '退款成功，售后单已退款' : '退回成功，买家端显示已原路退回', 'ok');
+        }
+        render();
+      }, 1500);
+    }
+  });
+}
+function check() { var bad = v('f-from') && v('f-to') && v('f-from') > v('f-to'); document.getElementById('date-err').style.display = bad ? 'block' : 'none'; return !bad; }
+function resetF() { ['f-type', 'f-shop', 'f-ch', 'f-from', 'f-to', 'f-kw'].forEach(function (id) { document.getElementById(id).value = ''; }); sticky = {}; check(); Proto.setState('normal'); render(); }
+document.getElementById('btn-q').addEventListener('click', function () { if (!check()) return; sticky = {}; Proto.setState('normal'); render(); });
+document.getElementById('btn-r').addEventListener('click', resetF);
+document.addEventListener('click', function (e) {
+  var el;
+  if ((el = e.target.closest('[data-tab]'))) { tab = el.getAttribute('data-tab'); sticky = {}; Proto.setState('normal'); render(); return; }
+  if ((el = e.target.closest('[data-retry]'))) { retry(+el.getAttribute('data-retry')); return; }
+  if ((el = e.target.closest('[data-d]'))) openD(+el.getAttribute('data-d'));
+});
+Proto.init({
+  end: 'ops',
+  id: 'PG-233', name: '退款异常', reqs: 'REQ-028 规则 6/11、REQ-035 规则 7（S2）、REQ-046 规则 5（S4）', sprint: '1A',
+  nav: 'PG-233',
+  states: ['normal', 'loading', ['empty', '空数据'], ['filterempty', '筛选无结果'], ['error', '加载失败'], 'noauth'],
+  onState: function (s) { if (s === 'normal') setTimeout(render, 0); }
+});
+render();
+</script>
+</body>
+</html>

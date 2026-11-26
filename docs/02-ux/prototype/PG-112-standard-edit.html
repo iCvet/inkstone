@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PG-112 标准品发布 / 编辑 — 商家后台原型</title>
+<!-- 分包 C · merchant  V0.1（2026-11-21）。说明见 docs/02-ux/pages/merchant.md「PG-112」。Sprint 2。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<style>
+  .form { max-width: 960px; }
+  .form-row { grid-template-columns: 150px 1fr; }
+  .size-row { display: flex; gap: 6px; align-items: center; } .size-row .ipt { width: 96px; }
+  .ro-val { padding-top: 6px; font-weight: bold; }
+  .dim { border: 1px solid var(--c-line); border-radius: var(--radius); padding: 10px 12px; margin-bottom: 10px; background: var(--c-fill2); }
+  .dim-hd { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .dim-hd .ipt { width: 180px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid #666; background: #fff; padding: 1px 8px; border-radius: 2px; font-size: 13px; }
+  .chip .x { cursor: pointer; color: var(--c-sub); }
+  .chip.ref { border-style: dashed; }
+  .chips .ipt { width: 150px; height: 26px; }
+  .sku-tbl .ipt { width: 110px; height: 28px; }
+  .sku-tbl td { vertical-align: middle; }
+  .sku-tbl .img-ph { width: 40px; height: 40px; font-size: 10px; cursor: pointer; }
+  .bottom-bar { position: sticky; bottom: 0; background: #fff; border: 1px solid var(--c-line); padding: 10px 16px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; z-index: 20; }
+  .inline-err { font-size: 12px; font-weight: bold; margin-top: 6px; }
+  .inline-err::before { content: "✕ "; }
+</style>
+</head>
+<body>
+<div id="shell-top"></div>
+<nav id="shell-side"></nav>
+
+<main class="a-main">
+  <div class="a-crumb"><a href="PG-104-merchant-home.html">首页</a> / <a href="PG-110-products.html">商品管理</a> / <span id="crumb">发布标准品</span></div>
+  <div class="a-head"><h1><span id="ttl">发布标准品</span><span class="sprint">S2</span></h1><span class="tag" id="st-tag" style="display:none"></span></div>
+
+  <div data-state="loading"><div class="card"><div class="sk w40"></div><div class="sk h40"></div><div class="sk h120"></div><div class="sk h120"></div></div></div>
+  <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">已填写的内容不会丢失，请重试</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+  <div class="ps" data-state="notfound"><div class="ps-ico">?</div><div class="ps-title">商品不存在</div><div class="ps-desc">商品可能已删除，或不属于本店</div><div class="ps-actions"><a class="btn btn-primary" href="PG-110-products.html">返回商品管理</a></div></div>
+  <div class="ps" data-state="noauth"><div class="ps-ico">锁</div><div class="ps-title" id="na-t">店铺已冻结，暂不能使用该功能</div><div class="ps-desc" id="na-d">冻结原因：店铺介绍冒用「博物馆」名义，待提供证明。冻结期间不能发布、编辑或上架商品。</div><div class="ps-actions" id="na-a"><a class="btn btn-primary" href="PG-110-products.html">查看商品管理</a><a class="btn" href="PG-104-merchant-home.html">返回首页</a></div></div>
+
+  <div data-state="normal edit nospec soldout">
+    <div class="notice" data-state="edit">在售商品可以修改全部字段，改价和库存保存后立即生效；已有订单按下单时的快照（REQ-008 规则 5）。被待支付 / 待发货 / 已发货订单引用的规格值（虚线框）不能删除，只能把库存改为 0（REQ-009 规则 6）。示例：「6 寸」被待发货订单 2026112016201801 引用。发货后的退款不自动回补库存，实物退回后在此手动调整可售库存（REQ-009 规则 3）。</div>
+    <div class="notice-warn" data-state="soldout">全部规格的可售库存为 0：商品状态仍为「在售」，买家端显示「已售罄」、不能购买（4.2.2）；补充库存后恢复可购买。</div>
+
+    <div class="card" id="sform">
+      <div class="form">
+        <div class="section-title">基本信息</div>
+        <div class="form-row"><div class="lbl req">类目</div><div class="ctl"><div class="radio-group" id="g-cat"><label class="check"><input type="radio" name="cat" value="yan">砚台</label><label class="check"><input type="radio" name="cat" value="tea">石茶盘（茶海）</label><label class="check"><input type="radio" name="cat" value="desk">案头摆件</label></div><div class="form-tip">类目属性的字段与规则同孤品（PG-111），此处示意为当前类目</div></div></div>
+        <div class="form-row"><div class="lbl req">商品名称</div><div class="ctl"><input class="ipt" id="f-name" maxlength="60" data-counter data-required="请填写商品名称" data-minlen="2" data-maxlen="60" data-len-msg="商品名称需为 2–60 字"></div></div>
+        <div class="form-row"><div class="lbl">七天无理由</div><div class="ctl"><div class="ro-val">支持 <span class="small weak">（标准品固定为「支持」，不能修改；首期没有定作类商品）</span></div></div></div>
+        <div class="form-row"><div class="lbl req">商品图</div><div class="ctl"><div class="upload-list" id="u-img"></div><div class="form-tip">1–15 张；jpg / png / webp；单张 ≤ 10MB；短边 ≥ 800 像素。标准品不需要勾选实物承诺</div></div></div>
+        <div class="form-row"><div class="lbl">视频</div><div class="ctl"><div class="upload-add" onclick="Proto.toast('原型：视频上传')">＋<br>视频</div><div class="form-tip">0–1 个；mp4；≤ 100MB；≤ 3 分钟</div></div></div>
+
+        <div class="section-title">类目属性</div>
+        <div class="form-row"><div class="lbl req">石种</div><div class="ctl"><select class="ipt ipt-sm" id="f-stone" data-required="请选择石种"><option value="">请选择</option><option>端石</option><option>歙石</option><option>洮河石</option><option>澄泥</option><option>其他</option></select></div></div>
+        <div class="form-row"><div class="lbl req">尺寸（毫米）</div><div class="ctl"><div class="size-row"><input class="ipt" id="s-l" placeholder="长" data-required="请填写尺寸" data-pattern="^([1-9]\d{0,2}|1\d{3}|2000)$" data-pattern-msg="尺寸需为 1–2000 的整数（毫米）"> × <input class="ipt" id="s-w" placeholder="宽" data-required="请填写尺寸" data-pattern="^([1-9]\d{0,2}|1\d{3}|2000)$" data-pattern-msg="尺寸需为 1–2000 的整数（毫米）"> × <input class="ipt" id="s-h" placeholder="高" data-required="请填写尺寸" data-pattern="^([1-9]\d{0,2}|1\d{3}|2000)$" data-pattern-msg="尺寸需为 1–2000 的整数（毫米）"></div><div class="form-tip">只填一个尺寸。规格维度中含「尺寸」时，此处按最大规格填写，各规格的尺寸写进规格值，如「6 寸（200×133×25 毫米）」（规格值 ≤ 20 字；C-Q1 用户决策）</div></div></div>
+        <div class="form-row"><div class="lbl">形制</div><div class="ctl"><input class="ipt ipt-sm" id="f-shape" maxlength="20" placeholder="≤ 20 字"></div></div>
+        <div class="form-row"><div class="lbl">是否配砚盒</div><div class="ctl"><div class="radio-group"><label class="check"><input type="radio" name="box">是</label><label class="check"><input type="radio" name="box" id="box0">否</label></div></div></div>
+
+        <!-- 规格（REQ-009 规则 1、2） -->
+        <div class="section-title">规格与库存</div>
+        <div class="form-row"><div class="lbl">规格维度</div><div class="ctl">
+          <div id="dims"></div>
+          <div class="row"><button class="btn btn-sm" id="btn-adddim" onclick="addDim()">＋ 添加规格维度</button><span class="small weak" id="combo-tip"></span></div>
+          <div class="form-tip">0–2 个维度；维度名 1–10 字；每个维度 1–10 个规格值，每个值 1–20 字；系统自动组合出规格（SKU），最多 50 个</div>
+          <div class="inline-err" id="spec-err" style="display:none"></div>
+          <div class="anno mt8" data-state="normal">演示 REQ-009-AC1：<a onclick="demoAC1()">填入「尺寸：4 寸 / 6 寸」×「石种：端石 / 歙石」</a>；<a onclick="demo51()">演示规格组合超过 50 个</a></div>
+        </div></div>
+        <div class="form-row" id="row-single"><div class="lbl req">价格 / 库存</div><div class="ctl row">
+          <input class="ipt ipt-sm" id="f-price" placeholder="价格（元）" data-required="请填写价格" data-pattern="^(0\.(0[1-9]|[1-9]\d?)|[1-9]\d{0,5}(\.\d{1,2})?)$" data-pattern-msg="价格需在 0.01–999,999.99 元之间，最多两位小数">
+          <input class="ipt ipt-sm" id="f-stock" placeholder="可售库存" data-required="请填写可售库存" data-pattern="^(0|[1-9]\d{0,4})$" data-pattern-msg="库存需为 0–99,999 的整数">
+          <span class="small weak">没有规格维度时，商品只有一个价格和一个库存</span></div></div>
+        <div class="form-row" id="row-sku"><div class="lbl req">规格明细</div><div class="ctl">
+          <table class="tbl sku-tbl" id="sku-tbl"></table>
+          <div class="form-tip">每个规格单独填写价格（0.01–999,999.99）和可售库存（0–99,999 的整数），规格图可选；买家端未选规格时显示最低价「¥X 起」</div>
+        </div></div>
+
+        <div class="section-title">商品描述</div>
+        <div class="form-row"><div class="lbl">商品描述</div><div class="ctl"><textarea class="ipt" id="f-desc" rows="4" maxlength="5000" data-counter></textarea><div class="form-tip">文字 ≤ 5000 字，配图 ≤ 20 张；不经审核，AI 导购不读取</div></div></div>
+      </div>
+    </div>
+
+    <div class="bottom-bar">
+      <span data-state="normal" class="row"><button class="btn" data-submit="500" data-after-toast="草稿已保存">保存草稿</button><button class="btn btn-primary" onclick="submitS(this,'已上架')">上架</button></span>
+      <span data-state="edit nospec soldout" class="row"><button class="btn btn-primary" onclick="submitS(this,'已保存，立即生效')">保存</button><a class="btn" href="PG-110-products.html">取消</a></span>
+      <span class="small weak">保存草稿不校验必填；上架 / 保存时校验全部并在顶部列出问题</span>
+    </div>
+  </div>
+</main>
+
+<script src="assets/proto.js"></script>
+<script>
+var MS = Proto.mstate();
+var dims = [], skus = {}, imgN = 0;
+var S = {
+  normal: { ttl: '发布标准品', tag: '', cat: '', name: '', imgs: 0, dims: [] },
+  edit: { ttl: '编辑标准品', tag: '在售', cat: 'yan', name: '端石 · 素面淌池砚（习字款）', imgs: 5, stone: '端石', size: ['267', '178', '30'], shape: '淌池', dims: [{ n: '尺寸', v: [['6 寸（200×133×25 毫米）', 1], ['8 寸（267×178×30 毫米）', 0]] }], skus: { '6 寸（200×133×25 毫米）': ['168.00', '38'], '8 寸（267×178×30 毫米）': ['238.00', '15'] }, desc: '素面淌池砚，砚堂开阔、砚池作淌池式，适合日常习字。机制坯、手工修整打磨。' },
+  nospec: { ttl: '编辑标准品', tag: '在售', cat: 'yan', name: '端石 · 素面淌池砚（习字款）', imgs: 5, stone: '端石', size: ['200', '133', '25'], shape: '淌池', dims: [], price: '168.00', stock: '38', desc: '素面淌池砚，砚堂开阔、砚池作淌池式，适合日常习字。机制坯、手工修整打磨。' },
+  soldout: { ttl: '编辑标准品', tag: '在售', tag2: '已售罄', cat: 'yan', name: '端石 · 素面淌池砚（习字款）', imgs: 5, stone: '端石', size: ['267', '178', '30'], shape: '淌池', dims: [{ n: '尺寸', v: [['6 寸（200×133×25 毫米）', 1], ['8 寸（267×178×30 毫米）', 0]] }], skus: { '6 寸（200×133×25 毫米）': ['168.00', '0'], '8 寸（267×178×30 毫米）': ['238.00', '0'] }, desc: '素面淌池砚，砚堂开阔、砚池作淌池式，适合日常习字。机制坯、手工修整打磨。' }
+};
+function combos() { if (!dims.length) return []; var r = [[]]; dims.forEach(function (d) { var n = []; r.forEach(function (p) { d.v.forEach(function (v) { n.push(p.concat(v[0])); }); }); r = n; }); return r; }
+function specErr(msg) { var e = document.getElementById('spec-err'); e.textContent = msg || ''; e.style.display = msg ? '' : 'none'; }
+function renderSpec() {
+  var h = dims.map(function (d, i) {
+    return '<div class="dim"><div class="dim-hd"><b>维度 ' + (i + 1) + '</b><input class="ipt" maxlength="10" value="' + Proto.esc(d.n) + '" placeholder="维度名，如：尺寸" onchange="dimName(' + i + ',this)"><span class="grow"></span><a class="small" onclick="rmDim(' + i + ')">删除维度</a></div>' +
+      '<div class="chips">' + d.v.map(function (v, j) { return '<span class="chip' + (v[1] ? ' ref' : '') + '" title="' + (v[1] ? '有未完成订单引用' : '') + '">' + Proto.esc(v[0]) + '<span class="x" onclick="rmVal(' + i + ',' + j + ')">×</span></span>'; }).join('') +
+      (d.v.length < 10 ? '<input class="ipt" maxlength="20" placeholder="输入规格值后回车" onkeydown="if(event.key===\'Enter\')addVal(' + i + ',this)">' : '<span class="small weak">已达 10 个规格值</span>') + '</div></div>';
+  }).join('');
+  document.getElementById('dims').innerHTML = h;
+  document.getElementById('btn-adddim').style.display = dims.length >= 2 ? 'none' : '';
+  var cs = combos();
+  document.getElementById('combo-tip').textContent = dims.length ? '已生成 ' + cs.length + ' 个规格组合（最多 50 个）' : '当前无规格维度';
+  document.getElementById('row-single').style.display = dims.length ? 'none' : '';
+  document.getElementById('row-sku').style.display = dims.length ? '' : 'none';
+  Proto.$$('#row-single input').forEach(function (x) { x.closest('.form-row').classList.toggle('st-off', !!dims.length); });
+  document.getElementById('row-sku').classList.toggle('st-off', !dims.length);
+  document.getElementById('sku-tbl').innerHTML = '<thead><tr>' + dims.map(function (d) { return '<th>' + Proto.esc(d.n || '（未命名）') + '</th>'; }).join('') + '<th>价格（元）</th><th>可售库存</th><th>规格图</th></tr></thead><tbody>' +
+    cs.map(function (c) { var k = c.join(' / '), v = skus[k] || ['', '']; return '<tr>' + c.map(function (x) { return '<td>' + Proto.esc(x) + '</td>'; }).join('') +
+      '<td><div class="form-row" style="margin:0;display:block"><input class="ipt" value="' + v[0] + '" data-required="请填写价格" data-pattern="^(0\\.(0[1-9]|[1-9]\\d?)|[1-9]\\d{0,5}(\\.\\d{1,2})?)$" data-pattern-msg="价格需在 0.01–999,999.99 元之间，最多两位小数"></div></td>' +
+      '<td><div class="form-row" style="margin:0;display:block"><input class="ipt" value="' + v[1] + '" data-required="请填写可售库存" data-pattern="^(0|[1-9]\\d{0,4})$" data-pattern-msg="库存需为 0–99,999 的整数"></div></td><td><div class="img-ph"><span>可选</span></div></td></tr>'; }).join('') + '</tbody>';
+}
+function addDim() { if (dims.length >= 2) return; dims.push({ n: '', v: [] }); specErr(); renderSpec(); }
+function rmDim(i) { if (dims[i].v.some(function (v) { return v[1]; })) return specErr('该规格存在未完成订单，不能删除，可将库存设为 0'); dims.splice(i, 1); specErr(); renderSpec(); }
+function dimName(i, el) { var v = el.value.trim(); if (!v) return specErr('请填写维度名（1–10 字）'); if (dims.some(function (d, j) { return j !== i && d.n === v; })) { el.value = dims[i].n; return specErr('规格值重复'); }   /* PRD 原文：维度名或规格值重复都提示「规格值重复」（PM-M02） */ dims[i].n = v; specErr(); renderSpec(); }
+function addVal(i, el) {
+  var v = el.value.trim(); if (!v) return;
+  if (dims[i].v.some(function (x) { return x[0] === v; })) return specErr('规格值重复');
+  var after = combos().length / Math.max(1, dims[i].v.length) * (dims[i].v.length + 1);
+  if (after > 50) return specErr('规格组合最多 50 个');
+  dims[i].v.push([v, 0]); specErr(); renderSpec();
+  var ipts = document.querySelectorAll('.dim')[i].querySelectorAll('.chips .ipt'); if (ipts[0]) ipts[0].focus();
+}
+function rmVal(i, j) { if (dims[i].v[j][1]) return specErr('该规格存在未完成订单，不能删除，可将库存设为 0'); dims[i].v.splice(j, 1); specErr(); renderSpec(); }
+function demoAC1() { dims = [{ n: '尺寸', v: [['4 寸', 0], ['6 寸', 0]] }, { n: '石种', v: [['端石', 0], ['歙石', 0]] }]; skus = {}; specErr(); renderSpec(); Proto.toast('已自动生成 4 个规格组合，可分别填写价格和库存', 'ok'); }
+function demo51() { var a = [], b = []; for (var i = 1; i <= 10; i++) a.push([i + ' 号', 0]); for (var j = 1; j <= 5; j++) b.push(['款式 ' + j, 0]); dims = [{ n: '尺码', v: a }, { n: '款式', v: b }]; skus = {}; renderSpec(); specErr('规格组合最多 50 个'); Proto.toast('已有 50 个组合，继续添加规格值时提示「规格组合最多 50 个」'); }
+function renderImgs(n) { imgN = n; var h = ''; for (var i = 0; i < n; i++) h += '<div class="img-ph upload-item"><span>商品图 ' + (i + 1) + '</span></div>'; if (n < 15) h += '<div class="upload-add" onclick="renderImgs(imgN+1)">＋<br>上传（' + n + ' / 15）</div>'; document.getElementById('u-img').innerHTML = h; }
+function load(s) {
+  var d = S[s]; if (!d) return;
+  document.getElementById('ttl').textContent = d.ttl; document.getElementById('crumb').textContent = d.ttl + (d.name ? '：' + d.name : '');
+  var tg = document.getElementById('st-tag'); tg.style.display = d.tag ? '' : 'none'; tg.textContent = d.tag + (d.tag2 ? ' · ' + d.tag2 : ''); tg.className = 'tag' + (d.tag2 ? ' tag-dark' : '');
+  Proto.$$('input[name="cat"]').forEach(function (x) { x.checked = x.value === d.cat; });
+  document.getElementById('f-name').value = d.name; document.getElementById('f-desc').value = d.desc || '';
+  document.getElementById('f-stone').value = d.stone || ''; ['s-l', 's-w', 's-h'].forEach(function (id, i) { document.getElementById(id).value = d.size ? d.size[i] : ''; });
+  document.getElementById('f-shape').value = d.shape || ''; document.getElementById('box0').checked = !!d.stone;
+  document.getElementById('f-price').value = d.price || ''; document.getElementById('f-stock').value = d.stock || '';
+  dims = JSON.parse(JSON.stringify(d.dims)); skus = d.skus || {};
+  renderImgs(d.imgs); specErr(); renderSpec(); Proto.clearErrors(document.getElementById('sform'));
+  Proto.$$('[data-counter]').forEach(function (el) { el.dispatchEvent(new Event('input')); });
+}
+function submitS(btn, msg) {
+  var f = document.getElementById('sform'), errs = Proto.validate(f, { summary: false });
+  if (!document.querySelector('input[name="cat"]:checked')) { Proto.fieldError(document.getElementById('g-cat'), '请选择类目'); errs.push({ label: '类目', msg: '请选择类目' }); }
+  if (imgN < 1) { Proto.fieldError(document.getElementById('u-img'), '请上传至少 1 张商品图'); errs.push({ label: '商品图', msg: '请上传至少 1 张商品图' }); }
+  dims.forEach(function (d, i) { if (!d.n) errs.push({ label: '规格维度 ' + (i + 1), msg: '请填写维度名（1–10 字）' }); if (!d.v.length) errs.push({ label: '规格维度 ' + (i + 1), msg: '每个维度至少 1 个规格值' }); });
+  if (errs.length) { var box = document.createElement('div'); box.className = 'err-summary'; box.innerHTML = '<b>以下 ' + errs.length + ' 项需要修改：</b><ol>' + errs.map(function (x) { return '<li>' + (x.label ? x.label + '：' : '') + x.msg + '</li>'; }).join('') + '</ol>'; f.insertBefore(box, f.firstChild); box.scrollIntoView({ block: 'center' }); return; }
+  Proto.submit(btn, function () { Proto.toast(msg, 'ok'); }, 700);
+}
+Proto.init({
+  end: 'merchant',
+  id: 'PG-112', name: '标准品发布 / 编辑', reqs: 'REQ-009（规则 1、2、6）', sprint: 'S2',
+  nav: (!Proto.param('state') || Proto.param('state') === 'normal') ? 'PG-112' : 'PG-110',
+  states: [['normal', '新建'], ['edit', '在售（有规格）'], ['nospec', '无规格'], ['soldout', '全部售罄'], ['notfound', '商品不存在'], 'loading', 'error', ['noauth', '无权限（冻结 / 申请人）']],
+  onReady: function () {
+    if (MS === 'applicant') { document.getElementById('na-t').textContent = '入驻申请审核通过后开通'; document.getElementById('na-d').textContent = '审核通过前，您只能查看和编辑入驻申请'; document.getElementById('na-a').innerHTML = '<a class="btn btn-primary" href="PG-103-settle-apply.html">查看入驻申请</a>'; }
+    if (MS === 'frozen' || MS === 'applicant') Proto.setState('noauth');
+  },
+  onState: function (s) { load(s); }
+});
+</script>
+</body>
+</html>

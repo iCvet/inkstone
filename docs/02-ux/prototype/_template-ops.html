@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PG-2xx 页面名称 — 运营后台原型模板</title>
+<!--
+  ============================ 运营后台页面模板 V0.1 ============================
+  用法（复制后改名为 PG-2xx-英文短名.html）：
+  1. 改 <title> 和 Proto.init 的 id / name / reqs / sprint / nav / states；nav 填所属菜单项的页面编号。
+  2. 顶栏、左侧菜单（Proto.NAV.ops）、原型标注条由 assets/proto.js 生成。
+  3. 运营后台只有一个管理员角色（A-25），「无权限」态用于：登录已过期（REQ-002，提示后跳登录页）。
+  4. 审核类页面：详情左侧为审核对象，右侧为审核要点清单 + 结论区；驳回 / 下线 / 违规下架 / 冻结一律带原因（5–500 字）。
+  5. 列表中的手机号一律脱敏（NFR-008）；关键操作在对象详情中展示「操作记录」（操作人、时间、结论、原因，NFR-014）。
+  6. 示例数据取 ux-spec 6.13（V0.3 起为唯一来源），跨分包文案取 5.7.1～5.7.9，操作人写法取 6.17
+     （买家（{昵称}）/ 申请人（{店铺名}）/ {店铺名} / 运营管理员（{账号}）/ 系统）。
+  ===========================================================================
+-->
+<link rel="stylesheet" href="assets/proto.css">
+<style>
+  .review-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
+  .checklist li { margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<div id="shell-top"></div>
+<nav id="shell-side"></nav>
+
+<main class="a-main">
+  <div class="a-crumb"><a href="PG-202-ops-home.html">首页</a> / <a href="PG-210-archive-review.html">文化档案审核</a> / 模板示例</div>
+  <div class="a-head"><h1>模板示例：审核详情（示意）</h1><span class="anno">审核类页面的推荐布局：左对象、右结论</span></div>
+
+  <div class="review-grid" data-state="normal conflict">
+    <div>
+      <div class="card"><div class="card-title">审核对象 <span class="tag">待审核</span></div>
+        <dl class="kv"><dt>店铺</dt><dd>墨石斋</dd><dt>商品</dt><dd><a href="PG-004-product-detail.html" target="_blank">端溪麻子坑 蝠寿双全随形砚</a></dd><dt>版本</dt><dd>V1（首次提交）</dd><dt>提交时间</dt><dd>2026-11-20 09:15:22</dd><dt>联系电话</dt><dd>138****0101</dd></dl>
+      </div>
+      <div class="card"><div class="card-title">操作记录</div>
+        <table class="tbl"><thead><tr><th>时间</th><th>操作人</th><th>操作</th><th>说明</th></tr></thead>
+          <tbody><tr><td>2026-11-20 09:15:22</td><td>墨石斋</td><td>提交审核</td><td>—</td></tr></tbody></table>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">审核要点</div>
+      <ol class="checklist small"><li>内容与商品实物图、类目属性一致</li><li>历史典故、获奖等陈述附有可核验依据</li><li>没有夸大或投资性宣传</li></ol>
+      <hr>
+      <div class="row">
+        <button class="btn btn-primary" data-confirm-title="确认审核通过？" data-confirm="通过后该版本立即生效，5 分钟内被导购引用。" data-confirm-ok="通过" data-after-toast="已通过">通过</button>
+        <button class="btn btn-danger" data-confirm-title="驳回文化档案" data-confirm="驳回后商家可按原因修改并重新提交。" data-reason="驳回原因" data-confirm-ok="确认驳回" data-danger data-after-toast="已驳回">驳回</button>
+      </div>
+      <div class="notice mt16" data-state="conflict">该档案已被处理（其他运营先提交了结论），页面已刷新为最新状态。</div>
+    </div>
+  </div>
+
+  <!-- 列表示例 -->
+  <div class="tbl-wrap mt16" data-state="normal">
+    <table class="tbl"><thead><tr><th>店铺</th><th>商品</th><th>提交时间</th><th>修订版本</th><th>操作</th></tr></thead>
+      <tbody><tr><td>墨石斋</td><td>端溪麻子坑 蝠寿双全随形砚</td><td>2026-11-20 09:15:22</td><td>否</td><td class="ops"><a href="PG-211-archive-review-detail.html">审核</a></td></tr>
+        <tr><td>青石居</td><td>歙石 · 金星罗纹门字砚</td><td>2026-11-20 13:02:48</td><td>是（V2）</td><td class="ops"><a href="PG-211-archive-review-detail.html">审核</a></td></tr></tbody></table>
+  </div>
+  <div class="pager" data-state="normal"><span class="weak">共 2 条</span><a class="is-disabled">上一页</a><a class="on">1</a><a class="is-disabled">下一页</a></div>
+
+  <!-- 四态 -->
+  <div data-state="loading"><div class="card"><div class="sk w40"></div><div class="sk h120"></div><div class="sk w80"></div></div></div>
+  <div class="ps" data-state="empty"><div class="ps-ico">空</div><div class="ps-title">暂无待审核的档案</div><div class="ps-desc">新的提交会按提交时间从早到晚排列</div></div>
+  <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+  <div class="ps" data-state="noauth"><div class="ps-ico">锁</div><div class="ps-title">登录已过期，请重新登录</div><div class="ps-desc">连续 2 小时没有操作已自动退出，登录后将回到本页</div><div class="ps-actions"><a class="btn btn-primary" href="PG-201-ops-login.html#redirect=PG-211-archive-review-detail.html">重新登录</a></div></div>
+</main>
+
+<script src="assets/proto.js"></script>
+<script>
+Proto.init({
+  end: 'ops',
+  id: 'PG-2xx', name: '运营后台页面模板', reqs: 'REQ-xxx', sprint: '—',
+  nav: 'PG-210',
+  states: ['normal', 'loading', 'empty', 'error', 'noauth', ['conflict', '并发已处理']]
+});
+</script>
+</body>
+</html>

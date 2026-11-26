@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PG-044 文化知识浏览页（砚文化）</title>
+<!-- 分包 B · buyer-service V0.1（2026-11-21）。Sprint 4。说明见 docs/02-ux/pages/buyer-service.md PG-044。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<link rel="stylesheet" href="assets/buyer-widgets.css">
+<style>
+  .k-tabs { flex-wrap: nowrap; }
+  .k-item { display: block; padding: 12px 0; border-bottom: 1px solid var(--c-line2); text-decoration: none; }
+  .k-item:last-child { border-bottom: 0; }
+  .k-item .ti { font-weight: bold; font-size: 15px; }
+  .k-item .ex { color: var(--c-sub); font-size: 13px; margin: 2px 0; }
+  .k-item time { font-size: 12px; color: var(--c-weak); }
+</style>
+</head>
+<body>
+<div class="device"><div class="device-scroll">
+  <div id="shell-header"></div>
+
+  <main class="b-main">
+    <div class="b-breadcrumb"><a href="PG-001-home.html">首页</a> &gt; 砚文化</div>
+    <div class="row-between mb8"><h1>砚文化<span class="sprint">S4</span></h1><span class="small weak">内容来自平台通用砚文化知识库，每条均注明出处</span></div>
+
+    <div class="tabs k-tabs" id="k-tabs"></div>
+
+    <div data-state="loading"><div class="card"><div class="sk w40"></div><div class="sk w80"></div><div class="sk w40"></div><div class="sk w80"></div><div class="sk w40"></div><div class="sk w80"></div></div></div>
+    <div class="ps" data-state="empty"><div class="ps-ico">空</div><div class="ps-title">该分类暂无内容</div><div class="ps-desc">看看其他分类，或问问 AI 导购</div><div class="ps-actions"><button class="btn btn-primary" onclick="BuyerWidgets.guide.open()">问问 AI 导购</button></div></div>
+    <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">网络或服务异常，请稍后重试</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+
+    <div class="card" data-state="normal lastpage">
+      <div class="card-title"><span id="cat-name">名砚与产地</span><span class="small weak" id="cat-count"></span></div>
+      <div id="k-list"></div>
+      <div class="pager d-only" id="k-pager"></div>
+      <div class="load-more m-only" id="k-more">没有更多了</div>
+    </div>
+    <div class="notice" data-state="lastpage">页码超出范围（如地址中 page=9）时显示最后一页（REQ-015 异常与边界）。</div>
+    <div class="anno anno-block">9 个固定分类，默认选中「名砚与产地」；只列「已发布」条目：标题、正文前 60 字（超出以「…」结尾）、更新日期；按更新日期从新到旧，每页 20 条；草稿、未发布的修订稿、已下线条目不出现，变化在 5 分钟内生效（REQ-015 规则 1–2）。游客可访问，全程不弹登录框（REQ-015-AC3）。</div>
+  </main>
+
+  <div id="shell-footer"></div>
+</div></div>
+
+<script src="assets/proto.js"></script>
+<script src="assets/buyer-widgets.js"></script>
+<script>
+var CATS = ['名砚与产地', '坑口', '石品花纹', '形制', '雕刻题材与寓意', '制作工艺', '石茶盘与摆件', '使用与保养', '历史与典故'];
+/* 示例条目：[标题, 正文开头, 更新日期, 条目键]；「坑口」分类模拟 25 条（分页演示 REQ-015-AC4），「历史与典故」演示空分类 */
+var DATA = {
+  '名砚与产地': [['端砚', '端砚产于广东肇庆端溪一带，是四大名砚之一。端石质地细腻、温润，常见鱼脑冻、蕉叶白、青花、火捺、石眼等石品，历来为文人所重。', '2026-11-18', 'duanyan'],
+    ['歙砚', '歙砚的石料产于江西婺源一带，古属歙州，故名歙砚。歙石纹理丰富，按纹理分为罗纹、眉纹、金星、金晕、鱼子五大类。', '2026-11-16', 'sheyan'],
+    ['洮砚', '洮砚产于甘肃洮河流域，石色以绿色为主，质地细润，是四大名砚之一。', '2026-11-12', 'taoyan'],
+    ['澄泥砚', '澄泥砚是用澄滤过的河泥烧制而成的陶砚，以山西绛州（今新绛）一带最为著名。', '2026-11-10', 'chengni']],
+  '坑口': [], '石品花纹': [['鱼脑冻', '鱼脑冻是端石中的一种石品，颜色白中略带青黄，形状像鱼脑。鉴赏时主要看形态是否完整、颜色是否清润。', '2026-11-19', 'yunaodong'],
+    ['蕉叶白', '蕉叶白是端石中的一种石品，色白中带黄，形如初展的蕉叶，常与鱼脑冻相伴出现。', '2026-11-17', 'jiaoyebai'], ['石眼', '石眼是端石中形状像眼睛的圆形或椭圆形色晕结核，被视为难得的石品。', '2026-11-15', 'shiyan']],
+  '形制': [['随形砚', '随形砚是顺着石材天然形状略加修整而成的砚，保留石材原有轮廓，因石而异、各不相同。', '2026-11-14', 'suixing'], ['门字砚', '门字砚的砚堂与砚池外框形如「门」字，是常见的规整砚式。', '2026-11-11', 'menzi']],
+  '雕刻题材与寓意': [['蝙蝠纹', '蝙蝠纹是常见的吉祥纹样。「蝠」与「福」谐音，蝙蝠常用来表达福气的寓意；五只蝙蝠组合称为五福。', '2026-11-20', 'bat'], ['松鹤延年', '松与鹤都是长寿的象征，二者组合的题材称为松鹤延年，常用于祝寿。', '2026-11-13', 'songhe']],
+  '制作工艺': [['端砚制作技艺', '端砚制作技艺的主要工序包括采石、选料制璞、设计、雕刻、配盒、打磨、上蜡。', '2026-11-09', 'gongyi'], ['砚雕工具', '砚雕常用的工具有凿、刻刀、锤、磨石等，不同工序使用不同的工具。', '2026-11-08', 'gongju']],
+  '石茶盘与摆件': [['乌金石茶盘', '乌金石茶盘以乌金石雕成，石色乌黑。茶盘按出水方式分为储水式和排水式：储水式把茶水存在盘内，排水式通过管道把茶水导出。', '2026-11-18', 'wujinshi'], ['案头石雕摆件', '案头石雕摆件是用石材雕成、陈设在书案或茶席上的工艺品，如山子、镇纸、笔山。', '2026-11-07', 'baijian']],
+  '使用与保养': [['新砚开墨', '新砚使用前先用清水浸润，再用细磨石轻磨砚堂去掉表面的蜡；用后及时用清水洗净墨渍，避免暴晒和骤冷骤热。', '2026-11-19', 'kaimo'], ['石茶盘清洁', '石茶盘用后用清水冲洗、软布擦干，避免用硬物刮擦表面。', '2026-11-06', 'chapanqj']],
+  '历史与典故': []
+};
+for (var i = 25; i >= 1; i--) DATA['坑口'].push([['麻子坑', '老坑', '坑仔岩', '宋坑', '梅花坑'][i % 5] + (i > 5 ? '（示例 ' + i + '）' : ''), '端砚坑口条目示例：说明该坑口的位置、石质特点和开采现状。麻子坑与老坑、坑仔岩并称端砚三大名坑，现已停采封坑。', '2026-10-' + (i < 10 ? '0' + i : i), 'mazikeng']);
+var cat = '名砚与产地', page = 1;
+function ex(s) { return s.length > 60 ? s.slice(0, 60) + '…' : s; }
+function render() {
+  document.getElementById('k-tabs').innerHTML = CATS.map(function (c) { return '<button class="' + (c === cat ? 'on' : '') + '" onclick="pickCat(\'' + c + '\')">' + c + '</button>'; }).join('');
+  var all = DATA[cat], pages = Math.max(1, Math.ceil(all.length / 20));
+  if (Proto.state() === 'lastpage') page = pages; page = Math.min(page, pages);
+  var list = all.slice((page - 1) * 20, page * 20);
+  document.getElementById('cat-name').textContent = cat;
+  document.getElementById('cat-count').textContent = '共 ' + all.length + ' 条 · 第 ' + page + ' / ' + pages + ' 页';
+  document.getElementById('k-list').innerHTML = list.map(function (k) { return '<a class="k-item" href="PG-045-knowledge-entry.html#entry=' + k[3] + '"><div class="ti">' + Proto.esc(k[0]) + '</div><div class="ex">' + Proto.esc(ex(k[1])) + '</div><time>更新于 ' + k[2] + '</time></a>'; }).join('');
+  var pg = '<span class="weak">共 ' + all.length + ' 条</span><a class="' + (page === 1 ? 'is-disabled' : '') + '" onclick="go(' + (page - 1) + ')">上一页</a>';
+  for (var p = 1; p <= pages; p++) pg += '<a class="' + (p === page ? 'on' : '') + '" onclick="go(' + p + ')">' + p + '</a>';
+  document.getElementById('k-pager').innerHTML = pg + '<a class="' + (page === pages ? 'is-disabled' : '') + '" onclick="go(' + (page + 1) + ')">下一页</a>';
+  document.getElementById('k-more').textContent = pages > 1 && page < pages ? '加载中…（滚动到底部自动加载下一页）' : '没有更多了';
+  if (!all.length && Proto.state() !== 'empty' && Proto.state() !== 'loading' && Proto.state() !== 'error') Proto.setState('empty');
+}
+function pickCat(c) { cat = c; page = 1; Proto.setParam('cat', c); if (Proto.state() !== 'normal') Proto.setState('normal'); render(); }
+function go(p) { page = p; render(); }
+Proto.init({
+  end: 'buyer',
+  id: 'PG-044', name: '文化知识浏览页', reqs: 'REQ-015', sprint: 'S4',
+  nav: 'culture',
+  states: [['normal', '正常（名砚与产地）'], ['empty', '该分类暂无内容'], ['lastpage', '页码超出范围'], 'loading', 'error'],
+  guide: null,
+  onState: function (s) { if (s === 'empty' && DATA[cat].length) { cat = '历史与典故'; } if (s === 'lastpage') cat = '坑口'; if (document.getElementById('k-tabs')) render(); },
+  onReady: function () { if (Proto.param('cat') && DATA[Proto.param('cat')]) cat = Proto.param('cat'); render(); }
+});
+</script>
+</body>
+</html>

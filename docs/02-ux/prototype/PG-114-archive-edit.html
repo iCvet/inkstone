@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PG-114 文化档案编辑与版本 — 商家后台原型</title>
+<!-- 分包 C · merchant  V0.1（2026-11-21）。说明见 docs/02-ux/pages/merchant.md「PG-114」。字段顺序与 PG-004「文化故事」、PG-211 审核详情一致。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<style>
+  .fz-dis { opacity: .4; pointer-events: none; cursor: not-allowed; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+  .form { max-width: none; }
+  .form-row { grid-template-columns: 130px 1fr; }
+  .ipt { max-width: 560px; }
+  textarea.ipt { max-width: 100%; }
+  .chips { display: flex; gap: 6px 14px; flex-wrap: wrap; padding-top: 5px; }
+  .story-kv { grid-template-columns: 110px 1fr; font-size: 14px; }
+  .ver { border: 1px solid var(--c-line); border-radius: var(--radius); padding: 8px 10px; margin-bottom: 8px; font-size: 13px; background: #fff; }
+  .ver.on { border: 2px solid #000; }
+  .ver .hd { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+  .ver .reason { border: 1px dashed #000; padding: 4px 6px; margin-top: 6px; font-size: 12px; }
+  .ref-item { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-bottom: 8px; align-items: start; }
+  .bottom-bar { position: sticky; bottom: 0; background: #fff; border: 1px solid var(--c-line); padding: 10px 16px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; z-index: 20; }
+  .pcard { display: flex; gap: 10px; }
+  .pcard .img-ph { width: 72px; height: 72px; flex: none; }
+  .points { font-size: 12px; color: var(--c-sub); padding-left: 18px; }
+  .points li.bad { color: #000; font-weight: bold; }
+  .ro-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<div id="shell-top"></div>
+<nav id="shell-side"></nav>
+
+<main class="a-main">
+  <div class="a-crumb"><a href="PG-104-merchant-home.html">首页</a> / <a href="PG-113-archives.html">文化档案</a> / <span id="crumb"></span></div>
+  <div class="a-head"><h1 id="ttl">文化档案</h1><span class="small weak" id="buyer-see"></span></div>
+  <div class="notice-warn" id="fz-tip" style="display:none">店铺已冻结：可以查看档案、版本和审核意见；新建版本、编辑保存、提交审核、撤回、放弃暂不可用（UQ-05）。</div>
+
+  <div data-state="loading"><div class="layout"><div class="card"><div class="sk w40"></div><div class="sk h40"></div><div class="sk h120"></div><div class="sk h120"></div></div><div class="card"><div class="sk h120"></div></div></div></div>
+  <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">已保存的草稿不会丢失，请重试</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+  <div class="ps" data-state="notfound"><div class="ps-ico">?</div><div class="ps-title">商品不存在</div><div class="ps-desc">商品可能已删除，或不属于本店</div><div class="ps-actions"><a class="btn btn-primary" href="PG-113-archives.html">返回文化档案</a></div></div>
+  <div class="ps" data-state="noauth"><div class="ps-ico">锁</div><div class="ps-title">入驻申请审核通过后开通</div><div class="ps-desc">审核通过前，您只能查看和编辑入驻申请</div><div class="ps-actions"><a class="btn btn-primary" href="PG-103-settle-apply.html">查看入驻申请</a></div></div>
+
+  <div id="main-area" data-state="normal draft pending rejected voided firstpending offline violation new">
+    <div class="layout">
+      <div>
+        <div id="top-notice"></div>
+        <div class="card" id="panel"></div>
+        <div class="bottom-bar" id="bar"></div>
+      </div>
+      <div>
+        <div class="card"><div class="card-title">商品</div><div class="pcard" id="pcard"></div>
+          <div class="section-title" style="margin-top:12px">提交前自查 · 平台审核要点</div>
+          <ol class="points" type="a" id="points">
+            <li>内容与商品实物图、类目属性一致（如石种、题材）</li><li>历史典故、历史人物关联、获奖等陈述附有可以核验的依据</li>
+            <li>没有夸大或投资性宣传（如「必定升值」「保值首选」）</li><li>现代工艺品没有暗示文物或古董属性的表述</li>
+            <li>没有指令性文字、与商品无关的推广、联系方式或外部链接</li><li>没有违法违规内容</li></ol>
+        </div>
+        <div class="card"><div class="card-title">版本 <span class="small weak">全部版本与审核意见（REQ-011 规则 6）</span></div><div id="vers"></div>
+          <div class="small weak">同一商品最多 1 个生效版本 + 1 个修订版本（草稿 / 待审核 / 已驳回）；修订版本通过前，生效版本继续展示和被导购引用</div></div>
+      </div>
+    </div>
+    <div class="card mt16"><div class="card-title">操作记录</div>
+      <table class="tbl"><thead><tr><th style="width:170px">时间</th><th style="width:170px">操作人</th><th style="width:130px">操作</th><th>说明</th></tr></thead><tbody id="logs"></tbody></table></div>
+  </div>
+</main>
+
+<script src="assets/proto.js"></script>
+<script>
+var MS = Proto.mstate();
+var PATTERNS = ['鱼脑冻', '蕉叶白', '青花', '火捺', '石眼', '金星', '罗纹'];
+var CARE = '用后及时以清水洗净墨渍，避免暴晒和骤冷骤热；不用时砚堂保持少量清水或涂薄油养护。';
+var PROD = {
+  g1: { nm: '端溪麻子坑 蝠寿双全随形砚', cat: '砚台', ps: '已售出', attr: '端石 · 220 × 160 × 35 毫米' },
+  qh: { nm: '端溪坑仔岩 · 青花荷叶砚', cat: '砚台', ps: '在售', attr: '端石 · 240 × 170 × 38 毫米' },
+  sh: { nm: '端石 · 松鹤延年山子', cat: '案头摆件', ps: '在售', attr: '端石 · 260 × 120 × 180 毫米' },
+  wn: { nm: '端石 · 卧牛镇纸', cat: '案头摆件', ps: '在售', attr: '端石 · 160 × 55 × 50 毫米' },
+  ty: { nm: '端石 · 太平有象镇纸', cat: '案头摆件', ps: '已下架', attr: '端石 · 180 × 40 × 30 毫米' },
+  yw: { nm: '端溪宋坑 · 云纹抄手砚', cat: '砚台', ps: '违规下架', attr: '端石 · 210 × 130 × 60 毫米' },
+  my: { nm: '端石 · 双眼明月砚', cat: '砚台', ps: '草稿', attr: '端石 · 尺寸未填' },
+  jiaoye: { nm: '端溪老坑 · 蕉叶白随形砚', cat: '砚台', ps: '已售出', attr: '端石 · 160 × 110 × 28 毫米' },
+  yuanshan: { nm: '端石 · 远山笔山', cat: '案头摆件', ps: '在售', attr: '端石 · 150 × 35 × 60 毫米' },
+  tangchi: { nm: '端石 · 素面淌池砚（习字款）', cat: '砚台', ps: '在售', attr: '端石 · 267 × 178 × 30 毫米（标准品，各规格共用一份档案）' },
+  zhujie: { nm: '端溪梅花坑 · 竹节随形砚', cat: '砚台', ps: '已下架', attr: '端石 · 200 × 140 × 32 毫米' },
+  shiyan: { nm: '端溪梅花坑 · 石眼云月砚', cat: '砚台', ps: '已售出', attr: '端石 · 210 × 150 × 36 毫米' },
+  guqin: { nm: '端溪宋坑 · 古琴式砚', cat: '砚台', ps: '已售出', attr: '端石 · 260 × 110 × 30 毫米' },
+  chilong: { nm: '端石 · 螭龙纹长方砚', cat: '砚台', ps: '已售出', attr: '端石 · 200 × 130 × 32 毫米' },
+  heyu: { nm: '端溪麻子坑 · 荷鱼随形砚', cat: '砚台', ps: '已售出', attr: '端石 · 200 × 150 × 32 毫米' }
+};
+function C(o) { return Object.assign({ stone: '', pit: '', pat: [], patOther: '', patNote: '', shape: '', theme: '', meaning: '', author: '', authorIntro: '', story: '', craft: '', care: '', proof: '否', refs: [], imgs: 0 }, o); }
+var G1V1 = C({ stone: '端石，产自广东肇庆', pit: '麻子坑', pat: ['鱼脑冻', '蕉叶白', '火捺'], patNote: '砚堂中部有一片鱼脑冻，四周环绕蕉叶白，砚额近边处可见火捺。', shape: '随形', theme: '五福捧寿', meaning: '砚额雕五只蝙蝠环绕寿桃，蝠与「福」谐音，寓意福寿双全。', author: '梁砚生', authorIntro: '肇庆端砚雕刻从业二十余年（示例人物，虚构）', story: '选料时保留石材的天然轮廓，依石形开出砚堂；石面上方有一处天然凸起，顺势雕作寿桃，五只蝙蝠环绕其间。', craft: '手工雕刻，砚堂经细磨，表面上蜡。', care: CARE, imgs: 2 });
+var QHV1 = C({ stone: '端石，产自广东肇庆', pit: '坑仔岩', pat: ['青花', '火捺'], patNote: '砚堂可见细密青花，砚边有一线火捺。', shape: '荷叶式', theme: '荷叶', meaning: '荷叶砚取「荷」与「和」谐音，寓意和顺；荷叶舒展承墨，也寓清白自守。', author: '梁砚生', authorIntro: '肇庆端砚雕刻从业二十余年（示例人物，虚构）', story: '依石材边缘起伏雕成荷叶，叶脉随石纹走向刻出。', craft: '手工雕刻，叶脉以细刀刻线。', care: CARE, imgs: 2 });
+var SHV1 = C({ stone: '端石，产自广东肇庆', pat: ['青花'], shape: '山子（随石形雕刻）', theme: '松鹤延年', meaning: '松树四季常青，仙鹤被视为长寿之禽，二者组合寓意健康长寿、延年益寿。', story: '取整块端石，正面雕苍松与双鹤，背面保留石皮。', craft: '圆雕结合浮雕，配木座。', imgs: 2 });
+var WNV1 = C({ stone: '端石，产自广东肇庆', shape: '镇纸', theme: '卧牛', meaning: '镇纸圆雕一头卧牛，牛性温顺勤勉，寓意踏实勤勉、厚积薄发。', craft: '圆雕，底面磨平。', care: '避免磕碰，用软布擦拭灰尘即可。', imgs: 1 });
+var ST = {
+  /* G1 档案按 ux-spec 6.13.4：2026-11-20 09:15:22 提交 V1，17:05:00 审核通过 */
+  normal: { p: 'g1', vers: [{ v: 'V1', st: '已通过', eff: 1, c: G1V1, info: '提交 2026-11-20 09:15:22 · 通过 2026-11-20 17:05:00' }], show: 0,
+    logs: [['2026-11-20 17:05:00', '运营管理员（admin）', '审核通过 V1', 'V1 生效，买家端「文化故事」与导购在 5 分钟内使用'], ['2026-11-20 09:15:22', '墨石斋', '提交审核 V1', '已勾选真实性承诺'], ['2026-11-19 16:40:27', '墨石斋', '新建 V1', '—']] },
+  draft: { p: 'wn', vers: [{ v: 'V2', st: '草稿', c: C(Object.assign({}, WNV1, { craft: '圆雕，牛角与牛尾随石色巧雕，底面磨平。' })), info: '基于 V1 生成 · 最近保存 2026-11-21 09:12:40' }, { v: 'V1', st: '已通过', eff: 1, c: WNV1, info: '通过 2026-11-16 11:02:40' }], show: 0,
+    logs: [['2026-11-21 09:12:40', '墨石斋', '保存草稿 V2', '修改了「工艺说明」'], ['2026-11-21 09:05:02', '墨石斋', '发起修改', '基于 V1 生成修订草稿 V2'], ['2026-11-16 11:02:40', '运营管理员（admin）', '审核通过 V1', '—']] },
+  /* 修订待审核：与运营端 PG-210 中墨石斋的待审核条目一致（青花荷叶砚 V2，2026-11-20 16:45:03 提交） */
+  pending: { p: 'qh', vers: [{ v: 'V2', st: '待审核', c: C(Object.assign({}, QHV1, { story: '依石材边缘起伏雕成荷叶，叶脉随石纹走向刻出；叶边一处天然缺口保留未修，作虫蚀状。' })), info: '提交 2026-11-20 16:45:03' }, { v: 'V1', st: '已通过', eff: 1, c: QHV1, info: '提交 2026-11-11 16:02:10 · 通过 2026-11-12 10:25:02' }], show: 0,
+    logs: [['2026-11-20 16:45:03', '墨石斋', '提交审核 V2', '修订版本，修改了「创作故事」'], ['2026-11-20 16:30:12', '墨石斋', '发起修改', '基于 V1 生成修订草稿 V2'], ['2026-11-12 10:25:02', '运营管理员（admin）', '审核通过 V1', '—'], ['2026-11-11 16:02:10', '墨石斋', '提交审核 V1', '—']] },
+  rejected: { p: 'sh', vers: [{ v: 'V2', st: '已驳回', c: C(Object.assign({}, SHV1, { meaning: '松树四季常青，仙鹤被视为长寿之禽，二者组合寓意健康长寿、延年益寿；端石山子存世稀少，收藏必定升值。' })), info: '提交 2026-11-20 11:08:33 · 驳回 2026-11-20 15:40:22', reason: '寓意说明中「收藏必定升值」属于投资性宣传，请删除后重新提交', pts: ['c'] }, { v: 'V1', st: '已通过', eff: 1, c: SHV1, info: '提交 2026-11-13 09:12:05 · 通过 2026-11-13 15:40:18' }], show: 0,
+    logs: [['2026-11-20 15:40:22', '运营管理员（admin）', '驳回 V2', '原因：寓意说明中「收藏必定升值」属于投资性宣传，请删除后重新提交；不符合的要点：c'], ['2026-11-20 11:08:33', '墨石斋', '提交审核 V2', '—'], ['2026-11-13 15:40:18', '运营管理员（admin）', '审核通过 V1', '—']] },
+  voided: { p: 'sh', vers: [{ v: 'V2', st: '已作废', c: C(Object.assign({}, SHV1, { meaning: '松树四季常青，仙鹤被视为长寿之禽，二者组合寓意健康长寿、延年益寿；端石山子存世稀少，收藏必定升值。' })), info: '驳回 2026-11-20 15:40:22 · 放弃 2026-11-21 14:46:10', reason: '寓意说明中「收藏必定升值」属于投资性宣传，请删除后重新提交', pts: ['c'] }, { v: 'V1', st: '已通过', eff: 1, c: SHV1, info: '通过 2026-11-13 15:40:18' }], show: 1,
+    logs: [['2026-11-21 14:46:10', '墨石斋', '放弃 V2', 'V2 转为已作废，记录与驳回原因保留；V1 继续生效'], ['2026-11-20 15:40:22', '运营管理员（admin）', '驳回 V2', '原因：寓意说明中「收藏必定升值」属于投资性宣传，请删除后重新提交；不符合的要点：c']] },
+  /* 首版待审核：G1 在「审核」快照（2026-11-20 17:00:00）的状态，与 PG-210 / PG-211 默认状态一致 */
+  firstpending: { p: 'g1', ps: '在售', vers: [{ v: 'V1', st: '待审核', c: G1V1, info: '提交 2026-11-20 09:15:22（数据时点 2026-11-20 17:00:00）' }], show: 0,
+    logs: [['2026-11-20 09:15:22', '墨石斋', '提交审核 V1', '已勾选真实性承诺'], ['2026-11-19 16:40:27', '墨石斋', '新建 V1', '—']] },
+  offline: { p: 'ty', vers: [{ v: 'V1', st: '已下线', c: C({ stone: '端石，产自广东肇庆', shape: '镇纸（一对）', theme: '太平有象', meaning: '象背驮宝瓶，「瓶」与「平」谐音，寓意太平有象；据传乾隆曾为此式御题。', imgs: 1 }), info: '通过 2026-11-10 10:00:12 · 下线 2026-11-17 14:00:00', reason: '下线原因：寓意说明引用「乾隆御题」典故，未提供可核验的依据，请补充参考依据后重新提交' }], show: 0,
+    logs: [['2026-11-17 14:00:00', '运营管理员（admin）', '下线 V1', '原因：寓意说明引用「乾隆御题」典故，未提供可核验的依据，请补充参考依据后重新提交'], ['2026-11-10 10:00:12', '运营管理员（admin）', '审核通过 V1', '—']] },
+  violation: { p: 'yw', vers: [{ v: 'V1', st: '草稿', c: C({ stone: '端石，产自广东肇庆', pit: '宋坑', shape: '抄手', theme: '云纹', meaning: '砚侧刻流云纹，云纹连绵，寓意祥云缭绕、吉祥绵长。', imgs: 0 }), info: '最近保存 2026-11-16 10:05:31' }], show: 0,
+    logs: [['2026-11-16 10:05:31', '墨石斋', '保存草稿 V1', '—']] },
+  'new': { p: 'my', vers: [{ v: 'V1', st: '草稿', c: C({}), info: '新建，尚未保存', fresh: 1 }], show: 0, logs: [] }
+};
+/* 其余生效版本（#state=normal&pid=…）：[内容, 提交 / 通过时间] */
+var PID = {
+  jiaoye: [C({ stone: '端石，产自广东肇庆', pit: '老坑', pat: ['蕉叶白', '鱼脑冻'], patNote: '砚堂大片蕉叶白，中心一处鱼脑冻。', shape: '随形', theme: '蕉叶', meaning: '砚面依蕉叶白石品走势浅雕蕉叶一片，蕉叶舒展，寓意事业舒展、大业有成。', craft: '浅浮雕，砚堂细磨。', care: CARE, imgs: 1 }), '2026-11-11 15:30:40', '2026-11-12 10:20:31'],
+  yuanshan: [C({ stone: '端石，产自广东肇庆', shape: '笔山（五峰）', theme: '远山', meaning: '笔山雕作远山五峰，层峦起伏，取远望群山之意，寓意志存高远。', care: '避免磕碰，用软布擦拭灰尘即可。', imgs: 1 }), '2026-11-15 09:40:16', '2026-11-15 16:20:05'],
+  tangchi: [C({ stone: '端石，产自广东肇庆', shape: '淌池砚', theme: '素池（无雕饰）', meaning: '素面无雕饰，砚池作淌池式，研墨蓄墨方便，适合日常习字使用。', craft: '机制坯、手工修整打磨。', care: CARE, imgs: 1 }), '2026-11-13 17:02:44', '2026-11-14 10:30:22'],
+  zhujie: [C({ stone: '端石，产自广东肇庆', pit: '梅花坑', pat: ['石眼'], patNote: '砚额有一枚石眼。', shape: '随形', theme: '竹节', meaning: '砚边雕竹节，竹节节高升，寓意步步高升、虚心有节。', care: CARE, imgs: 1 }), '2026-11-02 16:12:40', '2026-11-03 11:26:05'],
+  shiyan: [C({ stone: '端石，产自广东肇庆', pit: '梅花坑', pat: ['石眼'], patNote: '砚额一枚石眼，雕作明月。', shape: '随形', theme: '云月', meaning: '砚额石眼雕作一轮明月，四周浅雕流云，取云开见月之意，寓意前程明朗。', care: CARE, imgs: 1 }), '2026-11-01 17:30:02', '2026-11-02 15:08:30'],
+  guqin: [C({ stone: '端石，产自广东肇庆', pit: '宋坑', shape: '古琴式', theme: '古琴', meaning: '砚作古琴形，琴为文人雅器，取高山流水、知音相赏之意，寓意清雅自守。', care: CARE, imgs: 1 }), '2026-11-01 17:28:15', '2026-11-02 14:51:12'],
+  chilong: [C({ stone: '端石，产自广东肇庆', shape: '长方', theme: '螭龙纹', meaning: '砚边环雕螭龙纹，螭龙常见于古代器物装饰，此处取吉祥、守护之意。', craft: '砚边浮雕螭龙纹；砚背刻篆书砚铭「𪚥」一字（四「龍」合文，示例扩展区汉字，NFR-017）。', care: CARE, imgs: 1 }), '2026-10-29 18:02:51', '2026-10-30 16:45:02'],
+  heyu: [C({ stone: '端石，产自广东肇庆', pit: '麻子坑', pat: ['鱼脑冻'], patNote: '砚堂中部有一片鱼脑冻。', shape: '随形', theme: '荷鱼', meaning: '砚池雕荷叶与游鱼，「荷」谐「和」，「鱼」谐「余」，寓意和气有余、年年有余。', care: CARE, imgs: 1 }), '2026-10-27 16:40:31', '2026-10-28 15:20:10']
+};
+var M, key, editing = -1;
+var TAGC = { '草稿': 'tag-weak', '待审核': '', '已通过': '', '已驳回': 'tag-dark', '已作废': 'tag-weak', '已失效': 'tag-weak', '已下线': 'tag-weak' };
+function esc(s) { return Proto.esc(s); }
+function effIdx() { for (var i = 0; i < M.vers.length; i++) if (M.vers[i].eff) return i; return -1; }
+function revIdx() { for (var i = 0; i < M.vers.length; i++) if (['草稿', '待审核', '已驳回'].indexOf(M.vers[i].st) >= 0) return i; return -1; }
+function kv(c, cat) {
+  var pat = c.pat.concat(c.patOther ? [c.patOther] : []).join('、');
+  var rows = [['石种与产地', c.stone], ['坑口', c.pit], ['石品花纹', (pat || '') + (c.patNote ? (pat ? '。' : '') + c.patNote : '')], ['形制', c.shape], ['雕刻题材', c.theme], ['寓意说明', c.meaning],
+    ['作者 / 匠人', c.author ? c.author + (c.authorIntro ? ' · ' + c.authorIntro : '') : ''], ['创作故事', c.story], ['工艺说明', c.craft], ['使用与保养', c.care],
+    ['含需佐证内容', c.proof], ['参考依据', c.refs.length ? c.refs.map(function (r, i) { return (i + 1) + '. ' + esc(r); }).join('<br>') : ''], ['档案配图', c.imgs ? c.imgs + ' 张' : '']];
+  return '<dl class="kv story-kv">' + rows.map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + (r[1] ? (r[0] === '参考依据' ? r[1] : esc(r[1])) : '<span class="weak">—（未填写）</span>') + '</dd>'; }).join('') + '</dl>' +
+    (c.imgs ? '<div class="row mt8">' + Array.apply(null, Array(c.imgs)).map(function (_, i) { return '<div class="img-ph" style="width:110px;height:80px"><span>档案配图 ' + (i + 1) + '</span></div>'; }).join('') + '</div>' : '');
+}
+function form(c, cat) {
+  var themeReq = cat !== '石茶盘（茶海）';
+  return '<div class="form" id="aform">' +
+    row('石种与产地', 1, '<input class="ipt" id="a-stone" maxlength="100" data-counter value="' + esc(c.stone) + '" data-required="请填写石种与产地"><div class="form-tip">≤ 100 字，如：端石，产自广东肇庆</div>') +
+    row('坑口', 0, '<input class="ipt ipt-sm" maxlength="50" value="' + esc(c.pit) + '" style="max-width:240px"><div class="form-tip">≤ 50 字</div>') +
+    row('石品花纹', 0, '<div class="chips">' + PATTERNS.map(function (p) { return '<label class="check"><input type="checkbox"' + (c.pat.indexOf(p) >= 0 ? ' checked' : '') + '>' + p + '</label>'; }).join('') + '</div>' +
+      '<div class="form-tip">选项为通用知识库「石品花纹」分类中已发布条目的标题，可多选（REQ-011）</div><input class="ipt mt8" maxlength="50" placeholder="其他石品（自行填写，多个用顿号分隔）" value="' + esc(c.patOther) + '">' +
+      '<textarea class="ipt mt8" rows="2" maxlength="300" data-counter placeholder="补充说明（≤ 300 字），如石品在本件上的位置">' + esc(c.patNote) + '</textarea>') +
+    row('形制', 0, '<input class="ipt ipt-sm" maxlength="50" value="' + esc(c.shape) + '" style="max-width:240px">') +
+    row('雕刻题材', themeReq, '<input class="ipt" id="a-theme" maxlength="50" value="' + esc(c.theme) + '" style="max-width:320px"><div class="form-tip">' + (themeReq ? '砚台、案头摆件必填' : '石茶盘（茶海）选填') + '；≤ 50 字，如：五福捧寿</div>') +
+    row('寓意说明', 0, '<textarea class="ipt" id="a-meaning" rows="3" maxlength="1000" data-counter>' + esc(c.meaning) + '</textarea><div class="form-tip">填写了雕刻题材时必填，20–1000 字</div>', 'lbl-meaning') +
+    row('作者 / 匠人', 0, '<input class="ipt ipt-sm" maxlength="20" placeholder="姓名（≤ 20 字）" value="' + esc(c.author) + '" style="max-width:200px"><textarea class="ipt mt8" rows="2" maxlength="500" data-counter placeholder="简介（≤ 500 字）">' + esc(c.authorIntro) + '</textarea>') +
+    row('创作故事', 0, '<textarea class="ipt" rows="3" maxlength="2000" data-counter placeholder="选料、构思、创作过程">' + esc(c.story) + '</textarea>') +
+    row('工艺说明', 0, '<textarea class="ipt" rows="2" maxlength="1000" data-counter>' + esc(c.craft) + '</textarea>') +
+    row('使用与保养', 0, '<textarea class="ipt" rows="2" maxlength="1000" data-counter placeholder="针对本件的建议">' + esc(c.care) + '</textarea>') +
+    row('含需佐证内容', 1, '<div class="radio-group" id="a-proof"><label class="check"><input type="radio" name="proof" value="是"' + (c.proof === '是' ? ' checked' : '') + ' onchange="proofChg()">是</label><label class="check"><input type="radio" name="proof" value="否"' + (c.proof === '否' ? ' checked' : '') + ' onchange="proofChg()">否</label></div><div class="form-tip">是否含历史典故、历史人物关联、获奖、名家监制等内容；选「是」时参考依据必填</div>') +
+    row('参考依据', 0, '<div id="refs">' + (c.refs.length ? c.refs : ['']).map(refRow).join('') + '</div><a class="small" onclick="addRef()">＋ 添加一条参考依据</a><span class="small weak">（1–10 条，每条 ≤ 200 字，可附图片，如书目、文献、证书照片）</span>', 'lbl-refs') +
+    row('档案配图', 0, '<div class="upload-list">' + Array.apply(null, Array(c.imgs)).map(function (_, i) { return '<div class="img-ph upload-item"><span>配图 ' + (i + 1) + '</span></div>'; }).join('') + '<div class="upload-add" onclick="Proto.toast(\'原型：上传档案配图\')">＋<br>配图</div></div><div class="form-tip">≤ 9 张，规格同实物图（jpg / png / webp，单张 ≤ 10MB，短边 ≥ 800 像素），如石品、雕工细节</div>') +
+    row('真实性承诺', 1, '<label class="check"><input type="checkbox" id="a-promise" data-required="请勾选真实性承诺">档案内容真实；涉及历史典故、名人关联、获奖等的内容有据可查</label>') +
+    '</div>';
+}
+function row(lb, req, ctl, id) { return '<div class="form-row"><div class="lbl' + (req ? ' req' : '') + '"' + (id ? ' id="' + id + '"' : '') + '>' + lb + '</div><div class="ctl">' + ctl + '</div></div>'; }
+function refRow(r) { return '<div class="ref-item"><textarea class="ipt" rows="2" maxlength="200" placeholder="书目、文献、证书等（≤ 200 字）">' + esc(r) + '</textarea><div class="row"><div class="upload-add" style="width:64px;height:48px" onclick="Proto.toast(\'原型：附图\')">附图</div><a class="small" onclick="this.closest(\'.ref-item\').remove()">删除</a></div></div>'; }
+function addRef() { var b = document.getElementById('refs'); if (b.children.length >= 10) return Proto.toast('参考依据最多 10 条', 'err'); b.insertAdjacentHTML('beforeend', refRow('')); }
+function proofChg() { var v = document.querySelector('input[name="proof"]:checked'); document.getElementById('lbl-refs').classList.toggle('req', !!v && v.value === '是'); }
+function btn(txt, fn, cls, fz) { return '<button class="btn ' + (cls || '') + '" onclick="' + fn + '"' + (fz ? ' data-fz' : '') + '>' + txt + '</button>'; }
+function render() {
+  var pr = Object.assign({}, PROD[M.p], M.ps ? { ps: M.ps } : {}), cat = pr.cat, show = M.vers[M.show], ei = effIdx(), ri = revIdx();
+  document.getElementById('ttl').textContent = '文化档案 · ' + pr.nm;
+  document.getElementById('crumb').textContent = pr.nm;
+  var inKb = ei >= 0 && ['在售', '已锁定', '已售出'].indexOf(pr.ps) >= 0 && MS !== 'frozen';
+  document.getElementById('buyer-see').textContent = '买家端「文化故事」当前：' + (inKb ? '展示 ' + M.vers[ei].v : ei >= 0 ? '不展示（商品' + pr.ps + (MS === 'frozen' ? '或店铺已冻结' : '') + '）' : '显示「商家暂未提供文化档案」');
+  document.getElementById('pcard').innerHTML = '<div class="img-ph"><span>主图</span></div><div><b>' + pr.nm + '</b><div class="small weak">' + cat + ' · ' + pr.attr + '</div><div class="mt8"><span class="tag ' + (pr.ps === '违规下架' || pr.ps === '已锁定' || pr.ps === '已售出' ? 'tag-dark' : pr.ps === '在售' ? '' : 'tag-weak') + '">' + pr.ps + '</span></div><a class="small" href="PG-004-product-detail.html#anchor=culture-story">买家端查看</a></div>';
+  Proto.$$('#points li').forEach(function (li, i) { li.classList.toggle('bad', !!(show.pts && show.pts.indexOf('abcdef'[i]) >= 0)); });
+  document.getElementById('vers').innerHTML = M.vers.map(function (v, i) {
+    return '<div class="ver' + (i === M.show ? ' on' : '') + '"><div class="hd"><b>' + v.v + (v.eff ? '（生效中）' : '') + '</b><span class="tag ' + TAGC[v.st] + '">' + v.st + '</span></div><div class="small weak">' + v.info + '</div>' +
+      (v.reason ? '<div class="reason">' + (v.st === '已下线' ? '' : '驳回原因：') + esc(v.reason) + (v.pts ? '<br>不符合的要点：' + v.pts.map(function (p) { return p + '. ' + document.querySelectorAll('#points li')['abcdef'.indexOf(p)].textContent; }).join('；') : '') + '</div>' : '') +
+      (i !== M.show ? '<a class="small" onclick="M.show=' + i + ';render()">查看此版本</a>' : '<span class="small">当前查看</span>') + '</div>';
+  }).join('') || '<div class="small weak">暂无版本</div>';
+  var editable = (show.st === '草稿' || show.st === '已驳回') && MS !== 'frozen';
+  var tn = '';
+  if (pr.ps === '违规下架') tn += '<div class="notice-warn">商品违规下架期间不能提交档案（REQ-011 异常与边界）；可以保存草稿，平台解除违规后再提交。<span class="sprint">S4</span></div>';
+  if (show.st === '已驳回') tn += '<div class="notice-warn"><b>' + show.v + ' 已驳回：</b>' + esc(show.reason) + (show.pts ? '。不符合的要点：' + show.pts.map(function (p) { return p + '. ' + document.querySelectorAll('#points li')['abcdef'.indexOf(p)].textContent; }).join('；') : '') + '<br>修改后可重新提交，或放弃该版本（' + (ei >= 0 ? M.vers[ei].v + ' 继续生效' : '商品仍无生效档案') + '）。</div>';
+  if (show.st === '待审核') tn += '<div class="notice">' + show.v + ' 待平台审核，审核期间不能编辑；如需修改请先撤回。' + (ei >= 0 ? '审核通过前买家端和导购继续使用 ' + M.vers[ei].v + '。' : '首个版本通过前，买家端显示「商家暂未提供文化档案」。') + '</div>';
+  if (show.st === '已下线') tn += '<div class="notice-warn">' + esc(show.reason) + '。下线后该商品没有生效档案，买家端显示「商家暂未提供文化档案」；请新建版本并提交审核（REQ-012 规则 6）。</div>';
+  if (show.st === '草稿' && ri >= 0 && ei >= 0) tn += '<div class="notice">修订草稿 ' + show.v + ' 基于 ' + M.vers[ei].v + ' 生成；提交并审核通过前，' + M.vers[ei].v + ' 继续展示、继续被导购引用（REQ-011 规则 2）。</div>';
+  document.getElementById('top-notice').innerHTML = tn;
+  document.getElementById('panel').innerHTML = editable
+    ? '<div class="card-title">编辑 ' + show.v + '<span class="tag tag-weak">' + show.st + '</span></div>' + form(show.c, cat)
+    : '<div class="ro-head card-title"><span>' + show.v + ' 内容</span><span class="tag ' + TAGC[show.st] + '">' + show.st + (show.eff ? ' · 生效中' : '') + '</span></div>' + kv(show.c, cat);
+  var b = '';
+  if (editable) {
+    b += btn('保存草稿', 'saveDraft(this)', '', 1) + (pr.ps === '违规下架' ? '<button class="btn btn-primary" disabled>提交审核</button><span class="disabled-reason">商品违规下架期间不能提交档案</span>' : btn('提交审核', 'submitA(this)', 'btn-primary', 1));
+    if (!show.fresh) b += btn('放弃该版本', 'abandon()', '', 1);
+  } else if (show.st === '待审核') b += btn('撤回', 'withdraw()', '', 1);
+  else if (show.st === '已通过' || show.st === '已作废' || show.st === '已下线' || show.st === '已失效') b += btn(ei >= 0 ? '修改档案（基于 ' + M.vers[ei].v + ' 生成修订草稿）' : '新建版本', 'modify()', 'btn-primary', 1);
+  if (M.show !== (ri >= 0 ? ri : M.show)) b += '<a class="small" onclick="M.show=' + ri + ';render()">返回修订版本 ' + M.vers[ri].v + '</a>';
+  b += '<span class="grow"></span><a class="btn" href="PG-113-archives.html">返回列表</a>';
+  document.getElementById('bar').innerHTML = b;
+  document.getElementById('logs').innerHTML = M.logs.length ? M.logs.map(function (r) { return '<tr><td class="nowrap">' + r[0] + '</td><td>' + r[1] + '</td><td>' + r[2] + '</td><td>' + esc(r[3]) + '</td></tr>'; }).join('') : '<tr><td colspan="4" class="weak">暂无记录</td></tr>';
+  Proto.bindCounters(document.getElementById('panel'));
+  if (editable) proofChg();
+  if (MS === 'frozen') Proto.$$('[data-fz]').forEach(function (el) { el.classList.add('fz-dis'); el.title = '店铺已冻结'; });
+}
+function log(op, note) { M.logs.unshift(['2026-11-21 14:50:00', '墨石斋', op, note || '—']); }
+function modify() {
+  var ri = revIdx();
+  if (ri >= 0) { Proto.toast('已有修订版本，请在该版本上继续编辑', 'err'); M.show = ri; return render(); }
+  var ei = effIdx(), src = ei >= 0 ? M.vers[ei] : M.vers[0], nv = 'V' + (M.vers.length + 1);
+  M.vers.unshift({ v: nv, st: '草稿', c: JSON.parse(JSON.stringify(src.c)), info: (ei >= 0 ? '基于 ' + src.v + ' 生成' : '新建') + ' · 2026-11-21 14:50:00' });
+  M.show = 0; log('发起修改', ei >= 0 ? '基于 ' + src.v + ' 生成修订草稿 ' + nv : '新建版本 ' + nv); render(); Proto.toast('已生成 ' + nv + ' 草稿', 'ok');
+}
+function saveDraft(b) { Proto.submit(b, function () { M.vers[M.show].fresh = 0; log('保存草稿 ' + M.vers[M.show].v); render(); Proto.toast('草稿已保存', 'ok'); }, 500, '保存中…'); }
+function submitA(b) {
+  var f = document.getElementById('aform'), errs = Proto.validate(f, { summary: false }), cat = PROD[M.p].cat;
+  var th = document.getElementById('a-theme'), mn = document.getElementById('a-meaning');
+  if (cat !== '石茶盘（茶海）' && !th.value.trim()) { Proto.fieldError(th, '请填写雕刻题材'); errs.push({ label: '雕刻题材', msg: '请填写雕刻题材' }); }
+  if (th.value.trim() && (mn.value.trim().length < 20 || mn.value.trim().length > 1000)) { Proto.fieldError(mn, '请填写寓意说明（20–1000 字）'); errs.push({ label: '寓意说明', msg: '请填写寓意说明（20–1000 字）' }); }
+  var pf = document.querySelector('input[name="proof"]:checked');
+  if (!pf) { Proto.fieldError(document.getElementById('a-proof'), '请选择是否含需佐证内容'); errs.push({ label: '含需佐证内容', msg: '请选择是否含需佐证内容' }); }
+  if (pf && pf.value === '是' && !Proto.$$('#refs textarea').some(function (t) { return t.value.trim(); })) { Proto.fieldError(document.getElementById('refs'), '请填写参考依据（至少 1 条）'); errs.push({ label: '参考依据', msg: '请填写参考依据（至少 1 条）' }); }
+  if (errs.length) { var box = document.createElement('div'); box.className = 'err-summary'; box.innerHTML = '<b>以下 ' + errs.length + ' 项需要修改，档案未提交：</b><ol>' + errs.map(function (x) { return '<li>' + (x.label ? x.label + '：' : '') + x.msg + '</li>'; }).join('') + '</ol>'; f.insertBefore(box, f.firstChild); box.scrollIntoView({ block: 'center' }); return; }
+  Proto.submit(b, function () { var v = M.vers[M.show]; v.st = '待审核'; v.fresh = 0; v.reason = null; v.pts = null; v.info = '提交 2026-11-21 14:50:00'; log('提交审核 ' + v.v, '已勾选真实性承诺'); render(); Proto.toast('已提交审核', 'ok'); });
+}
+function withdraw() {
+  var v = M.vers[M.show];
+  Proto.confirm({ title: '确认撤回 ' + v.v + '？', content: '撤回后 ' + v.v + ' 回到草稿，可以继续编辑后重新提交；' + (effIdx() >= 0 ? '生效版本不受影响。' : '首个版本通过前，买家端显示「商家暂未提供文化档案」。'),
+    onOk: function () { v.st = '草稿'; v.info = '撤回 2026-11-21 14:50:00'; log('撤回 ' + v.v, '回到草稿'); render(); Proto.toast('已撤回', 'ok'); } });
+}
+function abandon() {
+  var v = M.vers[M.show], ei = effIdx();
+  Proto.confirm({ title: '确认放弃 ' + v.v + '？', content: '放弃后 ' + v.v + ' 转为「已作废」，内容和审核意见保留可查，不能再编辑或提交；' + (ei >= 0 ? M.vers[ei].v + ' 继续生效。' : '') + '之后可以重新发起修改。', okText: '放弃该版本', danger: true,
+    onOk: function () { v.st = '已作废'; v.info += ' · 放弃 2026-11-21 14:50:00'; M.show = ei >= 0 ? ei : M.show; log('放弃 ' + v.v, v.v + ' 转为已作废'); render(); Proto.toast('已放弃 ' + v.v, 'ok'); } });
+}
+function load(s) {
+  if (!ST[s]) return;
+  key = s; M = JSON.parse(JSON.stringify(ST[s]));
+  var pid = Proto.param('pid');
+  if (s === 'normal' && PID[pid]) { var d = PID[pid]; M.p = pid; M.vers[0].c = JSON.parse(JSON.stringify(d[0])); M.vers[0].info = '提交 ' + d[1] + ' · 通过 ' + d[2]; M.logs = [[d[2], '运营管理员（admin）', '审核通过 V1', '—'], [d[1], '墨石斋', '提交审核 V1', '已勾选真实性承诺']]; }
+  else if (pid) Proto.setParam('pid', null);
+  /* 从 PG-113 撤回后进入（#wd=1）：修订版本已回到草稿 */
+  if (Proto.param('wd') && M.vers[0].st === '待审核') { M.vers[0].st = '草稿'; M.vers[0].info = '撤回 2026-11-21 14:50:00'; M.logs.unshift(['2026-11-21 14:50:00', '墨石斋', '撤回 ' + M.vers[0].v, '回到草稿']); }
+  else if (Proto.param('wd')) Proto.setParam('wd', null);
+  render();
+}
+Proto.init({
+  end: 'merchant',
+  id: 'PG-114', name: '文化档案编辑与版本', reqs: 'REQ-011、REQ-012（审核结论与原因）、REQ-014（规则 4）、REQ-042（S4）', sprint: '1A',
+  nav: 'PG-113',
+  states: [['normal', '生效版本（G1）'], ['draft', '修订草稿'], ['pending', '修订待审核'], ['rejected', '已驳回'], ['voided', '已作废'], ['firstpending', '首版待审核（11-20 17:00）'], ['offline', '已下线'], ['violation', '违规下架 S4'], ['new', '新建档案'], ['notfound', '商品不存在'], 'loading', 'error', ['noauth', '无权限（入驻申请人）']],
+  onReady: function () {
+    if (MS === 'applicant') Proto.setState('noauth');
+    if (MS === 'frozen') document.getElementById('fz-tip').style.display = '';
+  },
+  onState: function (s) { load(s); }
+});
+</script>
+</body>
+</html>

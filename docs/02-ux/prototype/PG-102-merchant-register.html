@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PG-102 商家申请账号注册 — 商家后台原型</title>
+<!-- 分包 C · merchant  V0.1（2026-11-21）。说明见 docs/02-ux/pages/merchant.md「PG-102」。Sprint 3。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<style>
+  .login-box { width: 460px; }
+  .login-box .ipt { max-width: 100%; height: 38px; }
+  .code-row { display: flex; gap: 8px; } .code-row .ipt { flex: 1; } .code-row .btn { height: 38px; min-width: 132px; }
+  .steps { margin-bottom: 18px; }
+  .form-msg { border: 2px solid #000; padding: 6px 10px; font-size: 13px; font-weight: bold; margin-bottom: 12px; }
+  .form-msg::before { content: "✕ "; }
+  .notice-demo { margin-top: 6px; }
+</style>
+</head>
+<body class="a-noside">
+<div class="login-wrap">
+  <div class="login-box">
+    <h2>申请入驻 · 注册申请账号<span class="sprint">S3</span></h2>
+    <div class="steps"><div class="st cur">注册申请账号</div><div class="st">填写入驻资料</div><div class="st">等待平台审核</div></div>
+    <div class="notice">商家申请账号与买家账号相互独立，同一手机号可以分别注册（A-14）。一个申请账号只能提交一个店铺的入驻申请。</div>
+
+    <div class="form-msg" data-state="registered">该手机号已注册，请直接登录　<a href="PG-101-merchant-login.html">去登录</a></div>
+
+    <div class="form-v" id="reg-form">
+      <div class="form-row"><div class="lbl req">手机号</div><div class="ctl"><input class="ipt" id="f-phone" maxlength="11" placeholder="11 位手机号，如 13955556688" data-required="请输入手机号" data-pattern="^1\d{10}$" data-pattern-msg="请输入正确的手机号" oninput="chkPhone()"></div></div>
+      <div class="form-row"><div class="lbl req">验证码</div><div class="ctl">
+        <div class="code-row"><input class="ipt" id="f-code" maxlength="6" placeholder="6 位数字" data-required="请输入验证码" data-pattern="^\d{6}$" data-pattern-msg="请输入 6 位数字验证码"><button class="btn" id="btn-code" disabled onclick="getCode(this)">获取验证码</button></div>
+        <div class="notice-demo small" id="demo-code" style="display:none">演示验证码：482913</div>
+        <div class="form-tip">验证码 5 分钟内有效；60 秒后可重新获取；每个手机号每天最多获取 10 次</div>
+      </div></div>
+      <div class="form-row"><div class="lbl req">设置密码</div><div class="ctl"><input class="ipt" id="f-pwd" type="password" maxlength="20" placeholder="8–20 位，同时包含字母和数字" data-required="请设置密码" data-pattern="^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d]{8,20}$" data-pattern-msg="密码需 8–20 位且同时包含字母和数字"></div></div>
+      <div class="form-row"><div class="lbl req">确认密码</div><div class="ctl"><input class="ipt" id="f-pwd2" type="password" maxlength="20" placeholder="再次输入密码" data-required="请再次输入密码"></div></div>
+    </div>
+    <button class="btn btn-primary btn-lg btn-block" onclick="doReg(this)">注册并填写入驻资料</button>
+    <div class="row-between mt16 small"><span>已有申请账号或商家账号？<a href="PG-101-merchant-login.html">去登录</a></span><a href="PG-001-home.html">返回买家端首页</a></div>
+
+    <div class="anno anno-block mt16">入口：买家端页脚「申请入驻」、PG-101「申请入驻」（REQ-039 规则 1）。演示环境验证码直接显示在页面上（同 REQ-001 规则 2）；注册时的验证码校验不受「演示环境只允许密码登录」影响（REQ-002 规则 1）。模拟：验证码输入 000000 为「验证码错误」、111111 为「验证码已过期」；手机号 13800000101 为「已注册」。</div>
+  </div>
+</div>
+
+<script src="assets/proto.js"></script>
+<script>
+function chkPhone() { var v = document.getElementById('f-phone').value.trim(); document.getElementById('btn-code').disabled = !/^1\d{10}$/.test(v) || !!document.getElementById('btn-code')._cd; }
+function getCode(btn) {
+  if (Proto.state() === 'limit') return Proto.fieldError('#f-code', '今日获取次数已达上限');
+  if (Proto.state() === 'smsfail') return Proto.toast('验证码发送失败，请稍后重试', 'err');
+  document.getElementById('demo-code').style.display = 'block';
+  var left = 60; btn.disabled = true; btn._cd = true;
+  btn.textContent = left + ' 秒后重新获取';
+  var t = setInterval(function () { left--; btn.textContent = left + ' 秒后重新获取'; if (left <= 0) { clearInterval(t); btn._cd = false; btn.textContent = '获取验证码'; chkPhone(); } }, 1000);
+}
+function doReg(btn) {
+  var errs = Proto.validate('#reg-form', { summary: false });
+  var p1 = document.getElementById('f-pwd'), p2 = document.getElementById('f-pwd2');
+  if (!errs.length && p1.value !== p2.value) { Proto.fieldError(p2, '两次输入的密码不一致'); errs.push(1); }
+  if (errs.length) return;
+  var code = document.getElementById('f-code').value, phone = document.getElementById('f-phone').value;
+  Proto.submit(btn, function () {
+    if (phone === '13800000101' || Proto.state() === 'registered') return Proto.setState('registered');
+    if (code === '000000') return Proto.fieldError('#f-code', '验证码错误');
+    if (code === '111111') return Proto.fieldError('#f-code', '验证码已过期，请重新获取');
+    Proto.store('mstate', 'applicant');
+    Proto.toast('注册成功', 'ok');
+    setTimeout(function () { Proto.go('PG-103-settle-apply.html#state=new'); }, 600);
+  });
+}
+Proto.init({
+  end: 'merchant', noShell: true,
+  id: 'PG-102', name: '商家申请账号注册', reqs: 'REQ-039（规则 1、2、5）', sprint: 'S3',
+  states: [['normal', '正常'], ['registered', '手机号已注册'], ['limit', '今日获取已达上限'], ['smsfail', '短信发送失败']]
+});
+</script>
+</body>
+</html>

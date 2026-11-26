@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PG-241 店铺监管</title>
+<!-- 分包 D · ops（V0.2）。说明见 docs/02-ux/pages/ops.md「PG-241」；冻结影响文案与 ux-spec 6.10（UQ-05）一致，冻结原因示例与 proto.js 商家端冻结提示条一致。整页 Sprint 4。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<style>
+  .tbl td, .tbl th { padding: 8px 8px; }
+  .tbl .nm { font-weight: bold; }
+  .tbl .meta { font-size: 12px; color: var(--c-sub); }
+  .tbl .why { font-size: 12px; margin-top: 2px; }
+  .drawer { width: 600px; }
+  .ops-tbl td:nth-child(1) { white-space: nowrap; width: 140px; }
+  .effects { margin: 8px 0 0; padding-left: 18px; font-size: 13px; }
+  .effects li { margin-bottom: 4px; }
+</style>
+</head>
+<body>
+<div id="shell-top"></div>
+<nav id="shell-side"></nav>
+
+<main class="a-main">
+  <div class="a-crumb"><a href="PG-202-ops-home.html">首页</a> / 店铺监管</div>
+  <div class="a-head"><h1>店铺监管<span class="sprint">S4</span></h1></div>
+
+  <div data-state="normal frozen filterempty">
+    <div class="filter-bar">
+      <label>关键词</label><input class="ipt" style="max-width:220px" id="f-kw" maxlength="50" placeholder="店铺名称或主体名称">
+      <label>状态</label><select class="ipt ipt-sm" id="f-st"><option value="">全部</option><option>营业中</option><option>已冻结</option></select>
+      <button class="btn btn-primary" id="btn-q">查询</button><button class="btn" id="btn-r">重置</button>
+    </div>
+  </div>
+
+  <div class="tbl-wrap" data-state="normal frozen"><table class="tbl">
+    <thead><tr><th>店铺名称</th><th>主体类型 / 主体名称</th><th>联系人 / 联系手机</th><th class="num">在售商品</th><th class="num">待支付订单</th><th>开店时间</th><th>状态</th><th>操作</th></tr></thead>
+    <tbody id="rows"></tbody></table></div>
+  <div class="pager" data-state="normal frozen"><span class="weak" id="total"></span><a class="is-disabled">上一页</a><a class="on">1</a><a class="is-disabled">下一页</a></div>
+  <div class="anno anno-block mt8" data-state="normal frozen">首期店铺只有「营业中」「已冻结」两种状态（4.2.6）。冻结 / 解除冻结都有二次确认；冻结必须填写原因（5–500 字）；已冻结的店铺「冻结」保留但置灰，注明「店铺已冻结」，同时显示「解除冻结」（REQ-042 异常「按钮不可用」，PM-M06）。冻结期间商家端表现以 ux-spec 6.10、5.7.4 为准：全部页面顶部冻结提示条（含本页填写的冻结原因）。快照 S-A：在售商品数、待支付订单数与 PG-240、PG-242 的示例一致。每次操作写入店铺操作记录（详情抽屉），商家收到站内消息。</div>
+
+  <div data-state="loading"><div class="filter-bar"><div class="sk w60"></div></div><div class="card"><div class="sk h40"></div><div class="sk h40"></div></div></div>
+  <div class="ps" data-state="empty"><div class="ps-ico">空</div><div class="ps-title">暂无店铺</div><div class="ps-desc">入驻审核通过后店铺会出现在这里</div></div>
+  <div class="ps" data-state="filterempty"><div class="ps-ico">空</div><div class="ps-title">没有符合条件的店铺</div><div class="ps-actions"><button class="btn" onclick="resetF()">重置筛选</button></div></div>
+  <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">网络或服务异常</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+  <div class="ps" data-state="noauth"><div class="ps-ico">锁</div><div class="ps-title">登录已过期，请重新登录</div><div class="ps-desc">连续 2 小时没有操作已自动退出，登录后将回到本页</div><div class="ps-actions"><a class="btn btn-primary" href="PG-201-ops-login.html#state=expired&redirect=PG-241-shop-supervise.html">重新登录</a></div></div>
+</main>
+
+<!-- PG-241-L1 店铺监管详情抽屉（新增编号） -->
+<div class="ov" id="l1-shop"><div class="mask"></div><div class="drawer">
+  <div class="drawer-hd"><span id="s-title"></span><button class="x-btn" data-close>×</button></div>
+  <div class="drawer-bd" id="s-bd"></div>
+  <div class="drawer-ft" id="s-ft"></div>
+</div></div>
+
+<script src="assets/proto.js"></script>
+<script>
+var A = '运营管理员（admin）', WHY = '店铺介绍冒用「博物馆」名义，待提供证明';
+var OPENLOG = ['2026-11-01 09:00:00', '系统', '开通店铺', '预置演示店铺（Sprint 1–2）'];
+function base() {
+  return [
+    { name: '墨石斋', type: '个体工商户', ent: '肇庆市端州区墨石斋砚雕工作室', man: '梁砚生', ph: '13800000101', onsale: 6, pending: 0, open: '2026-11-01 09:00:00', src: '预置', st: '营业中',
+      intro: '墨石斋（端砚博物馆合作单位）专注端砚孤品创作，作品均为手工雕刻，一砚一图一价。', story: '匠人梁砚生从事端砚雕刻二十余年……', cs: '每日 9:00–21:00', addr: '广东省 肇庆市 端州区（详细地址已隐藏）', log: [OPENLOG] },
+    { name: '青石居', type: '企业', ent: '婺源县青石居文化用品有限公司', man: '程青禾', ph: '13800000102', onsale: 2, pending: 1, pendingNo: '2026112115012001', open: '2026-11-01 09:00:00', src: '预置', st: '营业中',
+      intro: '青石居经营歙石砚台、乌金石茶盘与案头石雕摆件。', story: '……', cs: '每日 9:00–18:00', addr: '江西省 上饶市 婺源县（详细地址已隐藏）', log: [OPENLOG] },
+    { name: '端州石艺坊', type: '个人', ent: '陈端', man: '陈端', ph: '13600003579', onsale: 0, pending: 0, open: '2026-11-16 10:20:00', src: '入驻审核通过', st: '营业中',
+      intro: '端州石艺坊制作端石砚台与小件摆件。', story: '……', cs: '每日 10:00–20:00', addr: '广东省 肇庆市 端州区（详细地址已隐藏）', log: [['2026-11-16 10:20:00', A, '入驻审核通过', '开通店铺（营业中）']] }
+  ];
+}
+var DATA = base();
+function applyState(s) {
+  DATA = base();
+  if (s === 'frozen') { var d = DATA[0]; d.st = '已冻结'; d.why = WHY; d.ft = '2026-11-21 15:20:00'; d.log.unshift(['2026-11-21 15:20:00', A, '冻结店铺', '原因：' + WHY + '；状态：营业中 → 已冻结']); }
+}
+function v(id) { return document.getElementById(id).value.trim(); }
+function render() {
+  if (['normal', 'frozen', 'filterempty'].indexOf(Proto.state()) < 0) return;
+  var kw = v('f-kw'), st = v('f-st');
+  var rows = DATA.filter(function (r) { return (!kw || r.name.indexOf(kw) >= 0 || r.ent.indexOf(kw) >= 0) && (!st || r.st === st); });
+  if (!rows.length) { window._prev = Proto.state(); Proto.setState('filterempty'); return; }
+  if (Proto.state() === 'filterempty') { Proto.setState(window._prev || 'normal'); return; }
+  document.getElementById('rows').innerHTML = rows.map(function (r) {
+    var i = DATA.indexOf(r), fz = r.st === '已冻结';
+    return '<tr><td><a class="nm plain" data-s="' + i + '">' + r.name + '</a></td><td>' + r.type + '<div class="meta">' + r.ent + '</div></td><td>' + r.man + '<div class="meta">' + Proto.maskPhone(r.ph) + '</div></td>' +
+      '<td class="num">' + r.onsale + '</td><td class="num">' + r.pending + '</td><td class="nowrap">' + r.open + '<div class="meta">' + r.src + '</div></td>' +
+      '<td><span class="tag' + (fz ? ' tag-dark' : '') + '">' + r.st + '</span>' + (fz ? '<div class="why"><b>原因：</b>' + Proto.esc(r.why) + '</div><div class="meta">' + r.ft + ' 起</div>' : '') + '</td>' +
+      '<td class="ops"><a data-s="' + i + '">详情</a>' + (fz ? '<a class="dis" title="店铺已冻结" style="color:#999;cursor:not-allowed;text-decoration:none">冻结</a><a data-unfreeze="' + i + '">解除冻结</a>' : '<a data-freeze="' + i + '">冻结</a>') + '<a href="PG-005-shop.html' + (fz ? '#state=closed' : '') + '" target="_blank">店铺主页</a>' +
+      (fz ? '<div class="disabled-reason">「冻结」不可用：店铺已冻结</div>' : '') + '</td></tr>';
+  }).join('');
+  document.getElementById('total').textContent = '共 ' + rows.length + ' 条';
+}
+function freeze(i) {
+  var r = DATA[i];
+  if (r.st === '已冻结') { Proto.toast('店铺已冻结', 'err'); return; }
+  var li = [
+    '店铺全部商品对买家不可见、不可购买（详情页显示「该商品已下架」，店铺主页显示「店铺暂停营业」），购物车中显示「已失效」',
+    '店铺的文化档案在 5 分钟内退出知识库，AI 导购不再引用；以该店铺商品或店铺为上下文的导购自动解除',
+    r.pending ? '待支付订单 ' + r.pending + ' 笔（' + r.pendingNo + '）将在向支付通道确认未付款后自动取消，已付款的按支付成功继续履约；合并支付单含该店铺订单时失效' : '该店铺当前没有待支付订单',
+    '商家仍可登录：首页、订单发货、售后处理、客服回复、结算台账查看、消息照常；商品管理、文化档案只能查看，不能上架、新建、提交审核；发布孤品、发布标准品、店铺信息整页受限',
+    '暂停对该店铺执行结算，结算记录照常流转'
+  ];
+  Proto.confirm({ title: '冻结店铺「' + r.name + '」', content: '冻结后：<ul class="effects">' + li.map(function (x) { return '<li>' + Proto.esc(x) + '</li>'; }).join('') + '</ul>', okText: '冻结', danger: true,
+    reason: { label: '冻结原因', min: 5, max: 500, placeholder: '请填写冻结原因（5–500 字），将显示在商家后台冻结提示条中' },
+    onOk: function (why) {
+      r.log.unshift(['2026-11-21 15:10:00', A, '冻结店铺', '原因：' + why + '；状态：营业中 → 已冻结' + (r.pending ? '；待支付订单 ' + r.pendingNo + ' 已自动取消' : '')]);
+      r.st = '已冻结'; r.why = why; r.ft = '2026-11-21 15:10:00'; r.pending = 0;
+      Proto.close('l1-shop'); render(); Proto.toast('已冻结', 'ok');
+    } });
+}
+function unfreeze(i) {
+  var r = DATA[i];
+  Proto.confirm({ title: '解除冻结「' + r.name + '」？', content: '解除后原在售商品恢复可见、可购买；生效的文化档案在 5 分钟内重新纳入知识库；可以照常执行结算。', okText: '解除冻结',
+    onOk: function () { r.log.unshift(['2026-11-21 15:30:00', A, '解除冻结', '状态：已冻结 → 营业中']); r.st = '营业中'; r.why = null; Proto.close('l1-shop'); render(); Proto.toast('已解除冻结', 'ok'); } });
+}
+function openS(i) {
+  var r = DATA[i], fz = r.st === '已冻结';
+  document.getElementById('s-title').innerHTML = r.name + ' <span class="small weak">PG-241-L1</span>';
+  document.getElementById('s-bd').innerHTML =
+    '<div class="row mb16"><div class="img-ph avatar" style="width:64px;height:64px"><span>Logo</span></div><div><b>' + r.name + '</b> <span class="tag' + (fz ? ' tag-dark' : '') + '">' + r.st + '</span><div class="small weak">开店 ' + r.open + '（' + r.src + '）</div></div></div>' +
+    (fz ? '<div class="notice-warn">冻结原因：' + Proto.esc(r.why) + '（' + r.ft + ' 起）</div>' : '') +
+    '<dl class="kv mb16"><dt>店铺简介</dt><dd>' + Proto.esc(r.intro) + '</dd><dt>匠人 / 工作室故事</dt><dd>' + r.story + '</dd><dt>客服时间</dt><dd>' + r.cs + '</dd><dt>退货地址</dt><dd>' + r.addr + '</dd>' +
+    '<dt>主体</dt><dd>' + r.type + ' · ' + r.ent + '</dd><dt>联系人</dt><dd>' + r.man + ' · ' + Proto.maskPhone(r.ph) + '</dd><dt>在售商品 / 待支付订单</dt><dd>' + r.onsale + ' 件 · ' + r.pending + ' 笔</dd></dl>' +
+    '<div class="small weak mb8">店铺介绍不作为 AI 导购文化讲解的依据（A-21）；店铺信息由商家维护，运营只读、事后监管（REQ-041）。</div>' +
+    '<div class="section-title">操作记录 <span class="small weak">按时间倒序（6.17）</span></div>' +
+    '<table class="tbl ops-tbl"><thead><tr><th>时间</th><th>操作人</th><th>操作</th><th>说明</th></tr></thead><tbody>' + r.log.map(function (x) { return '<tr><td>' + x[0] + '</td><td>' + x[1] + '</td><td>' + x[2] + '</td><td>' + Proto.esc(x[3]) + '</td></tr>'; }).join('') + '</tbody></table>';
+  document.getElementById('s-ft').innerHTML = (fz ? '<span class="disabled-reason">店铺已冻结</span><button class="btn btn-danger" disabled>冻结</button><button class="btn btn-primary" data-unfreeze="' + i + '">解除冻结</button>' : '<button class="btn btn-danger" data-freeze="' + i + '">冻结</button>') + '<button class="btn" data-close>关闭</button>';
+  Proto.open('l1-shop');
+}
+function resetF() { document.getElementById('f-kw').value = ''; document.getElementById('f-st').value = ''; Proto.setState(window._prev || 'normal'); render(); }
+document.getElementById('btn-q').addEventListener('click', function () { if (Proto.state() === 'filterempty') Proto.setState(window._prev || 'normal'); else render(); });
+document.getElementById('btn-r').addEventListener('click', resetF);
+document.addEventListener('click', function (e) {
+  var el;
+  if ((el = e.target.closest('[data-freeze]'))) { freeze(+el.getAttribute('data-freeze')); return; }
+  if ((el = e.target.closest('[data-unfreeze]'))) { unfreeze(+el.getAttribute('data-unfreeze')); return; }
+  if ((el = e.target.closest('[data-s]'))) openS(+el.getAttribute('data-s'));
+});
+Proto.init({
+  end: 'ops',
+  id: 'PG-241', name: '店铺监管', reqs: 'REQ-042 规则 2', sprint: 'S4',
+  nav: 'PG-241',
+  states: [['normal', '默认（均营业中）'], ['frozen', '墨石斋已冻结'], 'loading', ['empty', '空数据'], ['filterempty', '筛选无结果'], ['error', '加载失败'], 'noauth'],
+  onState: function (s) { if (s === 'normal' || s === 'frozen') { window._prev = s; if (window._applied !== s) { applyState(s); window._applied = s; } setTimeout(render, 0); } }
+});
+render();
+</script>
+</body>
+</html>

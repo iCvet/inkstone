@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PG-014 支付沙箱收银页（第三方页面示意）</title>
+<!-- 分包 A · buyer-trade V0.1（2026-11-21）。说明见 docs/02-ux/pages/buyer-trade.md「PG-014 支付沙箱收银页」。
+     Sprint 4（REQ-046）：本页由第三方支付机构提供，平台不可控制其内容；原型只示意平台关心的进出口：金额与订单一致、完成后回到 PG-013、取消后回到 PG-012。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<link rel="stylesheet" href="assets/buyer-widgets.css">
+<style>
+  .sb-top { background: #555; color: #fff; padding: 10px 24px; display: flex; align-items: center; gap: 12px; }
+  .sb-top b { font-size: 16px; }
+  .sb-top .tag { border-color: #fff; color: #fff; }
+  .sb-env { background: repeating-linear-gradient(-45deg, #fff, #fff 8px, #e6e6e6 8px, #e6e6e6 16px); border-bottom: 1px solid #999; text-align: center; font-size: 13px; font-weight: bold; padding: 6px; }
+  .sb-main { max-width: 520px; margin: 24px auto; padding: 0 12px 48px; }
+  .sb-box { background: #fff; border: 1px solid #999; border-radius: 6px; padding: 20px; }
+  .sb-amt { text-align: center; font-size: 32px; font-weight: bold; margin: 8px 0 16px; }
+  .sb-kv { font-size: 13px; }
+  @container device (max-width: 767px) { .sb-main { margin-top: 12px; } .sb-top { padding: 10px 12px; } }
+</style>
+</head>
+<body>
+<div class="device"><div class="device-scroll">
+  <div class="sb-top"><b>{机构名} · 收银台</b><span class="tag">沙箱环境</span><span class="grow"></span><span class="small">第三方页面示意</span></div>
+  <div class="sb-env">沙箱环境：仅用于测试，不发生真实资金流动</div>
+
+  <div class="sb-main">
+    <div class="sb-box" data-state="normal paying fail">
+      <div class="center small sub">付款给 砚台文化电商平台</div>
+      <div class="sb-amt money">¥360.00</div>
+      <dl class="kv sb-kv">
+        <dt>商品说明</dt><dd>砚台文化电商平台订单 2026112116020601</dd>
+        <dt>商户订单号</dt><dd class="mono" style="word-break:break-all">ZF2026112116025801</dd>
+      </dl>
+      <hr>
+      <div data-state="normal">
+        <div class="form form-v">
+          <div class="form-row"><div class="lbl">沙箱测试买家账号</div><div class="ctl"><input class="ipt" value="sandbox_buyer_01" readonly></div></div>
+          <div class="form-row"><div class="lbl">支付密码</div><div class="ctl"><input class="ipt" type="password" value="111111" readonly><div class="form-tip">沙箱测试账号由支付机构提供，演示时预先填好</div></div></div>
+        </div>
+        <button class="btn btn-primary btn-lg btn-block" id="sb-pay">确认付款</button>
+        <div class="center mt16"><a href="PG-012-cashier.html#order=2026112116020601&state=sandbox">取消支付，返回商户</a></div>
+      </div>
+      <div class="center" data-state="paying"><div class="ps-ico" style="border-style:solid;border-right-color:transparent;animation:spin 1s linear infinite;margin:8px auto"></div><b>付款成功，正在返回商户…</b></div>
+      <div data-state="fail"><div class="notice-warn">付款失败（沙箱模拟）</div><a class="btn btn-primary btn-block" href="PG-013-pay-result.html#state=fail">返回商户</a></div>
+    </div>
+    <div class="sb-box center" data-state="loading"><div class="sk h40"></div><div class="sk h120"></div></div>
+    <div class="sb-box center" data-state="error"><b>页面暂时无法打开</b><p class="small sub">支付机构服务异常</p><a class="btn" href="PG-012-cashier.html#order=2026112116020601&state=sandbox-down">返回商户</a></div>
+
+    <div class="anno anno-block mt16">平台侧规则（REQ-046）：从 PG-012 选择「{机构名}（沙箱）」进入本页；完成付款后回到 PG-013，平台未确认结果时显示「支付结果确认中」，确认后自动更新；在本页取消支付回到 PG-012，订单保持待支付、倒计时继续。本页是独立页面，G-4 的跳转次数以模拟支付测量。沙箱不可用时在 PG-012 提示「该支付方式暂不可用，请选择其他支付方式」，不会进入本页。本页没有平台页头、页脚和 AI 导购按钮。</div>
+  </div>
+</div></div>
+
+<script src="assets/proto.js"></script>
+<script>
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('#sb-pay'); if (!b) return;
+  Proto.submit(b, function () { Proto.setState('paying'); setTimeout(function () { location.href = 'PG-013-pay-result.html#state=confirming'; }, 1200); }, 800, '付款中…');
+});
+Proto.init({
+  end: 'buyer', noShell: true, noGuide: true,
+  id: 'PG-014', name: '支付沙箱收银页（第三方页面示意）', reqs: 'REQ-046', sprint: 'S4',
+  states: [['normal', '待付款'], ['paying', '付款成功返回中'], ['fail', '付款失败'], 'loading', 'error'],
+  guide: null
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PG-001 首页 — 砚台文化电商平台</title>
+<!-- 分包 A · buyer-trade V0.1（2026-11-21）。说明见 docs/02-ux/pages/buyer-trade.md「PG-001 首页」。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<link rel="stylesheet" href="assets/buyer-widgets.css">
+<style>
+  .hm-cats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) 240px; gap: 16px; }
+  .hm-cat { display: flex; gap: 12px; align-items: center; background: #fff; border: 1px solid var(--c-line); border-radius: var(--radius); padding: 12px; text-decoration: none; }
+  .hm-cat .img-ph { width: 88px; height: 88px; flex: none; }
+  .hm-cat b { font-size: 17px; display: block; margin-bottom: 2px; }
+  .hm-cat .small { color: var(--c-sub); }
+  .hm-guide { display: flex; gap: 16px; align-items: center; justify-content: space-between; border: 2px solid var(--c-dark); background: #fff; border-radius: var(--radius); padding: 12px 16px; margin: 16px 0 4px; }
+  .hm-guide b { font-size: 16px; }
+  .sec-hd { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 24px 0 10px; flex-wrap: wrap; }
+  .sec-hd h2 { margin: 0; }
+  /* 主体 768–1099px（窄窗口，或 1280 窗口 + 停靠面板时主体 880px）：砚文化入口换到第二行，类目图缩小，避免文字被挤成竖排（ux-spec 6.16） */
+  @container device (min-width: 768px) and (max-width: 1099px) {
+    .hm-cats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .hm-cat .img-ph { width: 64px; height: 64px; }
+    .hm-cat.hm-culture { grid-column: 1 / -1; }
+    .hm-cat.hm-culture .img-ph { height: 40px; }
+  }
+  @container device (max-width: 767px) {
+    .hm-cats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .hm-cat { flex-direction: column; text-align: center; padding: 8px; gap: 6px; }
+    .hm-cat .img-ph { width: 100%; height: auto; aspect-ratio: 1 / 1; }
+    .hm-cat b { font-size: 14px; }
+    .hm-cat .small { display: none; }
+    .hm-cat.hm-culture { grid-column: 1 / -1; flex-direction: row; text-align: left; }
+    .hm-cat.hm-culture .img-ph { width: 56px; aspect-ratio: 1 / 1; }
+    .hm-cat.hm-culture .small { display: block; }
+    .hm-guide { flex-direction: column; align-items: stretch; gap: 8px; }
+    .sec-hd { margin-top: 18px; }
+  }
+</style>
+</head>
+<body>
+<div class="device"><div class="device-scroll">
+  <div id="shell-header"></div>
+
+  <main class="b-main">
+    <!-- ======== 加载中：骨架屏（保留页头） ======== -->
+    <div data-state="loading">
+      <div class="hm-cats"><div class="sk h120"></div><div class="sk h120"></div><div class="sk h120"></div><div class="sk h120"></div></div>
+      <div class="sk h40 mt16"></div>
+      <div class="sk w40 mt24"></div>
+      <div class="grid"><div class="sk" style="height:220px"></div><div class="sk" style="height:220px"></div><div class="sk" style="height:220px"></div><div class="sk" style="height:220px"></div></div>
+    </div>
+    <!-- ======== 加载失败（整页） ======== -->
+    <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">网络或服务异常，请稍后重试</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+
+    <div data-state="normal empty">
+      <!-- 类目入口（REQ-004 规则 1，类目名称 Q-01 已确认）+ 砚文化入口（S4，REQ-015） -->
+      <div class="hm-cats">
+        <a class="hm-cat" href="PG-002-category.html#cat=yan"><div class="img-ph"><span>类目图 · 砚台</span></div><div><b>砚台</b><span class="small">端砚 · 歙砚 · 洮砚 · 澄泥砚</span></div></a>
+        <a class="hm-cat" href="PG-002-category.html#cat=tea"><div class="img-ph"><span>类目图 · 茶盘</span></div><div><b>石茶盘（茶海）</b><span class="small">乌金石 · 端石 · 歙石茶盘</span></div></a>
+        <a class="hm-cat" href="PG-002-category.html#cat=desk"><div class="img-ph"><span>类目图 · 摆件</span></div><div><b>案头摆件</b><span class="small">山子 · 镇纸 · 笔山</span></div></a>
+        <a class="hm-cat hm-culture" href="PG-044-knowledge.html"><div class="img-ph"><span>砚文化</span></div><div><b>砚文化<span class="sprint">S4</span></b><span class="small">坑口、石品、形制、题材寓意，平台知识库注明出处</span></div></a>
+      </div>
+
+      <!-- AI 导购入口（Sprint 1B，REQ-016 规则 1；与右下角悬浮按钮打开同一个面板） -->
+      <div class="hm-guide">
+        <div><b>不知道怎么挑？问问 AI 导购</b><span class="sprint">1B</span>
+          <div class="small sub">讲坑口、石品和题材寓意（以平台审核的知识库为准、附来源），也能按预算和送礼对象推荐</div></div>
+        <button class="btn btn-primary" onclick="BuyerWidgets.guide.open()">问问 AI 导购</button>
+      </div>
+
+      <div data-state="normal">
+        <!-- 孤品精选：最新上架的在售孤品（含已锁定），最多 12 件（REQ-004 规则 1、4） -->
+        <div class="sec-hd"><h2>孤品精选</h2><span class="small weak">一物一图一价 · 按上架时间从新到旧 · 最多 12 件</span></div>
+        <div class="grid" id="g-unique"></div>
+
+        <!-- 新品上架：按上架时间倒序的在售商品，最多 20 件 -->
+        <div class="sec-hd"><h2>新品上架</h2><span class="small weak">按上架时间从新到旧 · 最多 20 件</span></div>
+        <div class="grid" id="g-new"></div>
+        <div class="anno anno-block mt8">展示范围（REQ-004 规则 4）：在售商品、已锁定的孤品（角标「已被拍下」）、已售罄的标准品（角标「已售罄」）；不展示已售出的孤品、已下架 / 违规下架的商品和已冻结店铺的商品（S4）。卡片名称最多 2 行，超出以省略号结尾。原型中商品卡片统一打开 PG-004 样板（按卡片状态直达对应状态）。</div>
+      </div>
+
+      <!-- 空数据：两个模块都没有商品时（模块单独为空时该模块不显示） -->
+      <div class="ps mt16" data-state="empty"><div class="ps-ico">空</div><div class="ps-title">暂无在售商品</div><div class="ps-desc">商家正在上新，可以先问问 AI 导购了解砚台知识</div><div class="ps-actions"><button class="btn btn-primary" onclick="BuyerWidgets.guide.open()">问问 AI 导购</button></div></div>
+    </div>
+  </main>
+
+  <div id="shell-footer"></div>
+</div></div>
+
+<script src="assets/proto.js"></script>
+<script src="assets/buyer-widgets.js"></script>
+<script>
+/* 统一示例商品（ux-spec 6.13 扩充；列表页快照 = G-1 演示前 2026-11-21 14:30，此时蕉叶白已售出不展示，「鱼跃龙门随形砚」为分册补充的「已被拍下」示例）：[名称, 最低价, 类目, 类型(1 孤品 / 0 标准品单价 / 2 标准品多规格), 状态('' 在售 / locked 已锁定 / soldout 已售罄)]，按上架时间从新到旧 */
+var RAW = [
+  ['端溪麻子坑 蝠寿双全随形砚', 6800, 'yan', 1, ''], ['端石 · 卧牛镇纸', 1680, 'desk', 1, ''], ['乌金石 · 云龙随形茶盘', 4600, 'tea', 1, ''],
+  ['歙石 · 金星罗纹门字砚', 280, 'yan', 2, ''], ['端溪坑仔岩 · 青花荷叶砚', 12800, 'yan', 1, ''], ['端石 · 松鹤延年山子', 2980, 'desk', 1, ''],
+  ['端石 · 𠮷羊铭门字砚', 1980, 'yan', 1, ''], ['乌金石 · 荷塘清趣储水茶盘 600×400', 1280, 'tea', 2, ''], ['端石 · 远山笔山', 580, 'desk', 1, ''],
+  ['端石 · 云蝠纹门字砚', 2180, 'yan', 1, ''], ['歙石 · 眉纹抄手砚', 1580, 'yan', 1, ''], ['洮河石 · 绿漪云纹砚', 2360, 'yan', 1, ''],
+  ['端石 · 福禄寿三星摆件', 3380, 'desk', 1, ''], ['澄泥 · 仿汉瓦当砚', 420, 'yan', 0, ''], ['端石 · 鱼跃龙门随形砚', 5200, 'yan', 1, 'locked'],
+  ['乌金石 · 竹韵排水茶盘 800×500', 1680, 'tea', 2, ''], ['端石 · 素面淌池砚（习字款）', 168, 'yan', 2, ''], ['歙石 · 鱼子纹长方砚', 980, 'yan', 1, ''],
+  ['端石 · 石眼荷塘砚', 8600, 'yan', 1, ''], ['端石 · 竹节镇纸（一对）', 260, 'desk', 2, '']
+];
+var DATA = RAW.map(function (r) { return { n: r[0], p: r[1], cat: r[2], u: r[3] === 1, m: r[3] === 2, st: r[4] }; });
+function href(p) {
+  if (p.st === 'locked') return 'PG-004-product-detail.html#state=locked';
+  if (p.st === 'soldout') return 'PG-004-product-detail.html#state=soldout';
+  if (!p.u && p.n.indexOf('金星罗纹') >= 0) return 'PG-004-product-detail.html#state=standard';
+  return 'PG-004-product-detail.html';
+}
+function card(p) {
+  return '<a class="p-card' + (p.st ? ' is-dim' : '') + '" href="' + href(p) + '">' + (p.u ? '<span class="tag tag-dark corner">孤品</span>' : '') +
+    (p.st === 'locked' ? '<span class="tag tag-dark status">已被拍下</span>' : p.st === 'soldout' ? '<span class="tag tag-dark status">已售罄</span>' : '') +
+    '<div class="img-ph"><span>主图</span></div><div class="bd"><div class="nm clamp2">' + Proto.esc(p.n) + '</div><div class="pr">' + Proto.money(p.p) + (p.m ? ' 起' : '') + '</div></div></a>';
+}
+document.getElementById('g-unique').innerHTML = DATA.filter(function (p) { return p.u; }).slice(0, 12).map(card).join('');
+document.getElementById('g-new').innerHTML = DATA.slice(0, 20).map(card).join('');
+
+Proto.init({
+  end: 'buyer',
+  id: 'PG-001', name: '首页', reqs: 'REQ-004；REQ-016（导购入口 1B）；REQ-006（搜索框 S2）；REQ-015（砚文化入口 S4）', sprint: '1A',
+  nav: 'home',
+  states: ['normal', 'loading', 'empty', 'error'],
+  guide: null
+});
+</script>
+</body>
+</html>

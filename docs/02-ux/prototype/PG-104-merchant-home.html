@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PG-104 商家后台首页 — 商家后台原型</title>
+<!-- 分包 C · merchant  V0.1（2026-11-21）。说明见 docs/02-ux/pages/merchant.md「PG-104」。UQ-03：欢迎信息 + 待办计数入口，不做经营报表。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<style>
+  .welcome { display: flex; align-items: center; gap: 16px; }
+  .welcome .img-ph { width: 64px; height: 64px; }
+  .welcome h1 { font-size: 22px; margin: 0 0 4px; }
+  .todo-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .todo { display: block; background: #fff; border: 1px solid var(--c-line); border-radius: var(--radius); padding: 14px 16px; text-decoration: none; min-height: 112px; }
+  .todo:hover { border-color: #000; }
+  .todo .n { font-size: 30px; font-weight: bold; line-height: 1.2; }
+  .todo .lb { font-weight: bold; }
+  .todo .ds { font-size: 12px; color: var(--c-sub); margin-top: 4px; }
+  .todo.zero .n { color: var(--c-weak); }
+</style>
+</head>
+<body>
+<div id="shell-top"></div>
+<nav id="shell-side"></nav>
+
+<main class="a-main">
+  <div data-state="loading"><div class="card"><div class="sk h40 w40"></div><div class="sk w60"></div></div><div class="todo-grid"><div class="sk h120"></div><div class="sk h120"></div><div class="sk h120"></div><div class="sk h120"></div></div></div>
+  <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">请检查网络后重试</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+  <div class="ps" data-state="noauth"><div class="ps-ico">锁</div><div class="ps-title">入驻申请审核通过后开通</div><div class="ps-desc">审核通过前，您只能查看和编辑入驻申请</div><div class="ps-actions"><a class="btn btn-primary" href="PG-103-settle-apply.html">查看入驻申请</a></div></div>
+
+  <div data-state="normal empty">
+    <!-- 欢迎信息：店铺名 + 店铺状态（REQ-002-AC1） -->
+    <div class="card welcome">
+      <div class="img-ph"><span>店铺 Logo</span></div>
+      <div class="grow">
+        <h1>欢迎回来，墨石斋</h1>
+        <div class="row small"><span class="tag" id="shop-tag">营业中</span><span class="sub">商家账号 138****0101</span><span class="sub">客服时间：每日 9:00–21:00</span></div>
+      </div>
+      <span class="ts weak small">数据时点：2026-11-21 14:36:00（G-1 第 7 步之后）</span>
+    </div>
+
+    <!-- 冻结时：冻结原因与记录（REQ-042 规则 2、6.17 商家可见原因） -->
+    <div class="card" id="frozen-card" style="display:none">
+      <div class="card-title">店铺冻结说明<span class="sprint">S4</span></div>
+      <dl class="kv"><dt>店铺状态</dt><dd><span class="tag tag-dark">已冻结</span></dd><dt>冻结原因</dt><dd>店铺介绍冒用「博物馆」名义，待提供证明（平台于 2026-12-10 10:02:16 冻结）</dd><dt>冻结期间可做</dt><dd>处理已有订单的发货、售后，回复已有客服会话和留言，查看结算台账和消息</dd><dt>冻结期间不能</dt><dd>上架商品、发布孤品 / 标准品、提交文化档案、修改店铺信息；平台暂停对本店执行结算（结算记录照常流转）</dd></dl>
+      <div class="section-title">操作记录</div>
+      <table class="tbl"><thead><tr><th style="width:170px">时间</th><th style="width:170px">操作人</th><th style="width:100px">操作</th><th>说明</th></tr></thead>
+        <tbody><tr><td>2026-12-10 10:02:16</td><td>运营管理员（admin）</td><td>冻结店铺</td><td>原因：店铺介绍冒用「博物馆」名义，待提供证明</td></tr></tbody></table>
+    </div>
+
+    <!-- 待办计数入口（UQ-03）：只用已有数据计数，点击进入对应列表 -->
+    <div class="section-title">待办</div>
+    <div class="todo-grid" data-state="normal">
+      <a class="todo" href="PG-120-orders.html#tab=wait"><div class="lb">待发货订单</div><div class="n">3</div><div class="ds">本店「待发货」订单数，与「订单管理」角标一致；其中 1 笔有待处理的退款申请，暂不能发货</div></a>
+      <a class="todo" href="PG-122-aftersales.html#tab=pending"><div class="lb">待处理售后<span class="sprint">S2</span></div><div class="n">1</div><div class="ds">状态为「待商家处理」的售后单；最近截止 2026-11-23 11:30:00（超时系统自动同意）</div></a>
+      <a class="todo" href="PG-113-archives.html#tab=rejected"><div class="lb">已驳回档案</div><div class="n">1</div><div class="ds">状态为「已驳回」的文化档案版本，查看驳回原因后修改并重新提交</div></a>
+      <a class="todo" href="PG-131-messages.html"><div class="lb">未读消息<span class="sprint">S2</span></div><div class="n">5</div><div class="ds">站内消息未读数，与顶栏「消息」角标一致；超过 99 显示「99+」</div></a>
+    </div>
+    <div class="todo-grid" data-state="empty">
+      <a class="todo zero" href="PG-120-orders.html#tab=wait"><div class="lb">待发货订单</div><div class="n">0</div><div class="ds">暂无待发货订单</div></a>
+      <a class="todo zero" href="PG-122-aftersales.html#tab=pending"><div class="lb">待处理售后<span class="sprint">S2</span></div><div class="n">0</div><div class="ds">暂无待处理售后</div></a>
+      <a class="todo zero" href="PG-113-archives.html#tab=rejected"><div class="lb">已驳回档案</div><div class="n">0</div><div class="ds">暂无已驳回档案</div></a>
+      <a class="todo zero" href="PG-131-messages.html"><div class="lb">未读消息<span class="sprint">S2</span></div><div class="n">0</div><div class="ds">暂无未读消息</div></a>
+    </div>
+    <div class="anno anno-block mt8" data-state="empty">空数据：四项计数都为 0 时仍显示入口卡片（数字为 0、弱化显示），不隐藏，便于商家确认「没有待办」。</div>
+    <div class="anno anno-block mt16" data-state="normal">G-1 第 8 步从本页点击<b>左侧菜单「订单管理」</b>进入 PG-120（菜单始终可见，角标 = 待发货数）。待办卡片也可进入，但会带「待发货」筛选；演示脚本按菜单计步。首页不提供经营数据报表（A-05、UQ-03）。</div>
+  </div>
+</main>
+
+<script src="assets/proto.js"></script>
+<script>
+var MS = Proto.mstate();
+Proto.init({
+  end: 'merchant',
+  id: 'PG-104', name: '商家后台首页', reqs: 'REQ-002、REQ-042（冻结说明 S4）', sprint: '1A',
+  nav: 'PG-104',
+  states: [['normal', '正常'], 'loading', ['empty', '空数据（无待办）'], 'error', ['noauth', '无权限（入驻申请人）']],
+  onReady: function () {
+    if (MS === 'applicant') Proto.setState('noauth');
+    if (MS === 'frozen') { document.getElementById('frozen-card').style.display = ''; var t = document.getElementById('shop-tag'); t.textContent = '已冻结'; t.className = 'tag tag-dark'; }
+  }
+});
+</script>
+</body>
+</html>

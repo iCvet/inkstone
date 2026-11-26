@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PG-232 结算批次</title>
+<!-- 分包 D · ops（V0.2）。说明见 docs/02-ux/pages/ops.md「PG-232」。整页 Sprint 2。批次字段见 0.4.1；示例为 S-C 快照（ux-spec 6.13.4、6.13.6）。 -->
+<link rel="stylesheet" href="assets/proto.css">
+<style>
+  .tbl .no { font-family: var(--mono); font-size: 12px; }
+  .tbl .meta { font-size: 12px; color: var(--c-sub); }
+  .tbl tfoot td { font-weight: bold; border-top: 2px solid #000; }
+  .date { width: 140px; }
+  .drawer { width: 640px; }
+</style>
+</head>
+<body>
+<div id="shell-top"></div>
+<nav id="shell-side"></nav>
+
+<main class="a-main">
+  <div class="a-crumb"><a href="PG-202-ops-home.html">首页</a> / <a href="PG-230-settlement.html">结算台账</a> / 结算批次</div>
+  <div class="a-head"><h1>结算批次<span class="sprint">S2</span></h1><a class="btn" href="PG-230-settlement.html#filter=settleable">去结算台账执行结算</a></div>
+  <div class="notice-demo">结算台账仅记账，不发生真实打款</div>
+
+  <div data-state="normal filterempty">
+    <div class="filter-bar">
+      <label>店铺</label><select class="ipt ipt-sm" id="f-shop"><option value="">全部店铺</option><option>墨石斋</option><option>青石居</option><option>端州石艺坊</option></select>
+      <label>执行时间</label><span class="row" style="gap:4px"><input class="ipt date" type="date" id="f-from"> 至 <input class="ipt date" type="date" id="f-to"></span>
+      <label>批次号</label><input class="ipt" style="max-width:200px" id="f-no" maxlength="18" placeholder="PC 开头的批次号">
+      <button class="btn btn-primary" id="btn-q">查询</button><button class="btn" id="btn-r">重置</button>
+      <span class="form-err" id="date-err" style="width:100%">开始日期不能晚于结束日期</span>
+    </div>
+    <div class="summary-bar" id="sum"></div>
+  </div>
+
+  <div class="tbl-wrap" data-state="normal"><table class="tbl">
+    <thead><tr><th>批次号</th><th>店铺</th><th class="num">笔数</th><th class="num">金额（商家应得合计）</th><th>操作人</th><th>执行时间</th><th>打款</th><th>操作</th></tr></thead>
+    <tbody id="rows"></tbody></table></div>
+  <div class="pager" data-state="normal"><span class="weak" id="total"></span><a class="is-disabled">上一页</a><a class="on">1</a><a class="is-disabled">下一页</a></div>
+  <div class="anno anno-block mt8" data-state="normal">快照 S-C（2026-11-30 10:00:01）：3 个批次、5 笔、合计 ¥16,131.00，等于 PG-230「11-30 快照」全部记录的已结算应得（ux-spec 6.13.6）。PC2026113010000001 为墨石斋按店铺批量结算 3 笔（古琴式砚、石眼云月砚、螭龙纹长方砚，REQ-037-AC4 同类场景），G1 记录已取消、不进批次；本次未同时结算青石居。批次在 PG-230 执行结算时按店铺生成（一次勾选多个店铺时生成多个批次，成功提示列出全部批次号，D-Q1、PM-M13）；批次不能撤销或修改（REQ-037 规则 5）。原型中在 PG-230 执行结算后，新批次会出现在这里（本地保存，入口页「复位原型数据」可清除）。汇总按当前筛选，等于明细之和。</div>
+
+  <div data-state="loading"><div class="filter-bar"><div class="sk w60"></div></div><div class="card"><div class="sk h40"></div><div class="sk h40"></div></div></div>
+  <div class="ps" data-state="empty"><div class="ps-ico">空</div><div class="ps-title">暂无结算批次</div><div class="ps-desc">执行结算后会在这里生成批次</div><div class="ps-actions"><a class="btn btn-primary" href="PG-230-settlement.html#filter=settleable">去结算台账</a></div></div>
+  <div class="ps" data-state="filterempty"><div class="ps-ico">空</div><div class="ps-title">没有符合条件的结算批次</div><div class="ps-actions"><button class="btn" onclick="resetF()">重置筛选</button></div></div>
+  <div class="ps" data-state="error"><div class="ps-ico">!</div><div class="ps-title">加载失败</div><div class="ps-desc">网络或服务异常</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">重试</button></div></div>
+  <div class="ps" data-state="noauth"><div class="ps-ico">锁</div><div class="ps-title">登录已过期，请重新登录</div><div class="ps-desc">连续 2 小时没有操作已自动退出，登录后将回到本页</div><div class="ps-actions"><a class="btn btn-primary" href="PG-201-ops-login.html#state=expired&redirect=PG-232-settle-batches.html">重新登录</a></div></div>
+</main>
+
+<!-- PG-232-L1 批次明细抽屉（新增编号） -->
+<div class="ov" id="l1-batch"><div class="mask"></div><div class="drawer">
+  <div class="drawer-hd"><span>批次明细 <span class="small weak">PG-232-L1</span></span><button class="x-btn" data-close>×</button></div>
+  <div class="drawer-bd">
+    <dl class="kv mb16" id="b-kv"></dl>
+    <table class="tbl"><thead><tr><th>结算记录号</th><th>订单号</th><th class="num">结算基数</th><th class="num">佣金</th><th class="num">商家应得</th></tr></thead><tbody id="b-rows"></tbody><tfoot id="b-foot"></tfoot></table>
+    <div class="anno anno-block mt8" id="b-anno"></div>
+  </div>
+  <div class="drawer-ft"><button class="btn" data-close>关闭</button></div>
+</div></div>
+
+<script src="assets/proto.js"></script>
+<script>
+var A = '运营管理员（admin）';
+/* S-C 快照（2026-11-30 10:00:01）的三个批次，与 ux-spec 6.13.6 一致 */
+var BASE = [
+  { no: 'PC2026111910000001', shop: '墨石斋', by: A, time: '2026-11-19 10:00:00', recs: [['JS2026110711302001', '2026103115204001', 380000, 19000, 361000]] },
+  { no: 'PC2026111910000002', shop: '青石居', by: A, time: '2026-11-19 10:00:00', recs: [['JS2026110509153001', '2026102908401501', 128000, 6400, 121600]] },
+  { no: 'PC2026113010000001', shop: '墨石斋', by: A, time: '2026-11-30 10:00:00', recs: [['JS2026111816400801', '2026111014102201', 360000, 18000, 342000], ['JS2026111309401501', '2026110614250801', 560000, 28000, 532000], ['JS2026111120053001', '2026110418221501', 270000, 13500, 256500]] }
+];
+var LIST = [];
+function m(c) { return Proto.money(c / 100); }
+function sum(b, i) { return b.recs.reduce(function (t, r) { return t + r[i]; }, 0); }
+function v(id) { return document.getElementById(id).value.trim(); }
+function load() {
+  var extra = [];
+  ['sa', 'sb', 'sc'].forEach(function (k) { var s = Proto.store('ops.settle.' + k); if (s && s.batches) s.batches.forEach(function (b) { extra.push(Object.assign({ local: true }, b)); }); });
+  LIST = BASE.concat(extra).sort(function (a, b) { return a.time === b.time ? (a.no < b.no ? 1 : -1) : (a.time < b.time ? 1 : -1); });
+}
+function render() {
+  if (Proto.state() !== 'normal' && Proto.state() !== 'filterempty') return;
+  var shop = v('f-shop'), from = v('f-from'), to = v('f-to'), no = v('f-no');
+  var rows = LIST.filter(function (b) { return (!shop || b.shop === shop) && (!from || b.time.slice(0, 10) >= from) && (!to || b.time.slice(0, 10) <= to) && (!no || b.no.indexOf(no) >= 0); });
+  var n = rows.reduce(function (t, b) { return t + b.recs.length; }, 0), amt = rows.reduce(function (t, b) { return t + sum(b, 4); }, 0);
+  document.getElementById('sum').innerHTML = '<div class="it">批次数<b>' + rows.length + '</b></div><div class="it">记录笔数<b>' + n + ' 笔</b></div><div class="it">金额合计（商家应得）<b>' + m(amt) + '</b></div><div class="it small weak">按当前筛选</div>';
+  if (!rows.length) { Proto.setState('filterempty'); return; }
+  if (Proto.state() === 'filterempty') Proto.setState('normal');
+  document.getElementById('rows').innerHTML = rows.map(function (b) {
+    var i = LIST.indexOf(b);
+    return '<tr><td><a class="no" data-b="' + i + '">' + b.no + '</a></td><td>' + b.shop + '</td><td class="num">' + b.recs.length + ' 笔</td><td class="num"><b>' + m(sum(b, 4)) + '</b></td><td>' + b.by + '</td><td class="nowrap">' + b.time + '</td><td><span class="tag tag-dash">演示期未实际打款</span></td><td class="ops"><a data-b="' + i + '">明细</a></td></tr>';
+  }).join('');
+  document.getElementById('total').textContent = '共 ' + rows.length + ' 条';
+}
+function openB(b) {
+  document.getElementById('b-kv').innerHTML = '<dt>批次号</dt><dd class="mono">' + b.no + '</dd><dt>店铺</dt><dd>' + b.shop + '</dd><dt>笔数 / 金额</dt><dd>' + b.recs.length + ' 笔 · ' + m(sum(b, 4)) + '</dd><dt>执行时间</dt><dd>' + b.time + '</dd><dt>操作人</dt><dd>' + b.by + '</dd><dt>打款</dt><dd><span class="tag tag-dash">演示期未实际打款</span></dd>';
+  document.getElementById('b-rows').innerHTML = b.recs.map(function (r) { return '<tr><td><a class="mono" href="PG-231-settlement-detail.html#state=gq-settled">' + r[0] + '</a></td><td class="mono">' + r[1] + '</td><td class="num">' + m(r[2]) + '</td><td class="num">' + m(r[3]) + '</td><td class="num">' + m(r[4]) + '</td></tr>'; }).join('');
+  document.getElementById('b-foot').innerHTML = '<tr><td colspan="2">合计（= 批次金额）</td><td class="num">' + m(sum(b, 2)) + '</td><td class="num">' + m(sum(b, 3)) + '</td><td class="num">' + m(sum(b, 4)) + '</td></tr>';
+  document.getElementById('b-anno').textContent = (b.local ? '此批次是在本原型 PG-230 中执行结算生成的（本地保存）。' : '') + '批次不能撤销，也不能修改；记录号进入 PG-231（原型以古琴式砚记录的「已结算」状态演示）。';
+  Proto.open('l1-batch');
+}
+function check() { var bad = v('f-from') && v('f-to') && v('f-from') > v('f-to'); document.getElementById('date-err').style.display = bad ? 'block' : 'none'; return !bad; }
+function resetF() { ['f-shop', 'f-from', 'f-to', 'f-no'].forEach(function (id) { document.getElementById(id).value = ''; }); check(); Proto.setState('normal'); render(); }
+document.getElementById('btn-q').addEventListener('click', function () { if (!check()) return; Proto.setState('normal'); render(); });
+document.getElementById('btn-r').addEventListener('click', resetF);
+document.addEventListener('click', function (e) { var a = e.target.closest('[data-b]'); if (a) openB(LIST[+a.getAttribute('data-b')]); });
+load();
+Proto.init({
+  end: 'ops',
+  id: 'PG-232', name: '结算批次', reqs: 'REQ-037', sprint: 'S2',
+  nav: 'PG-232',
+  states: ['normal', 'loading', ['empty', '空数据'], ['filterempty', '筛选无结果'], ['error', '加载失败'], 'noauth'],
+  onState: function (s) { if (s === 'normal') setTimeout(render, 0); },
+  onReady: function () {
+    render();
+    var p = Proto.param('batch'); if (!p) return;
+    var b = LIST.filter(function (x) { return x.no === p; })[0];
+    if (b) openB(b); else Proto.toast('批次不存在', 'err');
+  }
+});
+</script>
+</body>
+</html>
