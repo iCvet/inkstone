@@ -1,0 +1,313 @@
+# 编码规范 — 砚台文化电商平台（Java 21 + Spring Boot 4.1 + MyBatis-Plus + MySQL 8.4 + Redis 8 + RabbitMQ 4 / Vue 3 + TypeScript + Vite / Electron）
+
+## 文档信息
+| 项目 | 内容 |
+|---|---|
+| 版本 | V1.0 |
+| 状态 | 已评审 |
+| 负责角色 | 架构师 |
+| 依据 | 概要设计 architecture.md V0.5、数据库设计 database.md V0.5、接口设计 api.md V0.4、技术评审记录 reviews/design-review-v0.4.md、变更单 CHG-002 第 4.1 节、用户 2026-11-25 选型决策 |
+| 更新日期 | 2026-11-28 |
+
+## 修订记录
+| 版本 | 日期 | 修订内容 | 修订人 | 关联变更 |
+|---|---|---|---|---|
+| V0.1 | 2026-11-25 | 初稿：通用原则（含 CHG-002 的 3 条通用规则）、命名、前后端分层职责与模块依赖、异常与日志、数据库访问与事务、接口实现、业务规则实现约定、测试规范（含 CHG-002 36 种组合表驱动测试）、质量工具与命令、依赖管理、安全编码清单 | 架构师 | CHG-002（要点 0-1、1-5、2-3、3-1） |
+| V0.2 | 2026-11-25 | 按用户 2026-11-25 选型决策修订（引入 Redis 7.4 与 RabbitMQ 4）：通用原则增加第 8 条「数据库为准」；命名增加消费者、事件类型、RabbitMQ 对象、Redis 键；分层增加 consumer 入口与「业务模块不直接使用 RedisTemplate / RabbitTemplate」；5.6 可靠副作用改为事务外发表；第 7 节拆为 7.1 业务规则、新增 7.2 Redis 使用规范、7.3 消息与事件规范；测试增加 Testcontainers Redis / RabbitMQ 与事件、降级必测场景；依赖与安全清单同步 | 架构师 | — |
+| V0.3 | 2026-11-26 | 按用户 2026-11-26 决策（Q-10）把 Redis 版本由 7.4 改为 8.x：标题、8.1 集成测试容器、第 10 节依赖清单中的 Redis 镜像；其余规范不变 | 架构师 | — |
+| V0.4 | 2026-11-28 | 处理技术评审意见（design-review-v0.4）：5-3 标准品扣减带商品在售与价格条件（TL-A08、PM-D07）；5-4 全局加锁顺序与支付结果处理顺序（TL-A01 / B01）；5-10 扫描写法改为无锁取 ID + 逐条 SKIP LOCKED（TL-A02）；5-11 / 6-9 Clock 截断到秒（TL-A05）；5-15 outbox 租约投递（TL-A06）；2 节接口字段与列名同名（TL-B04）；3.1 common 鉴权经 `SessionResolver` 端口（TL-A13）；6-1 幂等占位可前置（TL-B09）；8.3 补并发与种子必测场景；第 10 节依赖按 Spring Boot 4 / Testcontainers 2 的实际坐标更正（TL-A10）；TL-A15 过期表述更正 | 架构师 | design-review-v0.4 |
+| V1.0 | 2026-11-28 | 技术评审通过（用户终审），状态改为「已评审」；评审记录 reviews/design-review-v0.4.md | 项目经理 | — |
+
+---
+
+## 1. 通用原则
+1. **可读性优先**：代码给人读；一个方法只做一件事，超过 60 行先考虑拆分。
+2. **注释只写「为什么」**，不写「做了什么」；引用规则来源时写需求编号，如 `// REQ-034 规则 3：发货前退款孤品只能选「其他」`。
+3. **满足需求的最简单实现**：不为不存在的需求预留扩展点；需要扩展时走设计澄清。
+4. **规则集中**：同一条业务规则只在一处实现（domain 的纯函数或常量），页面、接口、定时任务都调用它。
+5. 以下三条是**硬性规则**（CHG-002 要点 0-1），代码评审逐条检查：
+   - **R1 枚举类入参一律在服务端做白名单校验**，不信任页面上的选项。
+   - **R2 业务校验先于一切副作用**（外部调用、加锁、库存、计数、消息、推送）；校验不通过时不得留下任何副作用。
+   - **R3 用户看到的错误提示由错误码映射到统一文案**；测试按错误码判定，不按文案字面判定。
+6. **身份只取自登录态**：任何接口、任何导购逻辑都不采信请求体或对话中的用户标识（NFR-007、REQ-021 规则 2）。
+7. **时间只取自注入的 `Clock`**，金额只用 `BigDecimal`，长度只按 Unicode 码点（第 7 节）。
+8. **数据库是业务状态的唯一来源**：一致性只靠数据库事务、行锁、条件更新、唯一约束；Redis 只做缓存、限流、共享计数与易失广播，RabbitMQ 只承载已提交事务的异步副作用。任何功能都不得因为 Redis 或 RabbitMQ 不可用而写出错误数据（architecture.md 3.9）。
+
+---
+
+## 2. 命名规范
+| 对象 | 规则 | 示例 |
+|---|---|---|
+| Java 包 | 全小写，`com.inkstone.<模块>.<层>` | `com.inkstone.trade.service` |
+| 实体类 | 表名去掉模块前缀后的 PascalCase | `trd_order` → `Order`；`as_aftersale` → `Aftersale`；`shop` → `Shop` |
+| 枚举类 | 业务名 + 含义，值为 database.md 第 5 节编码 | `OrderStatus.PENDING_PAYMENT`、`AftersaleReason.SEVEN_DAYS` |
+| Controller | `{端}{资源}Controller`，端为 Buyer / Merchant / Ops / Callback | `BuyerOrderController`、`OpsSettlementController`、`PaymentCallbackController` |
+| Service | `{资源}{用例}Service`，按用例拆分，不做万能 Service | `OrderSubmitService`、`OrderCancelService`、`AftersaleApplyService` |
+| 监听端口 | `{对象}{事件}Listener` / `{对象}Guard`，放在下层模块的 `port/` | `OrderLifecycleListener`、`OrderPaymentGuard` |
+| Mapper | `{实体}Mapper`；XML 放 `resources/mapper/<模块>/` | `OrderMapper`、`mapper/trade/OrderMapper.xml` |
+| DTO | 请求 `{动作}{资源}Request`，响应 `{资源}{视图}Response` | `CancelOrderRequest`、`OrderDetailResponse` |
+| 方法 | 小驼峰，动词开头；查询 `get/find/list/count`，状态变更用业务动词 | `cancelByBuyer`、`markPaid`、`listSettleable` |
+| 变量 / 字段 | 小驼峰；布尔用 `is/has/can` 前缀并用包装类型 `Boolean`（映射 `is_` 列） | `isDefault`、`hasActiveAftersale` |
+| 常量 | `UPPER_SNAKE_CASE` | `MAX_ADDRESS_COUNT = 20` |
+| 错误码 | `ErrorCode` 枚举常量 = 模块 + 含义，值见 api.md 第 2 节 | `TRADE_CANCEL_REASON_REQUIRED(18001)` |
+| 测试类 | 单元 `XxxTest`，集成 `XxxIT`，架构 `XxxArchTest` | `AftersaleReasonPolicyTest`、`OrderSubmitConcurrencyIT` |
+| MQ 消费者 | `{处理内容}Consumer`，放模块的 `consumer/` 目录 | `NoticeEventConsumer`、`RefundRequestedConsumer` |
+| 事件类型 | `{聚合}.{事件}`，小写下划线，值见 database.md 5.19；Java 常量放 `common/event/EventTypes` | `order.paid`、`aftersale.status_changed` |
+| RabbitMQ 对象 | 交换机 / 队列 `inkstone.<名称>`，死信 `inkstone.<队列>.dlq` | `inkstone.events`、`inkstone.notice` |
+| Redis 键 | `ink:{env}:{模块}:{用途}:{标识}`，常量集中在 `common/redis/RedisKeys` | `ink:demo:guide:rl:user:123` |
+| 测试方法 | 英文小驼峰描述行为 + `@DisplayName` 写中文并带验收编号 | `@DisplayName("REQ-029-AC7 原因不在白名单时不取消、不调用通道")` |
+| 前端文件 / 目录 | 目录 kebab-case；Vue 组件 PascalCase；页面组件以 `Page` 结尾 | `pages/order/OrderDetailPage.vue`、`components/OrderCard.vue` |
+| 前端路由 | 路由 `name` 用 PascalCase，`meta.pageId` 写 PG 编号 | `{ name: 'OrderDetail', meta: { pageId: 'PG-021' } }` |
+| 组合式函数 / Store | `useXxx`；Pinia store 文件名为业务名 | `useCountdown.ts`、`stores/cart.ts` → `useCartStore` |
+| 前端接口函数 | 动词 + 资源，放 `packages/shared/src/api/<分组>.ts` | `cancelOrder()`、`listOrders()` |
+| TS 类型 | PascalCase；**接口类型字段保持 snake_case**，与契约一致，不做命名转换 | `interface OrderDetail { order_no: string; pay_deadline: string }` |
+| CSS 类名 | kebab-case；状态类 `is-xxx` | `.order-card`、`.is-red` |
+| 数据库对象 | 见 database.md 1.2 | — |
+| 接口路径 | 见 api.md 1.1 | — |
+| 接口字段 | **与数据库列名同名**（TL-B04，以库为准）；只在接口出现的派生值写清计算方法、不落库 | `cs_hours`、`buyer_remark`、`settle_base_amount`、`is_ever_ordered` |
+| 资源主键 | 响应中写 `<资源>_id`；店铺对象统一为 `ShopBrief`（api.md 1.4） | `order_id`、`shop: {shop_id, shop_name}` |
+| Git 分支与提交 | 见 CLAUDE.md「Git 规范」 | `feature/T-012-order-cancel` |
+
+---
+
+## 3. 分层职责
+
+### 3.1 后端
+| 层 | 职责 | 可以 | 不可以 |
+|---|---|---|---|
+| controller | 接收请求、格式校验、取当前身份、调用 service、组装响应 | Bean Validation 注解；调用**本模块** service；返回统一响应 | 写业务规则；访问 mapper；开事务；调用其他模块；捕获异常吞掉 |
+| consumer | RabbitMQ 消费入口：解析消息信封、调用本模块 service、处理成功后确认 | 调用**本模块** service；日志记录 `event_id` | 写业务规则；访问 mapper；吞掉异常后照常确认（失败必须抛出以便重投 / 进死信） |
+| service | 用例编排与事务边界；业务校验；调用 domain 规则；读写本模块 mapper；调用下层模块 service 与 integration 端口 | `@Transactional`；条件更新与行锁；在事务内经 `EventPublisher` 发布事件；经 `common/redis` 接口使用缓存、限流、幂等键；调用下层模块 service | 调用上层模块（只能通过下层定义的监听端口反向通知）；直接使用其他模块的 mapper 或实体写库；在持有行锁的事务里调用外部服务 |
+| domain | 实体、枚举、状态转换表、纯规则函数（原因矩阵、佣金计算、截止时刻计算、可申请判定） | 纯 Java；被单元测试直接覆盖 | 依赖 Spring、mapper、integration；读系统时间（时间由参数传入） |
+| mapper | 数据访问（MyBatis-Plus + XML） | 参数化 SQL；条件更新返回影响行数 | 业务判断；`${}` 拼接用户输入 |
+| dto | 请求 / 响应对象 | 校验注解、脱敏注解 | 暴露实体内部字段（密码哈希、令牌摘要等） |
+| integration | 外部能力端口与适配器 | HTTP 调用、验签、报文转换、超时与重试 | 业务规则；访问业务表 |
+| scheduler | 定时触发扫描任务 | 调用各模块 service 的到期处理方法 | 写业务逻辑 |
+| common | 横切工具（鉴权拦截器经 common 定义的 `SessionResolver` 端口查询会话，由 account 实现，TL-A13）；`common/event`（事务外发表与投递）、`common/redis`（Redis 能力接口与降级实现）是业务代码使用 RabbitMQ 与 Redis 的**唯一入口** | 被所有层使用 | 依赖任何业务模块 |
+
+**模块依赖方向**（architecture.md 3.2）：`guide → cs → supervise → settlement → aftersale → fulfillment → payment → trade → cart → catalog → knowledge → culture → product → shop → account → message → system → integration / common`，只允许左侧调用右侧；下层需要通知上层时由下层定义监听端口、上层实现。**只读查询例外**：列表、搜索、台账汇总、监管筛选可以在本模块 mapper XML 中 JOIN 下层模块的表（只读）；写操作与业务判定必须经所属模块 service（代码评审检查）。**业务模块不得直接注入 `RedisTemplate`、`StringRedisTemplate`、`RabbitTemplate`**，只能使用 `common/redis` 与 `common/event` 的接口。以上分层与依赖规则由 `backend/src/test/java/com/inkstone/architecture/` 下的 ArchUnit 测试强制执行，违反即构建失败。
+
+### 3.2 前端
+| 层 | 职责 | 可以 | 不可以 |
+|---|---|---|---|
+| pages | 路由级页面：取数、组合组件、处理页面四态（ux-spec 6.12） | 调用 shared 的 api 函数与 store | 写业务资格判定（以接口返回的 `can_xxx` / `xxx_disabled_reason` 为准）；硬编码错误文案 |
+| components | 展示与交互组件，通过 props / emits 通信 | 调用 composables | 直接调用接口 |
+| composables | 可复用逻辑：倒计时（基于 `server_time`）、上传、SSE、码点计数、防重复点击 | 调用 shared 工具 | 持有全局状态 |
+| stores（Pinia） | 跨页面状态：当前用户、购物车角标、导购面板、未读数 | 调用 api | 缓存需要实时性的数据（价格、库存、订单状态） |
+| packages/shared | 接口客户端、类型、错误码映射、枚举中文名、金额 / 时间 / 脱敏格式化、WS / SSE 客户端 | 被三个应用与 desktop 引用 | 依赖任何应用或 UI 组件库 |
+| apps/desktop | Electron 主进程与预加载脚本 | 窗口、托盘、通知、外链、本地设置 | 业务逻辑；向页面暴露 Node 能力（只通过白名单 API） |
+
+---
+
+## 4. 异常处理与日志
+
+### 4.1 异常
+- 业务拒绝统一抛 `BizException(ErrorCode code, Object... args)`；`ErrorCode` 枚举持有错误码、HTTP 状态和文案模板，是文案的唯一来源（R3）。
+- 参数格式错误由 Bean Validation 产生，全局处理器转为 40001 + `errors[]`。
+- 外部能力失败（超时、不可用、验签失败）由适配器抛 `ExternalServiceException`，service 转为本模块 `MM5xx` 码；**不向用户暴露外部报文**。
+- 全局异常处理器（`common/web`）：业务异常 → 对应码；未预期异常 → 50000，记录 ERROR 日志与完整堆栈，响应不含堆栈和内部信息。
+- 禁止：捕获后吞掉（`catch (Exception e) {}`）；用异常做正常流程控制；在 controller 里 try-catch 业务异常。
+- 条件更新影响 0 行时，抛本模块「已被处理 / 状态已变化」码（`MM409` 或 `MM410～499`），不要静默成功。
+
+### 4.2 日志
+| 级别 | 用于 |
+|---|---|
+| ERROR | 未预期异常；外部调用最终失败；数据不一致（如通知金额异常已转退回仍要报警） |
+| WARN | 可疑但已处理的情况：越权尝试（返回不存在）、验签失败、限流触发、预算触顶、重复通知 |
+| INFO | 关键状态变更（订单号 + 原状态 → 新状态）、扫描任务批次结果、外部调用摘要（渠道、单号、耗时、结果码） |
+| DEBUG | 仅 dev profile：SQL、请求参数摘要 |
+- 用 SLF4J 占位符（`log.info("order {} cancelled, reason={}", orderNo, reason)`），不拼字符串。
+- 每行自动带 `request_id`、端、账号 ID（MDC，由拦截器设置；扫描任务设置 `job=<任务名>`）。
+- **禁止写入日志**：密码与密码哈希、会话令牌、验证码、API Key、支付宝私钥与报文签名、完整手机号（必须脱敏为 `138****0001`）、完整收货地址、身份证与收款账户信息、导购提问与回答全文（这些按 NFR-009 存数据库，不进应用日志）。
+- 审计留痕（NFR-014）写 `sys_operation_log`，不靠应用日志。
+
+---
+
+## 5. 数据库访问与事务
+1. **SQL 写法**：简单单表 CRUD 用 MyBatis-Plus Lambda 条件构造器；多表、汇总、监管筛选、搜索写 XML。XML 中列出字段名，不用 `SELECT *`。
+2. **参数化**：一律 `#{}`；`${}` 只允许用于排序字段，且值必须来自代码内白名单映射（如 `sort=price_asc` → `min_price ASC`）。
+3. **状态变更必须是条件更新**并检查影响行数：
+   ```java
+   int n = orderMapper.updateStatus(orderId, OrderStatus.PENDING_PAYMENT, OrderStatus.CANCELLED, ...);
+   if (n == 0) throw new BizException(ErrorCode.TRADE_ORDER_STATUS_CHANGED);
+   ```
+   库存扣减**同时校验商品在售与价格**（TL-A08、PM-D07）：
+   ```sql
+   UPDATE prd_sku s JOIN prd_product p ON p.id = s.product_id
+      SET s.stock = s.stock - #{qty}
+    WHERE s.id = #{skuId} AND s.stock >= #{qty} AND s.price = #{expectedPrice} AND p.status = 'ON_SALE'
+   ```
+   孤品锁定：`UPDATE prd_product SET status = 'LOCKED' WHERE id = #{id} AND status = 'ON_SALE'`，并在同一事务复核其唯一 SKU 价格 = 期望价格。影响 0 行时再查一次以区分「库存不足 / 价格已变化 / 已下架」返回对应码。禁止「先查后改」不带条件。
+4. **全局加锁顺序**（TL-A01 / B01，全部模块必须遵守）：**确认订单令牌 → 买家 → 订单（ID 升序）→ 支付单（ID 升序）→ 售后单 → 结算记录 → 商品 / SKU（ID 升序）**。一个事务只能按此顺序向后加锁，不得回头锁前面的对象；需要的对象未知时先**无锁**读出 ID 再按序加锁。影响订单及其售后 / 结算的写操作都先锁订单行（订单聚合锁）。
+   - **支付结果统一处理**（通知、模拟结果、主动查询、取消前确认已付款）：先无锁读 `pay_payment` 与 `pay_payment_order` 取订单 ID → 事务内按 ID 升序锁订单 → 锁支付单 → 复核支付单与订单状态 → 查重 / 判定 / 落库（database.md 4.37）。
+   - **发起支付、取消、超时取消**：锁订单 → 锁支付单（使旧支付单失效）→ 释放库存。
+   - **确认收货与申请售后**：都先锁订单，锁内复核「无进行中售后 / 订单仍为已发货或在售后期内」，二者串行。
+5. **事务边界**：`@Transactional(rollbackFor = Exception.class)` 只加在 service 的 public 方法上；事务内只做本地数据库操作；外部调用（支付通道、大模型、文件存储）放在事务之外，调用后再开短事务复核状态并落库。
+6. **事务后副作用**：需要可靠完成的副作用（站内消息、桌面通知事件、退款执行、向量生成）一律在**业务事务内**调用 `EventPublisher.publish(...)` 写事务外发表，由投递器经 RabbitMQ 送达消费者（7.3）；禁止在事务提交后直接调用 RabbitMQ 或外部服务来完成这类副作用。只要求「尽力而为」的易失通知（WebSocket 推送、知识库刷新广播）用 `@TransactionalEventListener(phase = AFTER_COMMIT)` 经 Redis Pub/Sub 发出。退款与向量另有扫描补偿任务兜底（architecture.md 3.5）。
+7. **监听端口在事务内同步调用**：如订单完成时生成结算记录、退款成功时冲减结算，与主操作同一事务。
+8. **禁止循环内查询**：批量场景用 `IN` 一次查询再在内存组装；列表接口检查 N+1。
+9. **分页**：统一用 MyBatis-Plus 分页插件；`page_size` 上限 50；大表列表必须命中索引（评审时说明用到的索引）。
+10. **扫描任务查询**（TL-A02）：① 无锁取到期 ID：`SELECT id … WHERE status = ? AND xxx_deadline <= ? ORDER BY xxx_deadline LIMIT 100`；② 每个 ID 在**独立短事务**中按全局加锁顺序加锁，被加锁对象用 `… WHERE id = ? AND status = ? AND xxx_deadline <= ? FOR UPDATE SKIP LOCKED` 复核，取不到即已被他人处理，跳过；③ 需要外部调用的任务（取消前向通道确认、退款、补查）先在事务外调用，再开短事务复核落库。禁止「一个事务锁住整批再逐条处理」。
+11. **时间字段**：由应用用 `Clock` 显式赋值（MyBatis-Plus `MetaObjectHandler` 填充 `created_at` / `updated_at`）；禁止在 SQL 中用 `NOW()` 参与业务判定（测试无法控制时间）。注入的 `Clock` **截断到秒**（`Clock.tick(Clock.system(ZoneId.of("Asia/Shanghai")), Duration.ofSeconds(1))`，测试用可推进的整秒时钟），所有写库时刻与截止判定都是整秒，避免 `DATETIME(0)` 对毫秒四舍五入进位（TL-A05）。
+12. **JSON 列**：用 MyBatis-Plus `JacksonTypeHandler` 映射为强类型对象，不在业务代码里手工解析字符串。
+13. **禁止物理删除**的表（database.md 1.3）不写 `DELETE` 语句；允许删除的表按其约定（软删除 `deleted_at` 或保留期清理）。
+14. **迁移脚本**：Flyway `V{yyyyMMddHHmm}__{英文短描述}.sql`；已合入 develop 的脚本不得修改，修正一律新建脚本；每个改表的迁移同步更新 `docs/03-design/schema.sql` 与 database.md（走设计澄清）；DDL 必须带字段注释与 CHECK / 唯一约束。
+15. **事务外发表投递**（TL-A06）：投递器用租约方式——短事务 `SELECT … WHERE status = 'PENDING' AND next_attempt_at <= ? LIMIT 100 FOR UPDATE SKIP LOCKED`，把 `next_attempt_at` 设为 now + 30 秒（租约）后提交；**事务外**发布并等待发布确认；成功后 `UPDATE … SET status = 'SENT' WHERE id = ? AND status = 'PENDING'`，失败则按退避更新 `next_attempt_at`。租约到期仍未确认的事件会被再次投递，消费者必须幂等（7.3）。
+
+---
+
+## 6. 接口实现
+1. **校验顺序**（R2，api.md 1.9）：认证与端 → 参数格式与枚举白名单 → 归属 → 状态与业务规则（按分册列出的顺序）→ 幂等 → 外部调用 → 写入与副作用。`Idempotency-Key` 占位不是副作用，**可以前置**到归属校验之后、业务校验之前（TL-B09），业务校验失败时删除占位。归属校验先无锁查询，通过后再按全局加锁顺序加锁复核。
+   - 例 1（REQ-029，CHG-002 要点 2-3）：买家取消订单时，取消原因校验必须在加锁、向支付通道确认、关闭支付单、释放库存之前完成；原因无效返回 18001。
+   - 例 2（REQ-034，CHG-002 要点 1-3）：售后原因校验排在凭证、金额、件数校验之前；原因不在可选范围时「先按订单状态分支」：待发货 → 21002，已发货 / 已完成的孤品 → 21001。
+2. **枚举白名单**（R1）：枚举入参用 `String` 接收后由 `XxxEnum.fromCode()` 严格转换（未知值抛参数错误），或在 service 用明确的允许集合校验（如买家取消原因只允许 `BUYER_NOT_WANTED` / `BUYER_WRONG_INFO` / `BUYER_OTHER`）；不要依赖 Jackson 对未知值的默认行为。
+3. **页面与服务端同一份规则**：可选项、可用按钮由服务端计算后返回（如售后可选类型与原因由 domain 中的同一个纯函数计算，提交校验也调用它，CHG-002 要点 1-2），前端只渲染。
+4. **归属**：查询带 `buyer_id` / `shop_id` 条件，查不到抛本模块 `MM404`；不要先查出来再比较归属（避免时序差异泄露存在性）。
+5. **统一响应**：controller 返回业务对象，由统一响应包装器包成 `{code, message, data, request_id, server_time}`；不在 controller 手工拼。
+6. **错误码**（R3）：只抛 `ErrorCode` 中已登记的码；新增码先在对应分册的错误码表登记（api.md 2.3 的模块段）。前端用 shared 包的 `getErrorMessage(code, data)` 显示，服务端 `message` 作为兜底。
+7. **分页**：入参 `page`、`page_size` 用公共 `PageQuery`；越界页返回最后一页（api.md 1.5）。
+8. **金额**：入参字符串转 `BigDecimal` 后校验范围与小数位；出参序列化为两位小数字符串（全局 Jackson 配置）。
+9. **时间**：出参 `OffsetDateTime`（+08:00）；截止判定统一调用 `common/time` 的 `Deadlines.isExpired(deadline, now)`（`now >= deadline` 即到期，`now` 取自截断到秒的 `Clock`）。截止时刻之后的人工操作按已到期返回对应码（如 19410「支付时间已到」、21013 / 21014、18409），自动处理以扫描器为准。
+10. **脱敏**：响应字段用脱敏注解（如 `@Masked(PHONE)`）并由组装层按端与订单状态决定是否脱敏（api.md 1.13）；禁止在前端做脱敏。
+11. **幂等**：按 api.md 1.8；创建类接口在分册写明幂等依据。
+12. **游客接口**：买家端接口默认需要登录，游客可用的接口显式加 `@GuestAllowed`，代码评审核对与 PRD 第 3 章权限矩阵一致。
+
+---
+
+## 7. 业务规则实现约定
+
+### 7.1 业务规则
+| 主题 | 约定 |
+|---|---|
+| 状态机 | 每个状态字段在 domain 有一张「允许的转换」表（与 PRD 4.2 一致），service 变更状态前调用 `XxxStatus.canTransit(from, to)`；单元测试覆盖全部允许与不允许的转换 |
+| 截止时刻 | 计时开始时按当时参数值算出截止时刻写库；读参数用 `ParamService`（带缓存）；参数修改不回写已有截止时刻 |
+| 金额 | 只用 `BigDecimal`，构造用字符串（`new BigDecimal("6800.00")`）；比较用 `compareTo`；佣金 `base.multiply(rate).divide(HUNDRED, 2, RoundingMode.HALF_UP)`；禁止 `double` / `float` 表示金额（ArchUnit 检查金额字段类型） |
+| 汇总 | 台账汇总用 SQL `SUM` 在同一筛选条件下计算，不在内存累加分页结果（NFR-015） |
+| 长度 | 字数校验用 `common/text` 的码点长度（`str.codePointCount(0, str.length())`）；前端用 shared 的码点计数，不直接用 `maxlength`（它按 UTF-16 计，扩展区汉字算 2） |
+| 编号 | 业务编号只能通过 `BizNoGenerator` 生成（database.md 第 6 节）；结算记录号用订单完成时刻作时间基准 |
+| 七天无理由 | 只看商品类型 / 订单快照中的属性，不读商品描述（REQ-005 规则 6、REQ-017 规则 9） |
+| 售后原因矩阵 | `AftersaleReasonPolicy.allowedReasons(orderStatus, productType)` 纯函数 + 集中常量，不入库、不可配置（CHG-002 要点 1-1）；发货前退款的行为一律看 `is_before_shipment` 标记，不从原因推断 |
+| P-17 计数 | 取该订单商品下的售后单行数；校验不通过时不插入行，自然不计入（CHG-002 要点 1-4） |
+| 外部能力 | 业务代码只依赖 `integration` 的端口接口；不得出现 `if (channel == ALIPAY)` 式分支（渠道差异在适配器内） |
+| 导购提示词 | 放 `resources/prompts/guide/v{n}/`；任何修改都新建版本目录并更新配置中的版本号（5.5 通用判定规则第 2 项的版本锁定）；固定表述（「暂无相关记载」「我不提供投资建议和价值预测」等）定义为常量并在提示词中引用 |
+| 导购数据 | 商家 / 买家文本、知识库内容只进入带分隔符的数据块；来源与卡片只能由服务端按引用编号组装，模型输出的编号不在数据块内的一律丢弃；**不做运行时关键词拦截或替换**（CHG-002 要点 3-1）；判定词表只存在于 `tests/guide-eval` |
+| 推送与消息 | 可靠副作用经事务外发表；易失推送在事务提交后经 Redis Pub/Sub；事件类型、站内消息事件编码、推送 type 用 database.md 5.19 / 5.14、api.md 1.11 中的值 |
+
+### 7.2 Redis 使用规范
+1. **只放可丢失、可重建的数据**：会话缓存（≤ 60 秒）、参数缓存、限流计数、幂等键、发号、在线状态、Pub/Sub 广播、桌面通知合并、预算汇总缓存。不得把只存在于 Redis 的数据当作业务事实（例如不能用 Redis 计数代替数据库中的待支付订单数、库存或 P-17 次数）。
+2. **每个键都设过期时间**；键名用 `RedisKeys` 常量生成，格式 `ink:{env}:{模块}:{用途}:{标识}`。
+3. **原子性用 Lua 脚本**（滑动窗口限流、幂等占位）；禁止 `KEYS`；不在业务请求路径上用 `SCAN` 大范围遍历。
+4. **不用 Redis 分布式锁**保护业务一致性；并发控制只用数据库（第 5 节）。
+5. **每项能力都要有降级实现**：`common/redis` 中的接口（`RateLimiter`、`IdempotencyStore`、`BizNoGenerator`、`PresenceRegistry`、`PushBroadcaster`、`SessionCache` 等）各有 Redis 实现与进程内实现；连接失败时自动切换并记录 WARN。新增 Redis 用法必须同时提供降级实现与对应测试。
+6. **缓存一致性**：先写数据库，事务提交后删除缓存键（不在事务中写缓存）；读缓存未命中时查库回填。
+
+### 7.3 消息与事件规范（RabbitMQ）
+1. **发布只经事务外发表**：在业务事务内调用 `EventPublisher.publish(eventType, aggregateType, aggregateId, payload)`；不得在业务代码中直接发送 RabbitMQ 消息。事务回滚则事件不存在。
+2. **事件类型**只能使用 database.md 5.19 登记的值；新增事件先在 5.19 登记（走设计澄清）。
+3. **载荷最小化**：只放标识与渲染所需的少量快照；不放完整手机号、地址、令牌；载荷类定义为不可变 record，字段 snake_case 序列化。
+4. **消费者必须幂等**（至少一次投递）：按业务唯一键（如 `msg_notice` 的「事件 ID + 接收方」）或条件更新（如只处理「处理中」的退款请求）实现；不设通用消费记录表。
+5. **确认时机**：消费处理事务提交后再 `ack`；处理失败抛出异常让消息重投，超过 `delivery-limit` 进入死信队列；可预期的「业务已处理」情况（如退款请求已不是处理中）直接确认，不抛异常。
+6. **不依赖消息顺序**：消费者每次以数据库当前状态为准作判断。
+7. 消费者里调用外部服务（支付通道、大模型）时，遵守「外部调用不放在持有行锁的事务内」（第 5 节第 5 条）。
+8. 交换机、队列、绑定由应用以 `Declarables` 声明，名称常量集中在 `common/event`；不手工在管理界面创建。
+
+---
+
+## 8. 测试规范
+
+### 8.1 框架与目录
+| 范围 | 框架 | 目录 | 负责 |
+|---|---|---|---|
+| 后端单元测试 | JUnit Jupiter（随 Boot）、Mockito 5、AssertJ | `backend/src/test/java/com/inkstone/<模块>/`，类名 `XxxTest` | 后端开发 |
+| 后端集成测试 | Spring Boot Test + Testcontainers（MySQL 8.4、Redis 8、RabbitMQ 4）；数据库可用 `-Dinkstone.it.db=local` 改用本机 `inkstone_test` 库（architecture.md 附录 8.2） | 同上，类名 `XxxIT`（Maven Failsafe 在 `verify` 阶段运行） | 后端开发 |
+| 架构测试 | ArchUnit | `backend/src/test/java/com/inkstone/architecture/` | 架构师定义，后端维护 |
+| 前端单元 / 组件测试 | Vitest + @vue/test-utils | 与源码同目录 `*.spec.ts` | 前端开发 |
+| 接口 / E2E / 性能 / 导购评测 | Playwright（TypeScript）；导购评测见 architecture.md 3.6 | `tests/api`、`tests/e2e`、`tests/perf`、`tests/guide-eval` | 测试工程师 |
+
+### 8.2 覆盖率目标（JaCoCo / Vitest v8）
+| 范围 | 行覆盖 | 分支覆盖 |
+|---|---|---|
+| 后端整体 | ≥ 70% | — |
+| `trade`、`payment`、`aftersale`、`settlement` 的 domain 与 service，`product` 的库存相关 service，`knowledge` 的可见性与检索 | ≥ 85% | ≥ 75% |
+| 前端 `packages/shared`（格式化、错误码映射、码点计数、倒计时） | ≥ 80% | — |
+`.\mvnw.cmd verify` 执行 JaCoCo 检查，低于阈值构建失败。覆盖率是底线，不能代替下面的必测场景。
+
+### 8.3 必须测试的场景
+1. **验收标准主流程**：每个实现的 AC 至少一条测试，`@DisplayName` 带 AC 编号。
+2. **权限与归属**（NFR-007）：8 类数据（地址、购物车、订单、支付、售后、结算、客服会话、导购会话）的读和写，篡改标识时返回 `MM404` 且对方数据不变；三端账号互不通用（REQ-002-AC2）。
+3. **参数校验与枚举白名单**（R1）：缺失、空值、超长（含扩展区汉字计数）、非法枚举、越界金额。
+4. **关键异常分支**：外部能力失败的降级（NFR-013）；并发冲突返回「已被处理」码。
+5. **CHG-002 要点 1-5 售后原因矩阵（表驱动，36 种组合）**：3 种可申请的订单状态（待发货、已发货、已完成且在售后期内）× 2 种商品类型 × 6 个原因，每种组合断言「允许」或「拒绝 + 对应错误码（21001 / 21002）」；拒绝时还断言售后单数量与 P-17 计数不变、未暂停自动确认、未通知商家。另加：非枚举原因 → 40001；截止时刻当刻提交 → 已超过售后期。
+6. **CHG-002 要点 2-3 取消原因**：缺失、空值、系统原因编码、任意字符串都返回 18001，且**支付通道端口未被调用、库存不变、订单仍为待支付**（Mockito `verifyNoInteractions`）。
+7. **防超卖（NFR-004）**：集成测试 `@Tag("concurrency")`：同一孤品 100 个不同买家并发下单恰好 1 笔成功；标准品库存 N、200 个并发各买 1 件，成功数 = N 且库存不为负；各 10 轮。
+8. **定时与截止时刻（NFR-018）**：截止时刻前 1 秒操作有效、截止时刻当刻起按到期处理；扫描任务在推进时钟后 ≤ 30 秒内完成处理；手动与自动并发只生效一次（如确认收货只生成一条结算记录）。
+   - **并发与死锁**（TL-A01 / B01、TL-B02）：集成测试 `@Tag("concurrency")` 至少覆盖：**超时取消与支付通知并发**（结果只能是「已支付」或「已取消 + 异常款项退回」，无死锁）；**确认收货（含自动确认）与申请售后并发**（不能出现「已完成但售后单在完成后才提交且未暂停计时」等不一致）；发起新支付与支付通知并发；冻结 / 违规下架与下单并发。
+   - **种子**（TL-A09）：空库执行全部迁移与 base + demo 种子不报错，种子表行数与关键行断言通过。
+9. **支付通知**：重复通知只处理一次（不落库、只记日志，database.md 4.37）；订单已取消后到账、支付单失效后到账、重复付款、金额不一致都生成异常款项退回单且订单状态不变（REQ-028 规则 6～8）；取消前确认三种结果（已付 / 未付 / 确认失败）。
+10. **金额**：佣金四舍五入（333.33 × 5% = 16.67，应得 316.66，REQ-036 规则 3）；冲减后重算；汇总 = 明细之和。
+11. **脱敏**：各端各场景手机号与地址的显示口径（api.md 1.13）。
+12. **事件与消息**：业务事务回滚时事务外发表中没有事件；提交后事件被投递且只标记一次「已投递」；同一事件重复投递给消费者时只产生一次效果（站内消息只一条、退款只调用一次渠道）；RabbitMQ 停止时业务提交照常成功、事件保持「待投递」，恢复后补投。
+13. **Redis 降级**：Redis 停止时登录态校验、下单、限流（降级为进程内）、发号、幂等兜底都能工作，且不产生重复订单或重复编号。
+14. **导购（用 `FakeChatModel`，不测模型质量）**：引用编号 → 来源列表与版本；数据块外的编号被丢弃；文化讲解无引用时附上提供的来源；检索失败不调用模型；限流三级与预算触顶；P-13 超时；游客订单类问题不调模型并返回登录动作；转人工 AI 记录中跨店回答整条替换（REQ-022 规则 5）。
+
+### 8.4 测试数据
+- 每个测试自行构造数据（`support/` 下的测试数据工厂 / builder），测试之间不共享状态、不依赖执行顺序；集成测试每个测试类使用独立的数据或在测试后清理。
+- 时间用固定 `Clock`（`support/MutableClock`），不 `Thread.sleep` 等真实时间。
+- 外部能力用 Fake / Mock 适配器：模拟支付可编排成功、失败、晚到、重复、金额不一致；模拟退款可配置失败；`FakeChatModel` 按脚本返回。
+- 单元测试中 `EventPublisher` 用内存替身，断言发布了哪些事件类型与载荷；Redis 能力用进程内实现。集成测试直接查询 `sys_outbox_event` 断言事件。
+- 测试中出现的手机号、姓名、地址一律使用 ux-spec 6.13 的虚构数据（C-05）。
+
+---
+
+## 9. 代码质量工具
+| 工具 | 用途 | 配置文件 | 命令 |
+|---|---|---|---|
+| Spotless + palantir-java-format | Java 格式化（含 import 排序、去除未用 import） | `backend/pom.xml` | 检查 `.\mvnw.cmd spotless:check`；修复 `.\mvnw.cmd spotless:apply` |
+| javac `-Xlint:all` | 编译告警 | `backend/pom.xml` | 随 `.\mvnw.cmd compile`；新增告警须在评审中说明 |
+| ArchUnit | 分层、模块依赖方向、金额字段类型、禁止 `java.util.Date` | `backend/src/test/java/com/inkstone/architecture/` | 随 `.\mvnw.cmd test` |
+| JaCoCo | 覆盖率与阈值 | `backend/pom.xml` | `.\mvnw.cmd verify` |
+| ESLint 9（flat config）+ eslint-plugin-vue + typescript-eslint | 前端 lint | `frontend/eslint.config.js` | `cd frontend; npm run lint`（修复 `npm run lint -- --fix`） |
+| Prettier 3 | 前端格式化 | `frontend/.prettierrc` | `npm run format:check`（修复 `npm run format`） |
+| vue-tsc | 类型检查 | `frontend/tsconfig.base.json` 与各应用 `tsconfig.json` | `npm run typecheck` |
+| EditorConfig / .gitattributes | UTF-8、LF 换行（Windows 开发机统一 LF）、Java 4 空格、TS / Vue 2 空格 | `.editorconfig`、`.gitattributes`（`* text=auto eol=lf`） | 编辑器自动生效 |
+提交前至少运行：后端 `spotless:check` + `test`；前端 `lint` + `typecheck` + `test`。代码评审以这些命令全部通过为前提。
+
+---
+
+## 10. 依赖管理
+- 后端版本由 Spring Boot BOM 统一管理；BOM 之外的依赖在 `pom.xml` 的 `<properties>` 中集中声明版本。允许的主要依赖（坐标按 Spring Boot 4 的模块化 starter 写，T-001 以 Boot 4.1 官方 starter 列表核对，TL-A10）：`spring-boot-starter-webmvc`（Boot 4 中原 `starter-web` 的新名）、`spring-boot-starter-websocket`、`spring-boot-starter-validation`、`spring-boot-starter-jdbc`、`spring-boot-starter-actuator`、`spring-boot-starter-data-redis`（Lettuce）、`spring-boot-starter-amqp`、`spring-boot-starter-flyway`（Boot 4 起 Flyway 自动配置需要该 starter）+ `flyway-mysql`、mybatis-plus-spring-boot4-starter、mysql-connector-j、spring-security-crypto、caffeine、springdoc-openapi、alipay-sdk-java（Sprint 4）、thumbnailator、imageio-webp、isoparser、Lombok（只用 `@Getter/@Setter/@RequiredArgsConstructor/@Builder/@Slf4j`）；测试：`spring-boot-starter-test`（另按需 `spring-boot-starter-webmvc-test` 等 Boot 4 测试 starter）、Testcontainers 2.x（坐标为 `org.testcontainers:testcontainers-mysql`、`testcontainers-rabbitmq`、`testcontainers-junit-jupiter`；Redis 用通用容器 `redis:8-alpine`，与 Compose 锁定同一标签）、archunit-junit5。Maven 插件：`flyway-maven-plugin`（插件依赖 `flyway-mysql` 与 `mysql-connector-j`，连接参数从 `dev` profile 的 `INKSTONE_DB_URL` / `INKSTONE_DB_USERNAME` / `INKSTONE_DB_PASSWORD` 读取，缺省 `jdbc:mysql://127.0.0.1:3307/inkstone_dev`）、spotless-maven-plugin、jacoco-maven-plugin、maven-failsafe-plugin。
+- 前端：vue、vue-router、pinia、@vueuse/core、element-plus（仅 merchant / ops）、dayjs（时间格式化，在 shared 中封装）；开发：vite、@vitejs/plugin-vue、typescript、vue-tsc、vitest、@vue/test-utils、eslint、prettier；desktop：electron、electron-builder、electron-store。
+- **新增依赖**须在任务的开发说明中写明理由（解决什么问题、为什么不用已有依赖、许可证），由代码评审把关；Windows 客户端不引入 GPL 许可证的依赖。
+- 禁止 SNAPSHOT 依赖；`package-lock.json` 必须提交，安装一律 `npm ci`；不在代码中动态下载执行脚本。
+- 大版本升级（Spring Boot、Vue、Vite、Electron）走设计澄清，不在业务任务中顺带升级。
+
+---
+
+## 11. 安全编码清单
+- [ ] 所有外部输入都经过校验；**枚举入参服务端白名单校验**（R1）
+- [ ] **业务校验先于一切副作用**，校验失败不留下任何副作用（R2）
+- [ ] 错误提示由错误码映射统一文案，测试按错误码判定（R3）
+- [ ] 使用参数化查询；`${}` 只用于白名单映射的排序字段
+- [ ] 每个接口都有认证与授权检查（含数据归属校验）；越权返回该资源的「不存在」码，不泄露存在性（NFR-007）
+- [ ] 身份只取自登录态，不采信请求体或对话中的用户标识
+- [ ] 密钥只从环境变量 / 挂载文件读取，不写进代码、配置样例与日志；`.env`、`application-local.yml` 不提交
+- [ ] 密码使用 BCrypt 加盐哈希；会话令牌只存摘要；Cookie 为 `Secure; HttpOnly; SameSite=Lax`
+- [ ] 错误响应不暴露堆栈、SQL 与外部报文
+- [ ] 日志不含密码、令牌、验证码、密钥、完整手机号与地址（第 4.2 节）
+- [ ] 手机号与地址按端与场景在服务端脱敏（NFR-008）
+- [ ] 上传文件按魔数识别类型并限制大小 / 尺寸；私有文件只能经鉴权接口下载
+- [ ] 写操作只接受 JSON（或 multipart 上传）并校验 `Origin`（CSRF）
+- [ ] 支付通知验签通过才处理；金额与支付单比对后才入账
+- [ ] 导购：外部文本只进数据块；没有写操作能力；不输出系统提示；订单数据只按登录买家查询
+- [ ] 前端不使用 `v-html` 渲染任何商家、买家或模型产生的内容（商品描述按结构化块渲染）
+- [ ] Electron：`contextIsolation: true`、`nodeIntegration: false`、`sandbox: true`；预加载只暴露白名单 API；主窗口只允许导航到本站域名；`shell.openExternal` 只接受 http / https 链接
+- [ ] 测试辅助接口只在 `test` profile 注册
+- [ ] Redis、RabbitMQ 启用密码认证，按环境隔离（虚拟主机 / 键前缀）；演示 / 测试环境不把 MySQL、Redis、RabbitMQ 端口映射到本机，RabbitMQ 管理界面只绑定 127.0.0.1
+- [ ] 消息载荷与 Redis 中不存放密码、令牌、完整手机号与地址
+- [ ] 对外只经 cpolar 隧道暴露 Nginx；允许来源（`Origin`）只含 `INKSTONE_PUBLIC_BASE_URL` 与本机开发地址
+- [ ] 可靠副作用只经事务外发表发布；消费者幂等
+
+---
+
+## 12. 提交规范
+见 CLAUDE.md「Git 规范」：Conventional Commits（`<type>(<scope>): <描述> [T-xxx]`），scope 用模块名（如 `trade`、`guide`、`buyer-web`、`desktop`）；业务代码只通过代码评审通过的 feature / bugfix 分支以 `--no-ff` 合入 develop；禁止提交密钥与 `.env`、禁止 `--force` 推送、禁止跳过 hooks。

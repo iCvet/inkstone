@@ -4,9 +4,14 @@
 
 ## 项目概况（由项目经理在 P1 / P3 / T-001 完成后填写）
 - 项目名称：砚台文化电商平台（暂名，目录 inkstone-mall）
-- 简介：多商家入驻的砚台 / 石茶盘（茶海）/ 石雕摆件电商平台。买家端为网页（适配电脑与手机浏览器）+ Windows PC 客户端（同源），另有商家后台与平台运营后台。差异化核心是 AI 导购：商品咨询、文化讲解（严格以审核过的知识库为准、附来源、不编造）、推荐与送礼建议、订单售后查询，可转商家在线客服。需求基线：docs/01-requirements/PRD.md V1.0。
-- 技术栈：
-- 常用命令（安装依赖 / 启动 / 测试 / 代码检查）：
+- 简介：多商家入驻的砚台 / 石茶盘（茶海）/ 石雕摆件电商平台。买家端为网页（适配电脑与手机浏览器）+ Windows PC 客户端（同源），另有商家后台与平台运营后台。差异化核心是 AI 导购：商品咨询、文化讲解（严格以审核过的知识库为准、附来源、不编造）、推荐与送礼建议、订单售后查询，可转商家在线客服。需求基线：docs/01-requirements/PRD.md V1.2（经 CHG-001、CHG-002）。
+- 技术栈（docs/03-design/architecture.md V1.0）：后端 Java 21 + Spring Boot 4.1 + MyBatis-Plus + Flyway；MySQL 8.4、Redis 8、RabbitMQ 4（数据库为唯一权威，outbox 投递）；前端 Vue 3 + TypeScript + Vite + Element Plus（买家端自建响应式组件），Windows 客户端 Electron 薄壳；大模型阿里云百炼（qwen-plus / qwen-flash / text-embedding-v4）；支付宝开放平台沙箱；部署为本机 Docker Compose + cpolar 内网穿透。测试：JUnit / Testcontainers / ArchUnit、Vitest、Playwright。
+- 常用命令（PowerShell，仓库根目录；详见 architecture.md 8.1；**T-001 完成后核实**）：
+  - 安装依赖：`cd backend; .\mvnw.cmd -q -DskipTests dependency:go-offline`；`cd frontend; npm ci`；`cd tests; npm ci; npx playwright install chromium`
+  - 启动依赖服务：`docker compose -f deploy/docker-compose.dev.yml up -d`
+  - 启动后端：`cd backend; .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev"`；前端：`cd frontend; npm run dev:buyer` / `dev:merchant` / `dev:ops`
+  - 测试：`cd backend; .\mvnw.cmd verify`；`cd frontend; npm run test`；`cd tests; npx playwright test`
+  - 代码检查：`cd backend; .\mvnw.cmd spotless:check`；`cd frontend; npm run lint; npm run typecheck`
 
 ## 你的身份：项目经理（主会话）
 
