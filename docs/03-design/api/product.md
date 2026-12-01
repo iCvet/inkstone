@@ -3,10 +3,10 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.0 |
+| 版本 | V1.1 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师（接口包 A1） |
-| 依据 | api.md V0.4（通用约定、G03 编号段 API-070～099、12xxx 段）、architecture.md V0.4（3.2 模块依赖与监听端口、3.3 product 模块、3.8 并发与一致性）、database.md V0.4（4.11～4.15 prd_*、prd_* 表清单、5.3 商品枚举、5.15 文件用途、5.18 派生状态）、PRD V1.2（REQ-008、REQ-009、REQ-010 规则 2 / 4 / 5、REQ-042 规则 1 / 2a、4.2.2 商品状态图）、交互说明 V1.1（merchant.md 0.2、PG-110、PG-111、PG-112；ux-spec 5.7.4、6.10、6.14） |
+| 依据 | api.md V0.4（通用约定、G03 编号段 API-070～099、12xxx 段）、architecture.md V0.4（3.2 模块依赖与监听端口、3.3 product 模块、3.8 并发与一致性）、database.md V0.4（4.11～4.15 prd_*、prd_* 表清单、5.3 商品枚举、5.15 文件用途、5.18 派生状态）、PRD V1.3（REQ-008、REQ-009、REQ-010 规则 2 / 4 / 5、REQ-042 规则 1 / 2a、REQ-043 规则 1 商品类监管消息定位与 AC4 / AC7（CHG-003）、4.2.2 商品状态图）、交互说明 V1.1（merchant.md 0.2、PG-110、PG-111、PG-112；ux-spec 5.7.4、6.10、6.14） |
 | 更新日期 | 2026-11-28 |
 
 ## 修订记录
@@ -17,6 +17,7 @@
 | V0.3 | 2026-11-28 | 处理技术评审 design-review-v0.4：TL-B04（字段与列名同名：`is_photo_pledged`、`stone_other_name`、`length_mm` / `width_mm` / `height_mm`（不再嵌套 `size`）、`is_box_included`、`is_drain_pipe_included`、`description`、`violation_reason` / `violation_at`、规格值 `value_name`；规格图随 `prd_sku.image_file_id` 移到 SKU）；TL-B15（路径与响应主键 `product_id`，类型只用 JSON 类型名）；TL-B19（12012 按后三位口径改为 HTTP 422，不改号）；全局加锁顺序（商品 / SKU 排最后）；TL-B20（依据版本） | 架构师 | design-review-v0.4 |
 | V0.4 | 2026-11-28 | 框架定稿后的跟进（design-review-v0.4）：类型写法按 api.md V0.4 1.4 统一为 `object（结构名）` / `array（元素类型）`（TL-B15 跟进） | 架构师 | design-review-v0.4 |
 | V1.0 | 2026-11-28 | 技术评审通过（用户终审），状态改为「已评审」；评审记录 reviews/design-review-v0.4.md | 项目经理 | — |
+| V1.1 | 2026-11-28 | CHG-003 联动（已批准）D5：API-070 增加可选查询参数 `product_id`（本店范围精确匹配，查不到返回空列表、不报错，不影响 `status_counts`），供站内消息 `PRODUCT` 目标定位（message.md 5.3）；关联需求与覆盖检查补 REQ-043 规则 1、AC4、AC7 | 架构师 | CHG-003 |
 
 ---
 
@@ -67,7 +68,7 @@
 ## 3. 接口清单
 | 编号 | 方法 | 路径 | 名称 | 权限 | 关联需求 | 页面 | 迭代 |
 |---|---|---|---|---|---|---|---|
-| API-070 | GET | `/api/v1/merchant/products` | 商品列表与状态计数 | 商家（本店） | REQ-008 规则 4、6；REQ-009；REQ-042 规则 1 | PG-110 | 1A（类型筛选 S2，违规下架 S4） |
+| API-070 | GET | `/api/v1/merchant/products` | 商品列表与状态计数 | 商家（本店） | REQ-008 规则 4、6；REQ-009；REQ-042 规则 1；REQ-043 规则 1（消息定位，CHG-003） | PG-110 | 1A（类型筛选 S2，违规下架 S4） |
 | API-071 | GET | `/api/v1/merchant/products/{product_id}` | 商品详情（编辑回填） | 商家（本店） | REQ-008、REQ-009、REQ-010 规则 2 | PG-111、PG-112 | 1A（标准品 S2） |
 | API-072 | POST | `/api/v1/merchant/products` | 新建商品（保存为草稿） | 商家，冻结受限 | REQ-008、REQ-009 | PG-111、PG-112 | 1A（标准品 S2） |
 | API-073 | PUT | `/api/v1/merchant/products/{product_id}` | 保存编辑（整体更新） | 商家（本店），冻结受限 | REQ-008 规则 4、5；REQ-009 规则 2、6 | PG-111、PG-112 | 1A（标准品 S2） |
@@ -128,8 +129,8 @@ API-078～API-099 预留。
 
 ### API-070 商品列表与状态计数
 - **方法与路径**：`GET /api/v1/merchant/products`
-- **关联需求**：REQ-008（规则 4、6；AC1、AC3、AC5）；REQ-009；REQ-035-AC3 / AC9（退货后为已下架）；REQ-042-AC1
-- **关联页面**：PG-110
+- **关联需求**：REQ-008（规则 4、6；AC1、AC3、AC5）；REQ-009；REQ-035-AC3 / AC9（退货后为已下架）；REQ-042-AC1；REQ-043（规则 1 商品类监管消息定位；AC4、AC7，CHG-003）
+- **关联页面**：PG-110（含从 PG-131 商品类消息进入的「已定位」状态）
 - **权限**：商家（本店），申请人 40302
 - **请求参数**：
 
@@ -137,9 +138,10 @@ API-078～API-099 预留。
   |---|---|---|---|---|---|
   | `status` | query | string | 否 | `DRAFT`/`ON_SALE`/`LOCKED`/`SOLD`/`OFF_SHELF`/`VIOLATION_OFF`；不传为全部（不含 `DELETED`） | 状态页签 |
   | `product_type` | query | string | 否 | `UNIQUE` / `STANDARD` | 类型（S2） |
+  | `product_id` | query | integer | 否 | 正整数（否则 40001） | 按商品定位（CHG-003，S4）：只返回本店该商品（与 `status`、`product_type` 同时传时取交集）；商品不属于本店、已删除或不存在时返回空列表（`total = 0`），**不报错**、不返回 12404。PG-131 点击 `PRODUCT` 目标消息时使用（message.md 5.3），页面显示「已定位：{商品名}」+「查看全部」（去掉本参数重新查询） |
   | `page` / `page_size` | query | integer | 否 | 默认 20 | 分页 |
 
-- **响应字段**：分页结构，`items` 为 MerchantProductRow[]（按更新时间倒序）；另加 `status_counts`：`{ "ALL": 15, "DRAFT": 1, "ON_SALE": 6, "LOCKED": 0, "SOLD": 5, "OFF_SHELF": 2, "VIOLATION_OFF": 1 }`（按当前 `product_type` 筛选计数）；`shop_status`（`OPEN` / `FROZEN`）。
+- **响应字段**：分页结构，`items` 为 MerchantProductRow[]（按更新时间倒序）；另加 `status_counts`：`{ "ALL": 15, "DRAFT": 1, "ON_SALE": 6, "LOCKED": 0, "SOLD": 5, "OFF_SHELF": 2, "VIOLATION_OFF": 1 }`（按当前 `product_type` 筛选计数，**不受 `product_id` 影响**）；`shop_status`（`OPEN` / `FROZEN`）。`product_id` 过滤为 mapper 的一个可选条件（`shop_id = 本店 AND id = ?`，走主键），不新增索引。
 - **副作用**：无。
 - **错误码**：40001、40101、40302
 
@@ -260,5 +262,6 @@ API-078～API-099 预留。
 | REQ-009-AC2 / AC3 / AC6（库存扣减与并发） | G07 下单（A2）；本组只负责商家设置库存 |
 | REQ-010 规则 2（锁定期间商家不能下架、改价、删除） | API-073、API-076、API-077 |
 | REQ-042-AC1（违规下架后上架不可用并显示原因） | API-070 / API-071（`violation_reason`、`actions`）、API-075（12007）；违规下架动作在 G13（A3） |
+| REQ-043-AC4 / AC7（CHG-003：点击商品类监管消息定位商品；冻结期间「上架」不可用，解冻后可用） | API-070 `product_id`（定位）+ `actions.can_list`（店铺冻结时全部写操作 false，1 节「冻结受限」）；消息与跳转在 G14（message.md 5.3、第 7 节） |
 
 > **2026-11-26 用户决策**（architecture.md 13.5）：Q-A1-3 按推荐——孤品重新上架时「确认实物在手」提示按商品是否产生过订单（`is_ever_ordered`）显示。`SkuOrderReferencePort` 已登记于 architecture.md 3.2。

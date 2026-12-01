@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>PG-131 消息中心（商家） — 商家后台原型</title>
-<!-- 分包 C · merchant  V0.1（2026-11-21）。说明见 docs/02-ux/pages/merchant.md「PG-131」。Sprint 2。列表组件口径与买家端 PG-043 一致（B 主责）。 -->
+<!-- 分包 C · merchant  V0.1（2026-11-21）。说明见 docs/02-ux/pages/merchant.md「PG-131」。Sprint 2。列表组件口径与买家端 PG-043 一致（B 主责）。V1.2（2026-11-28，CHG-003）：增加「监管解除（S4）」状态（商品已解除违规、店铺已解除冻结），商品类监管消息跳转 PG-110 定位该商品。 -->
 <link rel="stylesheet" href="assets/proto.css">
 <style>
   .msg-list { background: #fff; border: 1px solid var(--c-line); border-radius: var(--radius); }
@@ -22,13 +22,17 @@
 
 <main class="a-main">
   <div class="a-crumb"><a href="PG-104-merchant-home.html">首页</a> / 消息中心</div>
-  <div class="a-head"><h1>消息中心<span class="sprint">S2</span></h1><div class="row"><span class="small" id="unread-txt"></span><button class="btn" id="b-all" onclick="allRead(this)">全部已读</button></div></div>
-  <div class="notice-warn" id="gone" style="display:none">内容已不存在：该消息关联的商品已被删除。</div>
+  <div class="a-head"><h1>消息中心<span class="sprint">S2</span></h1><div class="row" data-state="normal many supv"><span class="small" id="unread-txt"></span><button class="btn" id="b-all" onclick="allRead(this)">全部已读</button></div></div>
+  <!-- 跳转目标已不存在：按 PRD REQ-043 异常与边界「跳转到提示页「内容已不存在」」，商家端以整页结果态呈现（V1.2），不显示被删除内容的任何信息 -->
+  <div class="ps" data-state="gone"><div class="ps-ico">空</div><div class="ps-title">内容已不存在</div><div class="ps-desc">该消息对应的内容已被删除或不再提供</div><div class="ps-actions"><button class="btn btn-primary" data-goto-state="normal">返回消息中心</button><a class="btn" href="PG-104-merchant-home.html">返回首页</a></div></div>
 
-  <div data-state="normal many">
+  <div data-state="normal many supv">
     <div class="msg-list" id="list"></div>
     <div class="pager"><span class="weak" id="total"></span><a class="is-disabled">上一页</a><a class="on">1</a><a id="p2" class="is-disabled">下一页</a></div>
-    <div class="anno anno-block mt8">按时间倒序，每页 20 条；点击后标记为已读并跳转到对应详情页；目标已不存在时在本页提示「内容已不存在」。未读数超过 99 显示「99+」（切换「未读 120 条」状态查看）。消息保留 90 天（REQ-043 规则 2）。数据时点：2026-11-26 22:10:00。</div>
+    <div class="anno anno-block mt8" data-state="normal many">按时间倒序，每页 20 条；点击后标记为已读并跳转到对应详情页；目标已不存在时进入「内容已不存在」提示页（REQ-043 异常与边界；点最后一条「灵芝笔掭」消息查看）。未读数超过 99 显示「99+」（切换「未读 120 条」状态查看）。消息保留 90 天（REQ-043 规则 2）。数据时点：2026-11-26 22:10:00。</div>
+    <div class="anno anno-block mt8" data-state="supv">监管解除（S4，REQ-043 规则 1，CHG-003；时点按 ux-spec 6.13.8）：在 S-B 列表之上追加墨石斋的监管消息，S-B 之后的其他事件消息省略。标注条店铺状态为「已冻结」时，数据时点 2026-12-10 16:30:00（已冻结、云纹抄手砚已解除违规）；为「营业中」时，数据时点 2026-12-11 09:35:00（09:30:00 已解除冻结）。每次监管操作各 1 条消息，不合并；解除类消息不含原因。
+      <br>「商品已解除违规」正文按解除时的商品状态和店铺状态区分：回到「已下架」且店铺营业中——「您的商品「{商品名}」已解除违规下架，当前为「已下架」，可以重新上架」；回到「已下架」且店铺已冻结——「……当前为「已下架」，店铺解除冻结后可以重新上架」（本列表示例）；回到「已售出」——「您的商品「{商品名}」已解除违规下架，当前为「已售出」」。
+      <br>点击商品类监管消息（违规下架、解除违规）进入 PG-110，列表只显示该商品并提示「已定位：{商品名}」；点击店铺类监管消息（冻结、解除冻结）进入 PG-104，解除冻结后首页不再显示冻结说明。</div>
   </div>
   <div data-state="loading"><div class="msg-list" style="padding:12px 16px"><div class="sk h40"></div><div class="sk h40"></div><div class="sk h40"></div><div class="sk h40"></div></div></div>
   <div class="ps" data-state="empty"><div class="ps-ico">空</div><div class="ps-title">暂无消息</div><div class="ps-desc">新订单、售后申请、审核结果等会通知到这里</div></div>
@@ -58,36 +62,44 @@ var L = [
   ['2026-11-19 10:00:00', '结算', '结算记录已结算', '结算记录 JS2026110711302001 已结算，商家应得 ¥3,610.00（批次 PC2026111910000001，演示期未实际打款）', 'PG-141-settlement-detail.html#state=heyu', 0],
   ['2026-11-18 16:40:08', '订单', '买家已确认收货', '订单 2026111014102201（端溪宋坑 · 古琴式砚）已完成，已生成结算记录', 'PG-121-order-detail.html#no=2026111014102201', 0],
   ['2026-11-17 14:00:00', '文化档案', '文化档案已下线', '端石 · 太平有象镇纸 V1 已被平台下线，原因：寓意说明引用「乾隆御题」典故，未提供可核验的依据', 'PG-114-archive-edit.html#state=offline', 0],
-  ['2026-11-16 11:30:00', '平台监管', '商品被违规下架', '您的商品「端溪宋坑 · 云纹抄手砚」已被平台违规下架，原因：商品描述含「宋代古砚」字样，暗示文物属性（平台只售现代工艺品）', 'PG-110-products.html#tab=violation', 0, 'S4'],
+  ['2026-11-16 11:30:00', '平台监管', '商品被违规下架', '您的商品「端溪宋坑 · 云纹抄手砚」已被平台违规下架，原因：商品描述含「宋代古砚」字样，暗示文物属性（平台只售现代工艺品）', 'PG-110-products.html#state=sb&loc=yw', 0, 'S4'],
   ['2026-11-08 09:20:00', '文化档案', '文化档案审核通过', '端石 · 灵芝笔掭 V1 已生效（该商品已于 2026-11-14 删除）', '', 0]
 ];
 var FROZEN = ['2026-12-10 10:02:16', '平台监管', '店铺已被冻结', '您的店铺已被平台冻结，原因：店铺介绍冒用「博物馆」名义，待提供证明', 'PG-104-merchant-home.html', 1, 'S4'];
-function unread() { return Proto.state() === 'many' ? 120 : L.filter(function (x) { return x[5]; }).length; }
+/* 监管解除（S4，CHG-003；ux-spec 6.13.8）。文案以 docs/03-design/api/message.md 5.6 为准；云纹抄手砚解除时墨石斋处于冻结中，用冻结分支正文 */
+var SUP_FROZEN = FROZEN.slice(); SUP_FROZEN[5] = 0;
+var SUP_LIFT = ['2026-12-10 16:20:05', '平台监管', '商品已解除违规', '您的商品「端溪宋坑 · 云纹抄手砚」已解除违规下架，当前为「已下架」，店铺解除冻结后可以重新上架', 'PG-110-products.html#state=loc&loc=yw', 1, 'S4'];
+var SUP_UNFROZEN = ['2026-12-11 09:30:00', '平台监管', '店铺已解除冻结', '您的店铺已解除冻结，原在售商品已恢复对买家展示', 'PG-104-merchant-home.html', 1, 'S4'];
+function cur() {
+  if (Proto.state() === 'supv') return (MS === 'frozen' ? [SUP_LIFT, SUP_FROZEN] : [SUP_UNFROZEN, SUP_LIFT, SUP_FROZEN]).concat(L);
+  return MS === 'frozen' ? [FROZEN].concat(L) : L;
+}
+function unread() { return Proto.state() === 'many' ? 120 : cur().filter(function (x) { return x[5]; }).length; }
 function topBadge(n) { var b = document.querySelector('.a-top a[href="PG-131-messages.html"] .badge'); if (b) { b.textContent = n > 99 ? '99+' : n; b.style.display = n ? '' : 'none'; } }
 function render() {
-  var n = unread();
+  var n = unread(), C = cur();
   document.getElementById('unread-txt').innerHTML = n ? '未读 <span class="badge">' + (n > 99 ? '99+' : n) + '</span>' : '<span class="weak">没有未读消息</span>';
   document.getElementById('b-all').disabled = !n;
-  document.getElementById('list').innerHTML = L.map(function (x, i) {
+  document.getElementById('list').innerHTML = C.map(function (x, i) {
     return '<div class="mi' + (x[5] ? '' : ' read') + '" onclick="go(' + i + ')"><span class="dot"></span><span><span class="tag tag-weak">' + x[1] + '</span>' + (x[6] ? '<span class="sprint">' + x[6] + '</span>' : '') + '</span><div><div class="tt">' + x[2] + '</div><div class="small">' + x[3] + '</div></div><div class="tm">' + x[0] + '</div></div>';
   }).join('');
-  document.getElementById('total').textContent = '共 ' + (Proto.state() === 'many' ? 136 : L.length) + ' 条';
+  document.getElementById('total').textContent = '共 ' + (Proto.state() === 'many' ? 136 : C.length) + ' 条';
   document.getElementById('p2').className = Proto.state() === 'many' ? '' : 'is-disabled';
   topBadge(n);
 }
 function go(i) {
-  var x = L[i]; x[5] = 0; render();
-  if (!x[4]) { var g = document.getElementById('gone'); g.style.display = ''; g.scrollIntoView({ block: 'center' }); return; }
+  var x = cur()[i]; x[5] = 0; render();
+  if (!x[4]) { Proto.setState('gone'); window.scrollTo(0, 0); return; }
   setTimeout(function () { location.href = x[4]; }, 200);
 }
-function allRead(btn) { Proto.submit(btn, function () { L.forEach(function (x) { x[5] = 0; }); if (Proto.state() === 'many') Proto.setState('normal'); render(); Proto.toast('已全部标为已读', 'ok'); }, 400, '处理中…'); }
+function allRead(btn) { Proto.submit(btn, function () { cur().forEach(function (x) { x[5] = 0; }); if (Proto.state() === 'many') Proto.setState('normal'); render(); Proto.toast('已全部标为已读', 'ok'); }, 400, '处理中…'); }
 Proto.init({
   end: 'merchant',
   id: 'PG-131', name: '消息中心（商家）', reqs: 'REQ-043（商家端）', sprint: 'S2',
   nav: 'PG-131',
-  states: ['normal', ['many', '未读 120 条（99+）'], 'loading', 'empty', 'error', ['noauth', '无权限（入驻申请人）']],
-  onReady: function () { if (MS === 'frozen') L.unshift(FROZEN); render(); if (MS === 'applicant') Proto.setState('noauth'); },
-  onState: function (s) { if (s === 'normal' || s === 'many') render(); }
+  states: ['normal', ['many', '未读 120 条（99+）'], ['supv', '监管解除（S4）'], ['gone', '内容已不存在（提示页）'], 'loading', 'empty', 'error', ['noauth', '无权限（入驻申请人）']],
+  onReady: function () { render(); if (MS === 'applicant') Proto.setState('noauth'); },
+  onState: function (s) { if (s === 'normal' || s === 'many' || s === 'supv') render(); }
 });
 </script>
 </body>

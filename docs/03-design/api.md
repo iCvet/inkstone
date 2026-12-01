@@ -3,10 +3,10 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.0 |
+| 版本 | V1.1 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
-| 依据 | PRD V1.2（含 CHG-001、CHG-002）、交互说明 V1.1、概要设计 architecture.md V0.5、数据库设计 database.md V0.5、技术评审记录 reviews/design-review-v0.4.md、用户 2026-11-25 选型决策、用户 2026-11-26 决策 |
+| 依据 | PRD V1.3（含 CHG-001、CHG-002、CHG-003）、交互说明 V1.1、概要设计 architecture.md V0.5、数据库设计 database.md V0.5、技术评审记录 reviews/design-review-v0.4.md、用户 2026-11-25 选型决策、用户 2026-11-26 决策 |
 | 更新日期 | 2026-11-28 |
 
 > 本文是前后端的**唯一契约**的总纲。**第一部分（本次）**定下通用约定、错误码规则与通用错误码、接口分组目录（编号段、路径前缀、分册文件）。**第二部分**由三个接口包按第 4 节分组并行编写分册 `docs/03-design/api/<分组英文名>.md`，并补齐第 3 节接口总清单。分册必须遵守第 1、2 节；分组的编号段只能在本组内使用，未用完的编号保留，不跨组借用。
@@ -19,6 +19,7 @@
 | V0.3 | 2026-11-26 | 第二部分一致性收尾：(1) 第 3 节补全接口总清单（201 个，其中业务接口 194 个、测试辅助 7 个；新分配 API-401～API-403）；第 4 节补「编号使用情况」；(2) 合并各接口包的框架变更建议：1.5 列表允许 `summary`；1.8 / 1.9 写明幂等键占位规则；1.10 补签名下载、文件引用校验 26007、客服图片例外；1.11 补 `connected` / `pong` / `cs.workbench.state` 与关闭码；1.12 / 1.14 写明导购限流用业务码 15001 / 15002（HTTP 422）而非 42901，以及 15002 与 15501 同文案不同码的理由；1.15 操作记录统一为 `OperationRecord`；(3) 全量核对错误码（无重号，预留码 18001 / 21001 / 21002 / 40902 未改号）、事件类型（与 database.md 5.19 一致）、动作编码（与 5.17 对齐）| 架构师 | — |
 | V0.4 | 2026-11-28 | 处理技术评审意见（design-review-v0.4）：(1) TL-A11（用户决策：接受并缓解）：三端 Cookie Path 收窄到各自接口前缀，WebSocket 端点移到 `/api/v1/buyer/ws`、`/api/v1/merchant/ws`（API-380 / 381 路径随之变更），Nginx 只代理必要路径；(2) TL-B03：`/test-support/**` 统一校验 `X-Test-Support-Token`，不符返回 HTTP 404 无响应体；(3) TL-B15：1.4 规定 JSON 类型名、`ShopBrief`、主键写 `<资源>_id`；TL-B04：接口字段与列名同名；(4) TL-B14：1.5 增加游标分页；(5) TL-B09：1.8 / 1.9 写明幂等占位可前置；1.8 幂等表补 API-237 并写明各场景接口编号；(6) TL-B13：2.1 写明 MM404、模块内其他资源不存在（MM401～MM408）与 40401 的口径；TL-B19：补 422 / 409 判定口径（不改号）；(7) TL-B20：1.11 表格缩进修正、1.14 写明验证码与登录锁定的错误码、2.3 中 13404 文案与 culture.md 一致；(8) TL-B06 / B07：模拟支付截止后按已到期拒绝，19410 文案「支付时间已到」登记于 2.4 | 架构师 | design-review-v0.4 |
 | V1.0 | 2026-11-28 | 技术评审通过（用户终审），状态改为「已评审」；评审记录 reviews/design-review-v0.4.md | 项目经理 | — |
+| V1.1 | 2026-11-28 | CHG-003 联动（已批准）：第 3 节接口总清单「关联需求」同步分册——API-070 补 REQ-043 规则 1（新增可选参数 `product_id` 按商品定位，product.md V1.1）；API-351 补 REQ-043 异常与边界（新增响应字段 `shop_status`）；API-352 / 353 / 356 / 357 回指 REQ-043（规则 1、异常与边界；AC4～AC7）；API-376 补 AC4、AC6。接口数量不变（201 个），无新错误码 | 架构师 | CHG-003 |
 
 ---
 
@@ -340,7 +341,7 @@
 | API-045 | GET | `/api/v1/buyer/shops/{id}/products` | 店内商品列表 | 游客可用 | REQ-007 规则 1 | S3 | G02 · `api/catalog.md` |
 | API-046 | GET | `/api/v1/buyer/knowledge-entries` | 知识条目分类列表 | 游客可用 | REQ-015 规则 1、2 | S4 | G02 · `api/catalog.md` |
 | API-047 | GET | `/api/v1/buyer/knowledge-entries/{id}` | 知识条目详情（含相关在售商品） | 游客可用 | REQ-013 规则 3、REQ-014 规则 5 落点、REQ-015 规则 3、4 | 1A（相关商品 S4） | G02 · `api/catalog.md` |
-| API-070 | GET | `/api/v1/merchant/products` | 商品列表与状态计数 | 商家（本店） | REQ-008 规则 4、6；REQ-009；REQ-042 规则 1 | 1A（类型筛选 S2，违规下架 S4） | G03 · `api/product.md` |
+| API-070 | GET | `/api/v1/merchant/products` | 商品列表与状态计数 | 商家（本店） | REQ-008 规则 4、6；REQ-009；REQ-042 规则 1；REQ-043 规则 1（`product_id` 定位，S4） | 1A（类型筛选 S2，违规下架与 `product_id` 定位 S4） | G03 · `api/product.md` |
 | API-071 | GET | `/api/v1/merchant/products/{id}` | 商品详情（编辑回填） | 商家（本店） | REQ-008、REQ-009、REQ-010 规则 2 | 1A（标准品 S2） | G03 · `api/product.md` |
 | API-072 | POST | `/api/v1/merchant/products` | 新建商品（保存为草稿） | 商家，冻结受限 | REQ-008、REQ-009 | 1A（标准品 S2） | G03 · `api/product.md` |
 | API-073 | PUT | `/api/v1/merchant/products/{id}` | 保存编辑（整体更新） | 商家（本店），冻结受限 | REQ-008 规则 4、5；REQ-009 规则 2、6 | 1A（标准品 S2） | G03 · `api/product.md` |
@@ -472,13 +473,13 @@
 | API-345 | DELETE | `/api/v1/merchant/shop/return-addresses/{id}` | 删除退货地址 | 商家（本店），冻结受限 | REQ-041（规则 1；AC2） | S3 | G12 · `api/shop.md` |
 | API-346 | POST | `/api/v1/merchant/shop/return-addresses/{id}/set-default` | 设为默认退货地址 | 商家（本店），冻结受限 | REQ-041 规则 1 | S3 | G12 · `api/shop.md` |
 | API-350 | GET | `/api/v1/ops/supervision/products` | 商品监管列表 | 运营 | REQ-042 规则 1 | S4 | G13 · `api/supervise.md` |
-| API-351 | GET | `/api/v1/ops/supervision/products/{product_id}` | 商品监管详情 | 运营 | REQ-042 规则 1、4 | S4 | G13 · `api/supervise.md` |
-| API-352 | POST | `/api/v1/ops/supervision/products/{product_id}/violation-off` | 违规下架 | 运营 | REQ-042 规则 1、4；AC1、AC8 | S4 | G13 · `api/supervise.md` |
-| API-353 | POST | `/api/v1/ops/supervision/products/{product_id}/violation-lift` | 解除违规 | 运营 | REQ-042 规则 1、4；AC8 | S4 | G13 · `api/supervise.md` |
+| API-351 | GET | `/api/v1/ops/supervision/products/{product_id}` | 商品监管详情 | 运营 | REQ-042 规则 1、4；REQ-043 异常与边界 | S4 | G13 · `api/supervise.md` |
+| API-352 | POST | `/api/v1/ops/supervision/products/{product_id}/violation-off` | 违规下架 | 运营 | REQ-042 规则 1、4；AC1、AC8；REQ-043 规则 1、AC4 | S4 | G13 · `api/supervise.md` |
+| API-353 | POST | `/api/v1/ops/supervision/products/{product_id}/violation-lift` | 解除违规 | 运营 | REQ-042 规则 1、4；AC8；REQ-043 规则 1、异常与边界、AC4、AC5、AC7 | S4 | G13 · `api/supervise.md` |
 | API-354 | GET | `/api/v1/ops/supervision/shops` | 店铺监管列表 | 运营 | REQ-042 规则 2 | S4 | G13 · `api/supervise.md` |
 | API-355 | GET | `/api/v1/ops/supervision/shops/{shop_id}` | 店铺监管详情 | 运营 | REQ-042 规则 2、4 | S4 | G13 · `api/supervise.md` |
-| API-356 | POST | `/api/v1/ops/supervision/shops/{shop_id}/freeze` | 冻结店铺 | 运营 | REQ-042 规则 2、4；AC2、AC6、AC7 | S4 | G13 · `api/supervise.md` |
-| API-357 | POST | `/api/v1/ops/supervision/shops/{shop_id}/unfreeze` | 解除冻结 | 运营 | REQ-042 规则 2、4；AC3、AC5 | S4 | G13 · `api/supervise.md` |
+| API-356 | POST | `/api/v1/ops/supervision/shops/{shop_id}/freeze` | 冻结店铺 | 运营 | REQ-042 规则 2、4；AC2、AC6、AC7；REQ-043 规则 1、AC6 | S4 | G13 · `api/supervise.md` |
+| API-357 | POST | `/api/v1/ops/supervision/shops/{shop_id}/unfreeze` | 解除冻结 | 运营 | REQ-042 规则 2、4；AC3、AC5；REQ-043 规则 1、异常与边界、AC6、AC7 | S4 | G13 · `api/supervise.md` |
 | API-358 | GET | `/api/v1/ops/supervision/orders` | 订单监管列表 | 运营 | REQ-042 规则 3 | S4 | G13 · `api/supervise.md` |
 | API-359 | GET | `/api/v1/ops/supervision/orders/{order_no}` | 订单监管详情（只读） | 运营 | REQ-042 规则 3、AC4；REQ-030-AC4；REQ-046-AC2、AC5 | S4 | G13 · `api/supervise.md` |
 | API-360 | GET | `/api/v1/ops/supervision/orders/{order_no}/logistics` | 订单物流（只读） | 运营 | REQ-032（运营只读）、AC1、AC3 | S4 | G13 · `api/supervise.md` |
@@ -489,7 +490,7 @@
 | API-373 | POST | `/api/v1/buyer/notices/read-all` | 买家全部已读 | 买家 | REQ-043 规则 2、AC3 | S2 | G14 · `api/message.md` |
 | API-374 | GET | `/api/v1/merchant/notices` | 商家消息列表 | 商家 | REQ-043 规则 1、2 | S2 | G14 · `api/message.md` |
 | API-375 | GET | `/api/v1/merchant/notices/unread-count` | 商家未读数 | 商家 | REQ-043 规则 2、AC3 | S2 | G14 · `api/message.md` |
-| API-376 | POST | `/api/v1/merchant/notices/{notice_id}/open` | 打开消息（商家） | 商家 | REQ-043 规则 2、异常与边界、AC2 | S2 | G14 · `api/message.md` |
+| API-376 | POST | `/api/v1/merchant/notices/{notice_id}/open` | 打开消息（商家） | 商家 | REQ-043 规则 1、2、异常与边界、AC2、AC4、AC6 | S2 | G14 · `api/message.md` |
 | API-377 | POST | `/api/v1/merchant/notices/read-all` | 商家全部已读 | 商家 | REQ-043 规则 2、AC3 | S2 | G14 · `api/message.md` |
 | API-378 | GET | `/api/v1/merchant/dashboard` | 商家首页（店铺概况与待办） | 商家 | REQ-002-AC1；REQ-042 规则 2（冻结说明）；UQ-03 | 1A | G14 · `api/message.md` |
 | API-379 | GET | `/api/v1/ops/dashboard` | 运营首页待办 | 运营 | REQ-002；UQ-03 | 1A | G14 · `api/message.md` |

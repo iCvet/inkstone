@@ -7,16 +7,16 @@
 |---|---|
 | 项目名称 | 砚台文化电商平台（暂名，目录 inkstone-mall） |
 | 一句话简介 | 多商家入驻的砚台 / 石质茶海 / 摆件电商平台，网页 + PC 客户端，AI 导购可讲解商品的来历、寓意与文化背景 |
-| 当前阶段 | P3 已完成，下一步 CHG-003 需求变更，然后 P4 迭代计划 |
+| 当前阶段 | P3 已完成、CHG-003 已批准，下一步 P4 迭代计划 |
 | 当前迭代 | — |
 | 当前版本 | — |
 
 ## 阶段门禁（基线阶段，只做一次）
 | 阶段 | 命令 | 状态 | 交付物 | 评审记录 | 通过日期 |
 |---|---|---|---|---|---|
-| P1 需求分析 | /sdlc-start | 已通过 | docs/01-requirements/PRD.md（V1.2，基线后经 CHG-001、CHG-002 修订） | docs/01-requirements/reviews/prd-review-v0.2.md | 2026-11-21 |
-| P2 交互设计 | /sdlc-ux | 已通过 | docs/02-ux/ux-spec.md（V1.1）+ pages/ 4 本分册（V1.1）+ prototype/（66 页）；V1.1 经 CHG-002 修订 | docs/02-ux/reviews/ux-review-v0.2.md | 2026-11-25 |
-| P3 技术设计 | /sdlc-design | 已通过 | docs/03-design/（architecture、api.md + api/ 15 分册、database、coding-standards V1.0；schema.sql、seed.sql） | docs/03-design/reviews/design-review-v0.4.md | 2026-11-28 |
+| P1 需求分析 | /sdlc-start | 已通过 | docs/01-requirements/PRD.md（V1.3，基线后经 CHG-001～003 修订） | docs/01-requirements/reviews/prd-review-v0.2.md | 2026-11-21 |
+| P2 交互设计 | /sdlc-ux | 已通过 | docs/02-ux/ux-spec.md（V1.2）+ pages/ 4 本分册（V1.1～V1.2）+ prototype/（66 页）；经 CHG-002、CHG-003 修订 | docs/02-ux/reviews/ux-review-v0.2.md | 2026-11-25 |
+| P3 技术设计 | /sdlc-design | 已通过 | docs/03-design/（V1.0，经 CHG-003 部分升 V1.1；schema.sql、seed.sql） | docs/03-design/reviews/design-review-v0.4.md | 2026-11-28 |
 | P4 迭代计划 | /sdlc-plan | 未开始 | docs/04-plan/tasks.md、docs/06-test/test-cases.md | | |
 
 ## 迭代进度（P5 开发 → P6 测试 → P7 发布，每个迭代循环一次）
@@ -39,13 +39,14 @@
 | 2026-11-26 | P3 详细设计待确认问题 | 游客导购会话「登录后归入账号」（API-144）提前到 Sprint 1B（历史对话列表仍为 S2）；其余 12 个设计口径（站内消息频率、入驻消息、桌面通知合并、监管补偿扫描、穿透 IP 限流、转人工候选店铺、孤品确认校验顺序、截止后操作、起价口径、入驻介绍去向、实物在手提示）全部采纳推荐 | 用户 | docs/03-design/architecture.md 第 13 节 |
 | 2026-11-27 | P3 技术评审待确认问题 | 同源三端风险接受并缓解（登记 RISK-04）；模拟支付截止后按已到期拒绝；解除违规 / 解除冻结给商家发站内消息（PRD 修改并入 CHG-003）；游客会话归入提前到 1B 不改 PRD（P4 任务注明）；导购来源兜底只附 1～2 条并按未引用统计 | 用户 | docs/03-design/reviews/design-review-v0.4.md |
 | 2026-11-28 | 技术设计终审 | 通过，定稿 V1.0；种子数据 D-Q1～Q3 按推荐；遗留：CHG-003、DDL 在 T-001 实测、备案证明截图 | 用户 | docs/03-design/reviews/design-review-v0.4.md |
+| 2026-11-28 | CHG-003 变更评审 | 批准；冻结期间解除违规消息写「店铺解除冻结后可以重新上架」；NFR-014 补两类关键操作；API-070 加商品定位参数；消息定位时列表只显示该商品；PRD 升 V1.3 | 用户 | docs/changes/CHG-003.md |
 
 ## 需求变更
 | 编号 | 标题 | 状态 | 纳入迭代 / 版本 |
 |---|---|---|---|
 | CHG-001 | 手机浏览器验收改为仅设备模拟 | 已实施 | PRD V1.1（基线阶段，不涉及迭代） |
 | CHG-002 | 发货前退款原因收窄、取消原因改为必选、REQ-019-AC6 措辞修订 | 已批准（PRD V1.2、交互说明 V1.1 已更新） | P4 按 PRD V1.2 纳入：取消原因 Sprint 1A，另两项 Sprint 2 |
-| CHG-003 | PRD REQ-043 规则 1 商家站内消息补「解除违规、解除冻结」（P3 评审 PM-D05） | 待发起（P3 通过后执行 /sdlc-change） | — |
+| CHG-003 | 商家站内消息补「解除违规、解除冻结」，新增 REQ-043-AC4～AC7 | 已批准（PRD V1.3、交互说明 V1.2、设计 V1.1 已更新） | P4 按 PRD V1.3 纳入 Sprint 4（随 REQ-042） |
 
 ## 风险与问题
 | 编号 | 描述 | 影响 | 应对措施 | 状态 |

@@ -3,10 +3,10 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.0 |
+| 版本 | V1.1 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
-| 依据 | PRD V1.2（含 CHG-001、CHG-002）、交互说明 V1.1（ux-spec.md 总册）、需求访谈记录、变更单 CHG-002 第 4 节、用户 2026-11-25 选型决策、用户 2026-11-26 对 Q-10～Q-13 的决策、P3 第二部分各包（database.md、api/ 15 个分册）与用户 2026-11-26 决策、技术评审记录 reviews/design-review-v0.4.md 与用户 2026-11-27 决策 |
+| 依据 | PRD V1.3（含 CHG-001、CHG-002、CHG-003）、交互说明 V1.1（ux-spec.md 总册）、需求访谈记录、变更单 CHG-002 第 4 节、用户 2026-11-25 选型决策、用户 2026-11-26 对 Q-10～Q-13 的决策、P3 第二部分各包（database.md、api/ 15 个分册）与用户 2026-11-26 决策、技术评审记录 reviews/design-review-v0.4.md 与用户 2026-11-27 决策 |
 | 更新日期 | 2026-11-28 |
 
 > 本文是 P3 第一部分（总体设计）的产出：技术选型、概要设计、外部能力适配、Redis 与消息队列职责、定时任务、非功能设计、部署、本地开发约定、ADR、需求覆盖和第二部分分包方案。数据库物理表结构见 `database.md`（第二部分补充），接口详情见 `api.md` 及 `api/*.md`（第二部分补充）。三份文档中的表名、枚举编码、事件类型、错误码段和接口编号段以本次定下的框架为准。
@@ -20,6 +20,7 @@
 | V0.4 | 2026-11-26 | P3 第二部分一致性收尾：(1) 合并各包框架变更建议（逐条结论见 13.4）：3.2 补登读端口 / 监听端口（`OrderViewContributor`、`OrderLifecycleListener.onCompleted / onClosed`、`ShipmentGuard`、`AftersaleLifecycleListener.onEnteredActive / onLeftActive / onRefundSucceeded`、`SkuOrderReferencePort`、`CultureContentListener`、`DashboardContributor`、`NoticeTargetChecker`），并写明「只读端口」规则；3.3 退款异常接口由 aftersale 模块实现；3.5 新增「监管连带取消补偿」扫描与启动时「补建知识片段」；3.7 桌面通知改为每条推送 + 合并键替换显示；3.9.1 补模拟支付通道的通道侧状态；6.6 测试辅助接口编号；8.1 base 种子全部环境加载与预置商家密码变量；(2) 登记用户 2026-11-26 决策（13.5，含 GQ-01 API-144 提前到 Sprint 1B）与待用户终审的 D-Q1～D-Q3（13.6）；(3) 第 10 节保留接口分组编号段，具体编号以 api.md 第 3 节接口总清单为准；REQ-016 行注明 API-144 迭代 | 架构师 | — |
 | V0.5 | 2026-11-28 | 处理技术评审意见（design-review-v0.4，逐条结论见 13.8）：3.2 `AftersaleLifecycleListener` 只由 settlement 实现、暂停 / 恢复自动确认改由 aftersale 直接调下层（TL-A03），common 经 `SessionResolver` 查会话（TL-A13）；3.5 / 5.3 扫描改为无锁取 ID + 逐条 SKIP LOCKED（TL-A02），沙箱补查按 `next_query_at` 退避（TL-A14），新增导购回答超时清理（TL-B11）；3.6 来源兜底只附 1～2 条并留痕（PM-D03）、历史回答只以意图与实体摘要进入主模型（PM-D04）；3.7 WebSocket 端点移到各端前缀（TL-A11）；3.8 / 5.1 全局加锁顺序与支付结果处理顺序（TL-A01 / B01），扣库存带在售与价格条件（TL-A08）；3.9.2 / 5.5 / ADR-015 投递器租约（TL-A06），TK 插入时生成（TL-A07）；6.1 同源三端缓解（CSP、Cookie Path、Nginx 代理白名单、springdoc 仅 dev）与真实 IP（TL-A11、A12）；6.6 测试辅助令牌（TL-B03）与重置；8.1 T-001 命令修正（TL-A10）；ADR-010 补 REQ-044 规则 5、7（PM-D12）；风险表登记 RISK-04；13.8 登记用户 2026-11-27 决策 | 架构师 | design-review-v0.4 |
 | V1.0 | 2026-11-28 | 技术评审通过（用户终审），状态改为「已评审」；评审记录 reviews/design-review-v0.4.md | 项目经理 | — |
+| V1.1 | 2026-11-28 | CHG-003 联动（已批准，不改模块划分与依赖方向）：13.8 PM-D05 行改为「CHG-003 已批准，PRD V1.3」并登记 Q2（`shop_frozen` 生产方快照）、D5（API-070 `product_id` 定位）、D6（API-351 `shop_status`）；第 10 节需求覆盖 REQ-042、REQ-043 行补监管类消息落点（supervise 发布 4 个监管事件，PG-110 定位、PG-104）；6.7 NFR-014 落点补操作日志动作 `PRODUCT_VIOLATION_LIFT` / `SHOP_UNFREEZE` | 架构师 | CHG-003 |
 
 ---
 
@@ -830,7 +831,7 @@ sequenceDiagram
 | NFR-010 可替换 | 3.4 |
 | NFR-011 / 012 兼容 | 买家端响应式（ux-spec 6.16）；Electron 45 Windows 10/11 x64 |
 | NFR-013 降级 | 3.4「降级」列；3.9.1 Redis / MQ 降级 |
-| NFR-014 备份与留痕 | 7.3 每日备份保留 7 天；禁删表不提供删除；操作日志同事务写入 |
+| NFR-014 备份与留痕 | 7.3 每日备份保留 7 天；禁删表不提供删除；操作日志同事务写入（关键操作动作编码见 database.md 5.17，PRD V1.3 补列的解除违规、解除冻结对应已有的 `PRODUCT_VIOLATION_LIFT`、`SHOP_UNFREEZE`，CHG-003） |
 | NFR-015 金额精度 | ADR-012 |
 | NFR-016 关键按钮 | ux-spec 6.16 |
 | NFR-017 扩展区汉字 | utf8mb4；码点校验；字体回退含「SimSun-ExtB」「SimSun-ExtG」 |
@@ -1081,8 +1082,8 @@ flowchart LR
 | REQ-039 入驻申请 | shop、account | acc_merchant、shop_application | G12 shop（API-320～349）、G01 account（申请账号登录） | PG-102、PG-103 |
 | REQ-040 入驻审核 | shop | shop_application、shop、shop_return_address | G12 shop（API-320～349） | PG-220、PG-221 |
 | REQ-041 店铺信息管理 | shop | shop、shop_return_address | G12 shop（API-320～349） | PG-150 |
-| REQ-042 平台监管 | supervise | prd_product、shop、trd_order、as_aftersale、sys_operation_log | G13 supervise（API-350～369） | PG-240、PG-241、PG-242、PG-243 |
-| REQ-043 站内消息 | message | msg_notice、sys_outbox_event | G14 message（API-370～389） | PG-043、PG-131、PG-055 |
+| REQ-042 平台监管 | supervise | prd_product、shop、trd_order、as_aftersale、sys_operation_log、sys_outbox_event（4 个监管事件，CHG-003） | G13 supervise（API-350～369） | PG-240、PG-241、PG-242、PG-243 |
+| REQ-043 站内消息 | message；supervise（监管类 4 种商家消息的事件发布，CHG-003）；product（消息定位） | msg_notice、sys_outbox_event | G14 message（API-370～389）；G13 API-352 / 353 / 356 / 357 发布事件；G03 API-070 `product_id` 定位 | PG-043、PG-131、PG-055；PG-110（商品类监管消息定位）、PG-104（店铺类监管消息） |
 | REQ-044 PC 客户端 | desktop（前端）、system、account | acc_session | G15 system（客户端版本）、G01 account（保持登录） | PG-060、PG-061、PG-062 |
 | REQ-045 桌面通知 | message、desktop（前端） | msg_notice（兜底）、sys_outbox_event | G14 message（WebSocket 推送） | PG-062、PG-063 |
 | REQ-046 支付沙箱 | payment、integration | pay_payment、pay_notify、pay_refund、pay_return_back | G08 payment（API-230～249） | PG-012、PG-014、PG-013 |
@@ -1223,7 +1224,7 @@ flowchart LR
 |---|---|---|
 | 同源三端安全风险（TL-A11） | 接受并缓解 | 6.1、风险表 RISK-04；api.md 1.2 / 1.3 Cookie Path 与 WebSocket 端点 |
 | 模拟支付截止后点「成功」（TL-B06 / B07） | 按已到期拒绝，提示「支付时间已到」（19410） | api.md 2.4；payment.md |
-| 解除违规、解除冻结通知商家（PM-D05） | 发站内消息：事件 `product.violation_lifted`、`shop.unfrozen`，消息 `PRODUCT_VIOLATION_LIFTED`、`SHOP_UNFROZEN`；PRD REQ-043 规则 1 并入 CHG-003 | database.md 5.14 / 5.19、schema.sql `ck_msg_notice_event_type` |
+| 解除违规、解除冻结通知商家（PM-D05） | 发站内消息：事件 `product.violation_lifted`、`shop.unfrozen`，消息 `PRODUCT_VIOLATION_LIFTED`、`SHOP_UNFROZEN`；**CHG-003 已批准（用户 2026-11-28），PRD V1.3** REQ-043 规则 1、异常与边界、AC4～AC7。附带决策：店铺冻结期间解除违规按**生产方快照**区分文案——API-353 在状态事务内经 shop 模块读店铺状态（不加锁，supervise → shop 依赖已有），写入载荷 `shop_frozen`，message 只按载荷渲染、不新增 message → shop 读端口；商品类消息定位由 API-070 可选参数 `product_id` 承载（列表只显示该商品 +「已定位」+「查看全部」）；PG-240 解除确认弹窗依据 API-351 `shop_status` 区分 | database.md 5.14 / 5.19、schema.sql `ck_msg_notice_event_type`（不变）；supervise.md API-351 / 353、message.md 5.3 / 5.5 / 5.6 / 第 7 节、product.md API-070 |
 | 游客会话归入提前到 Sprint 1B（PM-D14） | 不改 PRD，看板与 P4 任务注明「按 GQ-01 提前实现，验收仍按 REQ-016-AC4」 | 第 10 节 REQ-016 行（已注明） |
 | 导购来源兜底（PM-D03） | 只附得分最高的 1～2 条，留痕 `is_source_fallback`，评测与抽检按「未引用」统计 | 3.6；database.md 4.25 |
 | 种子 D-Q1～D-Q3 | 待终审时一并确认（当前按推荐执行） | 13.6 |

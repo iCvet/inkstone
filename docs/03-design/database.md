@@ -3,10 +3,10 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.0 |
+| 版本 | V1.1 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
-| 依据 | PRD V1.2（含 CHG-001、CHG-002）、交互说明 V1.1、概要设计 architecture.md V0.4、接口设计 api.md V0.3、用户 2026-11-25 选型决策、用户 2026-11-26 决策、技术评审记录 reviews/design-review-v0.4.md |
+| 依据 | PRD V1.3（含 CHG-001、CHG-002、CHG-003）、交互说明 V1.1、概要设计 architecture.md V0.4、接口设计 api.md V0.3、用户 2026-11-25 选型决策、用户 2026-11-26 决策、技术评审记录 reviews/design-review-v0.4.md |
 | 更新日期 | 2026-11-28 |
 
 > 本文分两部分编写。**第一部分（V0.1～V0.2）**定下：数据库与命名规范、公共字段与类型约定、概念模型、全量表清单、统一枚举与状态字典（含事件类型）、业务编号规则。**第二部分（V0.3，数据库包）**补充第 4 节物理表结构与索引、5.17 操作日志动作、第 7～9 节，并同步编写 `schema.sql`（建表）与 `seed.sql`（种子）；第二部分没有改动第一部分定下的表名、枚举编码和编号格式，需要调整框架的事项另行提出。
@@ -20,6 +20,7 @@
 | V0.4 | 2026-11-26 | 第二部分一致性收尾（不改表结构）：(1) 表清单第 15、24、27、29、46 行描述按第 4 节更新（`prd_sku.image_file_id` 规格图、`gd_session` 上下文与归入时间、`gd_feedback` 每条回答一份、`cs_conversation.current_product_id`、`msg_notice.occurred_at` / `target_ref`）；1.5 唯一约束表述同步；(2) 1.4 登记 `gd_llm_call.cost_amount` DECIMAL(12,6) 例外；(3) 5.6 登记 `divider_type`、`boundary_type`，5.7 登记 `cs_message.tip_code`；(4) 5.14 登记跳转目标 `target_ref` 口径与桌面通知专用目标 `CASHIER`，写明 MQ-02 / CQ-02 的生成条件；(5) 5.17 补 `ARCHIVE_CREATE`、`ARCHIVE_SAVE`、`ENTRY_SAVE`、`SHOP_PROFILE_UPDATE`、`RETURN_ADDRESS_*`、`AFTERSALE_DEADLINE_REMIND`，并写明分册已对齐的编码；(6) 5.19 `archive.reviewed` 含下线、`application.reviewed` 只在通过时生成消息、`cs.merchant_replied` 生成条件；(7) 第 6 节改正：渠道退款单号 `TK` 不建唯一索引，唯一性由发号器保证；(8) 第 8 节登记 D-Q1～D-Q3「待用户终审确认」与 base 种子全部环境加载的落实位置 | 架构师 | — |
 | V0.5 | 2026-11-28 | 处理技术评审意见（design-review-v0.4）：(1) TL-A04：`pay_notify` 去重改为「按序加锁 → 查重 → 判定 → 插入」，`DUPLICATE` 从 5.10 枚举与 CHECK 中删除（重复通知只记日志）；(2) TL-A02：4.0 第 8 条与 4.52 扫描写法改为「无锁取 ID → 逐条独立事务 `FOR UPDATE SKIP LOCKED` 复核」；(3) TL-A05：1.4 时间写明应用 Clock 截断到秒；(4) TL-A07：`pay_refund.channel_refund_no` 插入时生成、非空，模拟与沙箱都以 TK 幂等（4.39、第 6 节）；(5) TL-A14：`pay_payment.next_query_at` 与索引替代按创建时间扫描；(6) TL-B11 / PM-D11 / PM-D03：`gd_session.streaming_answer_id`（每会话单流）、`recommend_followup_count`（送礼追问轮数），`gd_message.is_source_fallback` 与 `(status, created_at)` 索引（STREAMING 超时判定）；(7) PM-D05：5.14 / 5.19 增加 `PRODUCT_VIOLATION_LIFTED`、`SHOP_UNFROZEN` 与事件 `product.violation_lifted`、`shop.unfrozen`；(8) TL-A09：种子改为 `INSERT … ON DUPLICATE KEY UPDATE id = id`，8.1 写明 API-397 重置步骤与种子集成测试；(9) TL-B16：`SETTLEMENT_HOLD` 不写日志、派生显示；(10) A1：`shop_application.qualification_file_ids` 内容改为按资质类型分组的 JSON 对象；(11) TL-B04：接口字段一律与列名同名，`is_ever_ordered` 注释更正，`apply_seq` 不落库 | 架构师 | design-review-v0.4 |
 | V1.0 | 2026-11-28 | 技术评审通过（用户终审），状态改为「已评审」；评审记录 reviews/design-review-v0.4.md | 项目经理 | — |
+| V1.1 | 2026-11-28 | CHG-003 联动（已批准，**不改表结构、CHECK 与种子数据**，schema.sql 不变）：5.14 `PRODUCT_VIOLATION_LIFTED` / `SHOP_UNFROZEN` 与 5.19 `product.violation_lifted` / `shop.unfrozen` 备注改为「CHG-003 已批准，PRD V1.3」，`product.violation_lifted` 注明载荷新增 `shop_frozen`（`sys_outbox_event.payload` JSON 字段，不落独立列）；5.17 注明 NFR-014 关键操作「解除违规、解除冻结」对应 `PRODUCT_VIOLATION_LIFT` / `SHOP_UNFREEZE`（已有）；第 7 节 REQ-042 行补两个解除事件、REQ-043 行补监管类消息来源、NFR-014 落点补操作日志动作 | 架构师 | CHG-003 |
 
 ---
 
@@ -1908,7 +1909,7 @@ architecture.md 3.5 的每个扫描任务都有「状态 + 截止列」复合索
 | | `ARCHIVE_REVIEWED` | 文化档案审核结果 | 商家 | 档案编辑与版本 |
 | | `APPLICATION_REVIEWED` | 入驻审核结果（S3）；**只在审核通过时生成**，驳回结果在 PG-103 显示（MQ-02，用户 2026-11-26 确认） | 商家（申请人） | 入驻申请 / 首页 |
 | | `PRODUCT_VIOLATION` / `SHOP_FROZEN` | 商品被违规下架 / 店铺已被冻结（S4） | 商家 | 商品管理 / 首页 |
-| | `PRODUCT_VIOLATION_LIFTED` / `SHOP_UNFROZEN` | 商品已解除违规 / 店铺已解除冻结（S4；PM-D05，用户 2026-11-27 决策，PRD 并入 CHG-003） | 商家 | 商品管理（`PRODUCT`）/ 首页（`SHOP`） |
+| | `PRODUCT_VIOLATION_LIFTED` / `SHOP_UNFROZEN` | 商品已解除违规 / 店铺已解除冻结（S4；PM-D05，用户 2026-11-27 决策；CHG-003 已批准，PRD V1.3 REQ-043 规则 1、AC4～AC7） | 商家 | 商品管理（`PRODUCT`）/ 首页（`SHOP`） |
 | | `SETTLEMENT_SETTLED` | 结算记录已结算 | 商家 | 结算记录详情 |
 | `msg_notice.receiver_type` | `BUYER` / `MERCHANT` | 买家 / 商家 | — | 运营后台没有站内消息 |
 | `msg_notice.target_type` | `ORDER` / `AFTERSALE` / `CS_CONVERSATION` / `PRODUCT` / `ARCHIVE` / `APPLICATION` / `SETTLEMENT` / `SHOP` | — | — | 目标已不存在时买家端跳 PG-055。`target_ref`：订单号 / 售后单号 / 客服会话 ID / 商品 ID（`ARCHIVE` 也用**商品 ID**，落点 PG-114）/ 结算记录号 / 店铺 ID / 申请 ID（api/message.md 5.3） |
@@ -1997,9 +1998,9 @@ architecture.md 3.5 的每个扫描任务都有「状态 + 截止列」复合索
 | | `RETURN_BACK_FAILED` | 退回失败 | 系统 |
 | | `RETURN_BACK_RETRY` | 运营重新发起退回 | 运营 |
 | PRODUCT | `PRODUCT_VIOLATION_OFF` | 违规下架（原因） | 运营 |
-| | `PRODUCT_VIOLATION_LIFT` | 解除违规（前后值含回到的状态） | 运营 |
+| | `PRODUCT_VIOLATION_LIFT` | 解除违规（前后值含回到的状态；NFR-014 关键操作「解除违规」，CHG-003） | 运营 |
 | SHOP | `SHOP_FREEZE` | 冻结（原因） | 运营 |
-| | `SHOP_UNFREEZE` | 解除冻结 | 运营 |
+| | `SHOP_UNFREEZE` | 解除冻结（NFR-014 关键操作「解除冻结」，CHG-003） | 运营 |
 | | `SHOP_PROFILE_UPDATE` | 修改店铺信息（Logo、简介、匠人故事、客服时间说明；前后值） | 商家 |
 | | `RETURN_ADDRESS_CREATE` / `RETURN_ADDRESS_UPDATE` / `RETURN_ADDRESS_DELETE` / `RETURN_ADDRESS_SET_DEFAULT` | 退货地址新增 / 修改 / 删除 / 设为默认（`target_type = SHOP`，前后值含地址 ID） | 商家 |
 | ARCHIVE | `ARCHIVE_CREATE` | 新建档案 / 基于生效版本发起修改（生成草稿） | 商家 |
@@ -2070,8 +2071,8 @@ architecture.md 3.5 的每个扫描任务都有「状态 + 截止列」复合索
 | `application.reviewed` | shop | 入驻审核通过 / 驳回 | message | 仅审核通过时生成商家（申请人）`APPLICATION_REVIEWED`（MQ-02）；驳回不生成消息 |
 | `product.violation_off` | supervise | 商品被违规下架 | message | 商家 `PRODUCT_VIOLATION` |
 | `shop.frozen` | supervise | 店铺被冻结 | message | 商家 `SHOP_FROZEN` |
-| `product.violation_lifted` | supervise | 运营解除违规（PM-D05） | message | 商家 `PRODUCT_VIOLATION_LIFTED` |
-| `shop.unfrozen` | supervise | 运营解除冻结（PM-D05） | message | 商家 `SHOP_UNFROZEN` |
+| `product.violation_lifted` | supervise | 运营解除违规（PM-D05；CHG-003 已批准，PRD V1.3）；载荷含 `to_status` 与 `shop_frozen`（解除时刻店铺是否冻结，CHG-003，见 api/message.md 5.5） | message | 商家 `PRODUCT_VIOLATION_LIFTED`（按 `to_status` / `shop_frozen` 分 3 个文案分支） |
+| `shop.unfrozen` | supervise | 运营解除冻结（PM-D05；CHG-003 已批准，PRD V1.3） | message | 商家 `SHOP_UNFROZEN` |
 | `settlement.settled` | settlement | 执行结算 | message | 商家 `SETTLEMENT_SETTLED` |
 | `kb.chunks.created` | knowledge | 新片段待生成向量 | knowledge（`inkstone.kb-embedding`） | — （后端内部事件，不进接口文档） |
 
@@ -2148,13 +2149,13 @@ architecture.md 3.5 的每个扫描任务都有「状态 + 截止列」复合索
 | REQ-039 入驻申请 | `acc_merchant`、`acc_sms_code`、`shop_application`、`sys_file`、`sys_operation_log` | `shop`（店名占用）、`sys_region` |
 | REQ-040 入驻审核 | `shop_application`、`shop`、`shop_return_address`、`sys_operation_log`、`sys_outbox_event`（`application.reviewed`） | `sys_file` |
 | REQ-041 店铺信息管理 | `shop`、`shop_return_address`、`sys_file` | `sys_region` |
-| REQ-042 平台监管 | `prd_product`、`shop`、`trd_order`（连带取消）、`pay_payment`、`sys_operation_log`、`sys_outbox_event`（`product.violation_off`、`shop.frozen`） | `trd_order`、`trd_order_item`、`as_aftersale`、`ful_shipment`、`stl_record` |
-| REQ-043 站内消息 | `msg_notice` | `sys_outbox_event`（经 RabbitMQ 消费） |
+| REQ-042 平台监管 | `prd_product`、`shop`、`trd_order`（连带取消）、`pay_payment`、`sys_operation_log`、`sys_outbox_event`（`product.violation_off`、`product.violation_lifted`、`shop.frozen`、`shop.unfrozen`，CHG-003） | `trd_order`、`trd_order_item`、`as_aftersale`、`ful_shipment`、`stl_record` |
+| REQ-043 站内消息 | `msg_notice` | `sys_outbox_event`（经 RabbitMQ 消费；监管类 4 种商家消息的事件由 supervise 发布，CHG-003） |
 | REQ-044 PC 客户端 | `acc_session`（`is_desktop`） | — |
 | REQ-045 桌面通知 | `sys_outbox_event`（`order.pay_reminder` 等）、`trd_order`（`is_pay_reminded`） | `msg_notice`（兜底查看） |
 | REQ-046 支付沙箱 | `pay_payment`、`pay_notify`、`pay_refund`、`pay_return_back` | `pay_payment`（补查扫描） |
 
-非功能需求的主要落点：NFR-004 → `prd_product` 条件更新、`ck_prd_sku_stock`；NFR-007 → 8 类数据的归属列（`buyer_id` / `shop_id` / 会话归属）均在索引前缀；NFR-009 → `gd_message`、`gd_message_source`；NFR-014 → 禁删表（1.3）与 `sys_operation_log`；NFR-015 → `DECIMAL(12,2)` 与金额 CHECK；NFR-017 → `utf8mb4`；NFR-018 → 截止列 + 4.52 扫描索引；NFR-020 → `gd_llm_call`。
+非功能需求的主要落点：NFR-004 → `prd_product` 条件更新、`ck_prd_sku_stock`；NFR-007 → 8 类数据的归属列（`buyer_id` / `shop_id` / 会话归属）均在索引前缀；NFR-009 → `gd_message`、`gd_message_source`；NFR-014 → 禁删表（1.3）与 `sys_operation_log`（关键操作动作编码见 5.17，含 PRD V1.3 补列的解除违规 `PRODUCT_VIOLATION_LIFT`、解除冻结 `SHOP_UNFREEZE`，CHG-003）；NFR-015 → `DECIMAL(12,2)` 与金额 CHECK；NFR-017 → `utf8mb4`；NFR-018 → 截止列 + 4.52 扫描索引；NFR-020 → `gd_llm_call`。
 
 ## 8. 初始化数据
 种子 SQL 汇总在 `docs/03-design/seed.sql`（评审与验证用），T-001 / T-002 时按下表拆到 `backend/src/main/resources/db/seed/` 下。

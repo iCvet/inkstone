@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>PG-240 商品监管</title>
-<!-- 分包 D · ops（V0.2）。说明见 docs/02-ux/pages/ops.md「PG-240」；监管结果口径见 0.4.3 与 ux-spec 5.7.4（D 主责）。商品数据按 ux-spec 6.13.3。整页 Sprint 4。 -->
+<!-- 分包 D · ops（V0.2）。说明见 docs/02-ux/pages/ops.md「PG-240」；监管结果口径见 0.4.3 与 ux-spec 5.7.4（D 主责）。商品数据按 ux-spec 6.13.3。整页 Sprint 4。V1.2（2026-11-28，CHG-003）：「解除违规」确认弹窗增加店铺已冻结分支（演示切换「墨石斋已冻结」）。 -->
 <link rel="stylesheet" href="assets/proto.css">
 <style>
   .tbl td, .tbl th { padding: 8px 8px; }
@@ -42,6 +42,8 @@
     <tbody id="rows"></tbody></table></div>
   <div class="pager" data-state="normal"><span class="weak" id="total"></span><a class="is-disabled">上一页</a><a class="on">1</a><a class="is-disabled">下一页</a></div>
   <div class="anno anno-block mt8" data-state="normal">快照 S-A（2026-11-21 15:10:00），商品归属与状态按 ux-spec 6.13.3（墨石斋的蕉叶白随形砚此时为已售出：订单 2026112110582001 已付款、发货前退款尚未完成）。关键词检索支持扩展区汉字，如输入「𠮷」可查到「端石 · 𠮷羊铭门字砚」（NFR-017）。全平台商品（不含已删除）。可违规下架：在售、已下架、已锁定、已售出的孤品，在售、已下架的标准品；草稿不提供（REQ-042 规则 1、4.2.2）。确认弹窗按商品当前状态列出连带影响；解除违规后孤品按是否仍有未全额退款的已支付订单回到「已售出」或「已下架」，标准品回到「已下架」。每次操作写入该商品的操作记录（详情抽屉），商家收到站内消息。</div>
+  <div class="anno anno-block mt8" data-state="normal">「解除违规」确认弹窗按解除后的状态和所属店铺状态区分正文（S4，CHG-003；依据商品监管详情的「解除后状态」与「店铺状态」）：回到「已下架」且店铺营业中——商家可以重新上架；回到「已下架」且店铺已冻结——不写「商家可以重新上架」，改为「店铺解除冻结后商家才能重新上架」；回到「已售出」——不区分店铺状态。
+    演示：<a onclick="toggleShopFrozen()" id="tg-frozen">切换为「墨石斋已冻结」（2026-12-10 10:02:16 起，ux-spec 6.13.8）</a>，再对「端溪宋坑 · 云纹抄手砚」点「解除违规」（只改变墨石斋的店铺状态，其他数据沿用 S-A 快照）。</div>
 
   <div data-state="loading"><div class="filter-bar"><div class="sk w60"></div></div><div class="card"><div class="sk h40"></div><div class="sk h40"></div><div class="sk h40"></div></div></div>
   <div class="ps" data-state="empty"><div class="ps-ico">空</div><div class="ps-title">暂无商品</div></div>
@@ -85,6 +87,14 @@ var DATA = [
   P('端石 · 貔貅镇纸（升值收藏款）', '孤品', '青石居', '案头摆件', '¥1,680.00', 1, '违规下架', '2026-11-10 15:00:00', { why: '商品名称和描述含「升值收藏」「保值首选」等投资性宣传用语，请修改后由平台复核解除', vt: '2026-11-19 11:00:00', arch: '无', attr: '端石镇纸',
     log: [['2026-11-19 11:00:00', A, '违规下架', '原因：商品名称和描述含「升值收藏」「保值首选」等投资性宣传用语，请修改后由平台复核解除；状态：在售 → 违规下架']] })
 ];
+/* 店铺状态（演示切换，S4，CHG-003）：对应 API-351 shop_status（OPEN / FROZEN） */
+var FROZEN_SHOPS = {};
+function shopFrozen(r) { return !!FROZEN_SHOPS[r.shop]; }
+function toggleShopFrozen() {
+  if (FROZEN_SHOPS['墨石斋']) delete FROZEN_SHOPS['墨石斋']; else FROZEN_SHOPS['墨石斋'] = true;
+  document.getElementById('tg-frozen').textContent = FROZEN_SHOPS['墨石斋'] ? '切换回「墨石斋营业中」（S-A）' : '切换为「墨石斋已冻结」（2026-12-10 10:02:16 起，ux-spec 6.13.8）';
+  render();
+}
 function v(id) { return document.getElementById(id).value.trim(); }
 function canDown(r) { return r.type === '孤品' ? ['在售', '已下架', '已锁定', '已售出'].indexOf(r.st) >= 0 : ['在售', '已下架'].indexOf(r.st) >= 0; }
 function tag(st) { return '<span class="tag' + (st === '违规下架' || st === '已锁定' || st === '已售出' ? ' tag-dark' : st === '已下架' || st === '草稿' ? ' tag-weak' : '') + '">' + st + '</span>'; }
@@ -100,7 +110,7 @@ function render() {
     var i = DATA.indexOf(r), op = '<a data-p="' + i + '">详情</a>';
     if (r.st === '违规下架') op += '<a data-up="' + i + '">解除违规</a>'; else if (canDown(r)) op += '<a data-down="' + i + '">违规下架</a>';
     return '<tr><td><div class="pcell"><div class="img-ph pimg"><span>主图</span></div><div><a class="nm plain" data-p="' + i + '">' + Proto.esc(r.name) + '</a><div class="meta">' + r.type + '</div></div></div></td>' +
-      '<td>' + r.shop + '</td><td>' + r.cat + '</td><td class="num">' + r.price + '</td><td class="num">' + r.stock + '</td>' +
+      '<td>' + r.shop + (shopFrozen(r) ? '<div class="meta">已冻结</div>' : '') + '</td><td>' + r.cat + '</td><td class="num">' + r.price + '</td><td class="num">' + r.stock + '</td>' +
       '<td>' + tag(r.st) + (r.why ? '<div class="why"><b>原因：</b>' + Proto.esc(r.why) + '</div><div class="meta">平台于 ' + r.vt + ' 下架</div>' : '') + (r.pending ? '<div class="meta">待支付订单 ' + r.pending + '</div>' : '') + (r.note ? '<div class="meta">' + r.note + '</div>' : '') + '</td>' +
       '<td class="nowrap">' + r.on + '</td><td class="ops">' + op + '</td></tr>';
   }).join('');
@@ -127,10 +137,14 @@ function down(i) {
     } });
 }
 function up(i) {
-  var r = DATA[i], to = r.type === '孤品' && r.paid ? '已售出' : '已下架';
-  Proto.confirm({ title: '解除违规？', okText: '解除违规',
-    content: to === '已售出' ? '该孤品仍有未全额退款的已支付订单（' + Proto.esc(r.paid) + '），解除后回到「已售出」。' : '解除后商品回到「已下架」，商家可以重新上架；文化档案在商品重新上架后纳入知识库。',
-    onOk: function () { r.log.unshift(['2026-11-21 15:10:00', A, '解除违规', '状态：违规下架 → ' + to]); r.st = to; r.why = null; Proto.close('l1-prod'); render(); Proto.toast('已解除违规', 'ok'); } });
+  var r = DATA[i], to = r.type === '孤品' && r.paid ? '已售出' : '已下架', fz = shopFrozen(r);
+  /* 正文分支：解除后状态（API-351 lift_target_status）× 店铺状态（shop_status）；已售出不区分店铺状态 */
+  var msg = '商家将收到站内消息「商品已解除违规」。';
+  var content = to === '已售出' ? '该孤品仍有未全额退款的已支付订单（' + Proto.esc(r.paid) + '），解除后回到「已售出」。' + msg
+    : fz ? '解除后商品回到「已下架」。所属店铺「' + r.shop + '」当前已冻结，店铺解除冻结后商家才能重新上架；文化档案在商品重新上架后纳入知识库。' + msg
+    : '解除后商品回到「已下架」，商家可以重新上架；文化档案在商品重新上架后纳入知识库。' + msg;
+  Proto.confirm({ title: '解除违规？', okText: '解除违规', content: content,
+    onOk: function () { var t = fz ? '2026-12-10 16:20:05' : '2026-11-21 15:10:00'; r.log.unshift([t, A, '解除违规', '状态：违规下架 → ' + to]); r.st = to; r.why = null; Proto.close('l1-prod'); render(); Proto.toast('已解除违规', 'ok'); } });
 }
 function openP(i) {
   var r = DATA[i];
@@ -138,7 +152,7 @@ function openP(i) {
   document.getElementById('p-bd').innerHTML =
     '<div class="row mb16"><div class="img-ph" style="width:120px;height:120px"><span>主图</span></div><div class="img-ph" style="width:72px;height:72px"><span>2</span></div><div class="img-ph" style="width:72px;height:72px"><span>3</span></div></div>' +
     '<dl class="kv mb16"><dt>状态</dt><dd>' + tag(r.st) + '</dd>' + (r.why ? '<dt>违规原因</dt><dd>' + Proto.esc(r.why) + '（平台于 ' + r.vt + ' 下架）</dd>' : '') +
-    '<dt>类型 / 类目</dt><dd>' + r.type + ' · ' + r.cat + '</dd><dt>店铺</dt><dd>' + r.shop + '</dd><dt>价格 / 库存</dt><dd>' + r.price + ' · ' + r.stock + '</dd>' +
+    '<dt>类型 / 类目</dt><dd>' + r.type + ' · ' + r.cat + '</dd><dt>店铺</dt><dd>' + r.shop + (shopFrozen(r) ? '（已冻结）' : '（营业中）') + '</dd><dt>价格 / 库存</dt><dd>' + r.price + ' · ' + r.stock + '</dd>' +
     '<dt>类目属性</dt><dd>' + (r.attr || '—') + '</dd><dt>商品描述</dt><dd class="small">（商家自由编写，不经审核，不属于知识库）摘要：' + (r.g1 ? '此砚选用麻子坑石料，石质细腻，下墨均匀……' : '……') + '</dd>' +
     '<dt>文化档案</dt><dd>' + (r.arch || '—') + (r.arch && r.arch.indexOf('V') === 0 ? ' · <a href="PG-211-archive-review-detail.html#state=approved" target="_blank">查看</a>' : '') + '</dd>' +
     '<dt>关联订单</dt><dd>' + (r.pending ? '待支付 1 笔（' + r.pending + '）' : r.pendingDone ? '待支付订单 ' + r.pendingDone + ' 已自动取消' : '待支付 0 笔') + (r.paid ? '；已支付 ' + Proto.esc(r.paid) : '') + '</dd>' +

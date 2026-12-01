@@ -3,10 +3,10 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.0 |
+| 版本 | V1.1 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
-| 依据 | PRD V1.2（REQ-043、REQ-045；REQ-024 规则 6；REQ-042 规则 4；REQ-002 规则 5 / AC3；NFR-008、NFR-013）；交互说明 V1.1（`pages/buyer-service.md` PG-043、PG-055、PG-062、PG-063；`pages/merchant.md` PG-104、PG-131；`pages/ops.md` PG-202；ux-spec 5.7.2～5.7.4、5.7.7、6.7、6.10）；architecture.md V0.5（3.2、3.5、3.7、3.9、ADR-007、ADR-015）；api.md V0.4（1.2、1.3、1.4、1.11、第 4 节）；database.md V0.5（4.46、5.14、5.19）；技术评审记录 `reviews/design-review-v0.4.md` |
+| 依据 | PRD V1.3（REQ-043（含 CHG-003：规则 1 监管类消息、异常与边界、AC4～AC7）、REQ-045；REQ-024 规则 6；REQ-042 规则 4；REQ-002 规则 5 / AC3；NFR-008、NFR-013）；交互说明 V1.1（`pages/buyer-service.md` PG-043、PG-055、PG-062、PG-063；`pages/merchant.md` PG-104、PG-131；`pages/ops.md` PG-202；ux-spec 5.7.2～5.7.4、5.7.7、6.7、6.10）；architecture.md V0.5（3.2、3.5、3.7、3.9、ADR-007、ADR-015）；api.md V0.4（1.2、1.3、1.4、1.11、第 4 节）；database.md V0.5（4.46、5.14、5.19）；技术评审记录 `reviews/design-review-v0.4.md` |
 | 更新日期 | 2026-11-28 |
 
 > 本册是 api.md 第 4 节 G14 的分册，遵守 api.md 第 1、2 节。编号段 API-370～API-389，本版使用 API-370～API-381，API-382～API-389 保留。按 architecture.md 第 12 节交接点 3、4，本册**统一定义**：WebSocket 连接、事件信封与全部推送载荷（5.1）；全部通知类事件（database.md 5.19 中消费方为 message 的 20 个事件）的载荷（5.5）与站内消息 / 桌面通知文案模板（5.6）。生产这些事件的分组（A1、A2、A3）只在「副作用」中引用事件类型，并按 5.5 提供载荷字段。
@@ -18,6 +18,7 @@
 | V0.2 | 2026-11-26 | 一致性核对（2026-11-26）：登记用户决策 MQ-01～MQ-03（按推荐）；桌面通知合并方式已同步到 architecture.md 3.7；`DashboardContributor`、`NoticeTargetChecker` 已登记于 architecture.md 3.2；跳转目标 `CASHIER` 与 `ARCHIVE` 的 `target_ref` 口径已登记于 database.md 5.14 | 架构师 | — |
 | V0.3 | 2026-11-28 | 按技术评审 design-review-v0.4 修订：(1) TL-A11（框架 api.md V0.4）WebSocket 端点改为 `/api/v1/buyer/ws`、`/api/v1/merchant/ws`（API-380 / 381、5.1.1；各端 Cookie Path 已收窄到各自接口前缀）；(2) PM-D05（用户已决策）新增事件 `product.violation_lifted`、`shop.unfrozen` 的载荷与商家站内消息模板（`PRODUCT_VIOLATION_LIFTED`、`SHOP_UNFROZEN`，database.md V0.5 已登记），通知事件由 18 个增至 20 个；(3) PM-D13 售后桌面通知内容以 PG-063 为准：「{商品名}（{售后单号}，{时刻}）」；(4) PM-D01 新增第 7 节「验收标准 → 承载」（REQ-043、REQ-045、REQ-024-AC2 末段）；(5) TL-B04 / B15：NoticeItem 改用列名 `read_at`，商家首页 `service_hours_text` → `cs_hours`、店铺对象 `ShopBrief`，类型按 api.md 1.4 写作 `object（结构名）` / `array（元素类型）`；(6) PM-D09 / TL-B20：已决策事项改为结论、依据版本更新 | 架构师 | design-review-v0.4 |
 | V1.0 | 2026-11-28 | 技术评审通过（用户终审），状态改为「已评审」；评审记录 reviews/design-review-v0.4.md | 项目经理 | — |
+| V1.1 | 2026-11-28 | CHG-003 联动（已批准）：(1) D3 5.5 `product.violation_lifted` 载荷增加 `shop_frozen`（生产方 API-353 在状态事务内读取的店铺状态快照）；5.6 商家 `to_status = OFF_SHELF` 拆为店铺营业中 / 冻结中两行，冻结中正文「……当前为「已下架」，店铺解除冻结后可以重新上架」；(2) D2 第 7 节补 REQ-043-AC4～AC7 承载行，删除「随 CHG-003 补入 PRD 后再补验收标准」说明；(3) D5 5.3 `PRODUCT` 目标注明商家端按 product.md API-070 `product_id` 定位（列表只显示该商品 +「已定位：{商品名}」+「查看全部」）；(4) API-376 关联需求补 AC4、AC6；(5) 2026-11-30 按交互联动：1.2 与 API-376 中商家端目标不存在由「留在 PG-131 页内提示」改为「PG-131 显示『内容已不存在』结果态」，`target_exists` 不变 | 架构师 | CHG-003 |
 
 ---
 
@@ -32,7 +33,7 @@
 - 消息正文是渲染好的文字，事后修改业务数据不改已生成的消息；正文不含收货地址和完整手机号，金额只出现在本人的退款 / 结算类消息中（PG-043、NFR-008）。
 
 ### 1.2 跳转与目标不存在
-点击消息调用「打开」接口：先标记已读，再返回跳转目标与 `target_exists`。目标不存在时买家端进入 PG-055「内容已不存在」，商家端在 PG-131 页内提示「内容已不存在：该消息关联的商品已被删除。」（REQ-043 异常与边界）。目标是否存在由读端口判断（5.8）；订单、售后单、客服会话、结算记录、店铺、入驻申请不会被物理删除，始终存在；商品与文化档案在商品「已删除」后视为不存在。
+点击消息调用「打开」接口：先标记已读，再返回跳转目标与 `target_exists`。目标不存在时买家端进入 PG-055「内容已不存在」，商家端 PG-131 显示「内容已不存在」结果态（整页结果态，不新增页面；交互说明 PG-131，CHG-003）（REQ-043 异常与边界）。目标是否存在由读端口判断（5.8）；订单、售后单、客服会话、结算记录、店铺、入驻申请不会被物理删除，始终存在；商品与文化档案在商品「已删除」后视为不存在。
 
 ### 1.3 首页待办
 PG-104、PG-202 的待办卡片「只用已有数据计数并跳转，不做经营报表」（UQ-03）。各计数由数据所属模块通过读端口提供（5.8），message 汇总；单个计数失败只影响该卡片（`available = false`，PG-202「单卡失败只影响该卡」）。
@@ -68,7 +69,7 @@ PG-104、PG-202 的待办卡片「只用已有数据计数并跳转，不做经�
 | API-373 | POST | `/api/v1/buyer/notices/read-all` | 买家全部已读 | 买家 | S2 | REQ-043 规则 2、AC3 | PG-043 |
 | API-374 | GET | `/api/v1/merchant/notices` | 商家消息列表 | 商家 | S2 | REQ-043 规则 1、2 | PG-131 |
 | API-375 | GET | `/api/v1/merchant/notices/unread-count` | 商家未读数 | 商家 | S2 | REQ-043 规则 2、AC3 | 顶栏「消息」角标、PG-104、PG-131 |
-| API-376 | POST | `/api/v1/merchant/notices/{notice_id}/open` | 打开消息（商家） | 商家 | S2 | REQ-043 规则 2、异常与边界、AC2 | PG-131 → PG-121 / PG-123 / PG-130 / PG-110 / PG-114 / PG-141 / PG-104 |
+| API-376 | POST | `/api/v1/merchant/notices/{notice_id}/open` | 打开消息（商家） | 商家 | S2 | REQ-043 规则 1、2、异常与边界、AC2、AC4、AC6 | PG-131 → PG-121 / PG-123 / PG-130 / PG-110 / PG-114 / PG-141 / PG-104 |
 | API-377 | POST | `/api/v1/merchant/notices/read-all` | 商家全部已读 | 商家 | S2 | REQ-043 规则 2、AC3 | PG-131 |
 | API-378 | GET | `/api/v1/merchant/dashboard` | 商家首页（店铺概况与待办） | 商家 | 1A | REQ-002-AC1；REQ-042 规则 2（冻结说明）；UQ-03 | PG-104 |
 | API-379 | GET | `/api/v1/ops/dashboard` | 运营首页待办 | 运营 | 1A | REQ-002；UQ-03 | PG-202 |
@@ -164,8 +165,8 @@ PG-104、PG-202 的待办卡片「只用已有数据计数并跳转，不做经�
 
 ### API-376 打开消息（商家）
 - **方法与路径**：`POST /api/v1/merchant/notices/{notice_id}/open`
-- **说明**：同 API-372；`target_exists = false` 时留在 PG-131 并显示「内容已不存在」提示。
-- **关联需求**：REQ-043（规则 2、异常与边界、AC2）
+- **说明**：同 API-372；`target_exists = false` 时 PG-131 显示「内容已不存在」结果态（1.2）。
+- **关联需求**：REQ-043（规则 1 监管类消息跳转、规则 2、异常与边界、AC2、AC4、AC6）
 - **关联页面**：PG-131
 - **权限**：商家（本账号消息）
 - **响应字段**：同 API-372
@@ -335,7 +336,7 @@ PG-104、PG-202 的待办卡片「只用已有数据计数并跳转，不做经�
 | `ORDER` | 订单号 | PG-021 | PG-121 | 否 |
 | `AFTERSALE` | 售后单号 | PG-023 | PG-123 | 否 |
 | `CS_CONVERSATION` | 客服会话 ID | PG-042 该会话 | PG-130 该会话 | 否 |
-| `PRODUCT` | 商品 ID | — | PG-110（定位该商品） | 是（商品已删除） |
+| `PRODUCT` | 商品 ID | — | PG-110（定位该商品：前端以 `target_ref` 作为 product.md API-070 的 `product_id` 查询，列表只显示该商品，顶部「已定位：{商品名}」+「查看全部」（去掉 `product_id` 重新查询），REQ-043 规则 1，CHG-003） | 是（商品已删除；`target_exists = false` 时不跳转，按 1.2 提示） |
 | `ARCHIVE` | 商品 ID | — | PG-114 | 是（商品已删除） |
 | `SETTLEMENT` | 结算记录号 | — | PG-141 | 否 |
 | `SHOP` | 店铺 ID | — | PG-104 | 否 |
@@ -405,7 +406,7 @@ REQ-045：只推送给买家的桌面连接；客户端按本地设置（PG-062�
 | `application.reviewed` | shop（A1 shop.md） | `APPLICATION` / 申请 ID | `application_id`、`merchant_id`、`result`（`APPROVED` / `REJECTED`）、`shop_id`（通过时）、`shop_name`、`reviewed_at` |
 | `product.violation_off` | supervise（A3 supervise.md） | `PRODUCT` / 商品 ID | `product_id`、`product_name`、`shop_id`、`merchant_id`、`reason`、`violation_at` |
 | `shop.frozen` | supervise（A3） | `SHOP` / 店铺 ID | `shop_id`、`shop_name`、`merchant_id`、`reason`、`frozen_at` |
-| `product.violation_lifted` | supervise（A3） | `PRODUCT` / 商品 ID | `product_id`、`product_name`、`shop_id`、`merchant_id`、`to_status`（解除后状态 `OFF_SHELF` / `SOLD`）、`lifted_at`（PM-D05） |
+| `product.violation_lifted` | supervise（A3） | `PRODUCT` / 商品 ID | `product_id`、`product_name`、`shop_id`、`merchant_id`、`to_status`（解除后状态 `OFF_SHELF` / `SOLD`）、`shop_frozen`（boolean，解除时刻所属店铺是否为「已冻结」；API-353 在状态事务内经 shop 模块读取，不加锁；缺省按 false 处理，CHG-003）、`lifted_at`（PM-D05） |
 | `shop.unfrozen` | supervise（A3） | `SHOP` / 店铺 ID | `shop_id`、`shop_name`、`merchant_id`、`unfrozen_at`（PM-D05） |
 | `settlement.settled` | settlement（A2 settlement.md） | `SETTLEMENT` / 结算记录 ID | `record_id`、`record_no`、`batch_no`、`shop_id`、`merchant_id`、`merchant_amount`、`settled_at`。按店铺批量结算时**每条记录一条**事件 |
 
@@ -465,8 +466,9 @@ REQ-045：只推送给买家的桌面连接；客户端按本地设置（PG-062�
 | 同上 | `REJECTED` | （不生成站内消息：申请人没有消息入口，驳回结果在 PG-103 状态卡显示，PM-M08） | — | — | — |
 | `product.violation_off` | — | `PRODUCT_VIOLATION` | 商品被违规下架 | 您的商品「{product_name}」已被平台违规下架，原因：{reason} | PRODUCT |
 | `shop.frozen` | — | `SHOP_FROZEN` | 店铺已被冻结 | 您的店铺已被平台冻结，原因：{reason} | SHOP |
-| `product.violation_lifted` | `to_status = OFF_SHELF` | `PRODUCT_VIOLATION_LIFTED` | 商品已解除违规 | 您的商品「{product_name}」已解除违规下架，当前为「已下架」，可以重新上架 | PRODUCT |
-| 同上 | `to_status = SOLD` | `PRODUCT_VIOLATION_LIFTED` | 商品已解除违规 | 您的商品「{product_name}」已解除违规下架，当前为「已售出」 | PRODUCT |
+| `product.violation_lifted` | `to_status = OFF_SHELF` 且 `shop_frozen = false`（店铺营业中） | `PRODUCT_VIOLATION_LIFTED` | 商品已解除违规 | 您的商品「{product_name}」已解除违规下架，当前为「已下架」，可以重新上架 | PRODUCT |
+| 同上 | `to_status = OFF_SHELF` 且 `shop_frozen = true`（店铺冻结中，CHG-003） | `PRODUCT_VIOLATION_LIFTED` | 商品已解除违规 | 您的商品「{product_name}」已解除违规下架，当前为「已下架」，店铺解除冻结后可以重新上架 | PRODUCT |
+| 同上 | `to_status = SOLD`（不区分店铺状态） | `PRODUCT_VIOLATION_LIFTED` | 商品已解除违规 | 您的商品「{product_name}」已解除违规下架，当前为「已售出」 | PRODUCT |
 | `shop.unfrozen` | — | `SHOP_UNFROZEN` | 店铺已解除冻结 | 您的店铺已解除冻结，原在售商品已恢复对买家展示 | SHOP |
 | `settlement.settled` | — | `SETTLEMENT_SETTLED` | 结算记录已结算 | 结算记录 {record_no} 已结算，商家应得 {¥merchant_amount}（批次 {batch_no}，演示期未实际打款）· {时刻 settled_at} | SETTLEMENT（`record_no`） |
 
@@ -515,8 +517,12 @@ REQ-045：只推送给买家的桌面连接；客户端按本地设置（PG-062�
 | REQ-045-AC1 | `cs.merchant_replied` → `desktop.notify`（`CS_REPLY`，标题「{店铺名}回复了您」，5.4 / 5.6），只投桌面连接；`target = CS_CONVERSATION` | 最小化时弹出「墨石斋回复了您」，点击打开该会话 |
 | REQ-045-AC2 | `order.shipped` 同时生成站内消息与 `desktop.notify`（`ORDER_SHIPPED`，归「订单通知」开关）；客户端本地开关过滤 | 关闭「订单通知」后不弹出，站内消息仍有 |
 | REQ-045-AC3 | 扫描器「待支付 5 分钟提醒」发布 `order.pay_reminder` → 仅 `desktop.notify`（`PAY_REMINDER`，内容不含金额，5.6） | D − 5 分钟到 + 30 秒之间弹出「订单即将超时，请尽快支付」，无金额 |
+| REQ-043-AC4（CHG-003，S4） | supervise API-352 发布 `product.violation_off` → `PRODUCT_VIOLATION`；API-353 发布 `product.violation_lifted`（`to_status = OFF_SHELF`、`shop_frozen = false`）→ `PRODUCT_VIOLATION_LIFTED` 营业中分支（5.6）；API-375 未读数；API-376 标记已读并返回 `PRODUCT` 目标 → PG-110 按 API-070 `product_id` 定位（5.3）；API-070 `actions.can_list = true` | 两次各未读 +1；下架消息含商品名与原因；解除消息含商品名与「已下架」，不含原因、不含「店铺解除冻结后」；点击后列表只显示 G3 +「已定位」+「查看全部」，消息已读，「上架」可用；「查看全部」恢复全部商品 |
+| REQ-043-AC5（CHG-003，S4） | API-353 计算目标状态 `SOLD` → `PRODUCT_VIOLATION_LIFTED` 的 `SOLD` 分支（5.6） | 标题「商品已解除违规」，正文含商品名与「已售出」，不含「可以重新上架」 |
+| REQ-043-AC6（CHG-003，S4） | API-356 发布 `shop.frozen` → `SHOP_FROZEN`；API-357 发布 `shop.unfrozen` → `SHOP_UNFROZEN`；`SHOP` 目标 → PG-104，API-378 `freeze` 为 null；重复提交：API-357 条件更新第二次返回 23411、不发布事件，消费端唯一键吸收 MQ 重投（1.1） | 两次各未读 +1；冻结消息含原因，解除消息不含原因；点击进入首页且已读、无冻结说明；1 秒内两次「解除冻结」只有 1 条「店铺已解除冻结」 |
+| REQ-043-AC7（CHG-003，S4） | API-353 读取店铺状态 `FROZEN` → 载荷 `shop_frozen = true` → `PRODUCT_VIOLATION_LIFTED` 冻结中分支（5.6）；冻结期间 API-070 `actions` 写操作全部为 false（product.md 1 节「冻结受限」）；API-357 解冻后 `actions.can_list = true` | 正文含商品名、「已下架」与「店铺解除冻结后可以重新上架」；G10「上架」不可用；解除冻结后收到「店铺已解除冻结」且「上架」可用 |
 
-PM-D05 新增的「解除违规、解除冻结」商家消息（5.6）随 CHG-003 补入 PRD REQ-043 规则 1 后再补验收标准；当前由 supervise.md API-353 / API-357 的副作用承载。
+AC4～AC7 的消息为异步生成（1.1），用例按「操作后 5 秒内出现」判定（轮询 API-375 或监听 `notice.unread_count`），并只判定标题与关键片段（CHG-003 3.5 K3）。
 
 ## 8. 待确认问题
 本版无新的待确认问题。V0.1 的 MQ-01～MQ-03 已由用户于 2026-11-26 按推荐决策（architecture.md 13.5）：MQ-01 字段已落入 database.md 4.46；MQ-02 入驻只在审核通过时生成站内消息（5.6）；MQ-03 桌面通知每条推送并按 `merge_key` 合并显示条数（5.4）。`CASHIER` 跳转目标已登记于 database.md 5.14（只用于桌面通知）。

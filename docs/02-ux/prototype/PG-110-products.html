@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>PG-110 商品管理 — 商家后台原型</title>
-<!-- 分包 C · merchant  V0.1（2026-11-21）。说明见 docs/02-ux/pages/merchant.md「PG-110」。 -->
+<!-- 分包 C · merchant  V0.1（2026-11-21）。说明见 docs/02-ux/pages/merchant.md「PG-110」。V1.2（2026-11-28，CHG-003）：增加「由监管消息定位」（#loc=商品标识）与「已定位 · 解除违规后」状态。 -->
 <link rel="stylesheet" href="assets/proto.css">
 <style>
   .fz-dis { opacity: .4; pointer-events: none; cursor: not-allowed; }
@@ -29,25 +29,29 @@
     <div class="row"><a class="btn btn-primary" href="PG-111-unique-edit.html" data-fz>发布孤品</a><a class="btn" href="PG-112-standard-edit.html" data-fz>发布标准品<span class="sprint">S2</span></a></div></div>
   <div class="notice-warn" id="fz-tip" style="display:none">店铺已冻结：可以查看商品和违规下架原因；发布、编辑、上架、下架、删除暂不可用（UQ-05）。</div>
 
-  <div data-state="normal sb empty">
+  <div data-state="normal sb loc empty">
+    <!-- 由监管消息定位（S4，CHG-003）：列表只显示该商品，「查看全部」恢复完整列表 -->
+    <div class="notice" id="loc-bar" style="display:none">已定位：<b id="loc-nm"></b><span class="sprint">S4</span>　<a onclick="clearLoc()">查看全部</a></div>
     <div class="tabs" id="tabs"></div>
     <div class="filter-bar">
-      <label>商品类型</label><select class="ipt ipt-sm" id="f-type" onchange="render()"><option value="">全部</option><option>孤品</option><option>标准品</option></select><span class="sprint">S2</span>
+      <label>商品类型</label><select class="ipt ipt-sm" id="f-type" onchange="locId='';Proto.setParam('loc',null);render()"><option value="">全部</option><option>孤品</option><option>标准品</option></select><span class="sprint">S2</span>
       <span class="small weak">按状态（页签）和类型筛选（REQ-008 规则 6）；列表按最近更新时间倒序，每页 20 条</span>
       <span class="grow"></span><span class="small weak" id="ts">数据时点：2026-11-21 14:36:00（T1）</span>
     </div>
   </div>
 
-  <div class="tbl-wrap" data-state="normal sb">
+  <div class="tbl-wrap" data-state="normal sb loc">
     <table class="tbl">
       <thead><tr><th>商品</th><th>类型</th><th class="num">价格</th><th class="num">库存</th><th>状态</th><th>文化档案</th><th>更新时间</th><th>操作</th></tr></thead>
       <tbody id="tbody"></tbody>
     </table>
-    <div class="ps ps-inline" id="tab-empty" style="display:none"><div class="ps-title">该状态下暂无商品</div></div>
+    <div class="ps ps-inline" id="tab-empty" style="display:none"><div class="ps-title" id="tab-empty-t">该状态下暂无商品</div></div>
   </div>
-  <div class="pager" data-state="normal sb"><span class="weak" id="total"></span><a class="is-disabled">上一页</a><a class="on">1</a><a class="is-disabled">下一页</a></div>
-  <div class="anno anno-block mt8" data-state="normal sb">各状态可用操作按 REQ-008 规则 4；不可用的操作以灰字显示并说明原因（悬停同样可见）。「已锁定」示例见标注条「11-26 快照」（S-B）。
+  <div class="pager" data-state="normal sb loc"><span class="weak" id="total"></span><a class="is-disabled">上一页</a><a class="on">1</a><a class="is-disabled">下一页</a></div>
+  <div class="anno anno-block mt8" data-state="normal sb loc">各状态可用操作按 REQ-008 规则 4；不可用的操作以灰字显示并说明原因（悬停同样可见）。「已锁定」示例见标注条「11-26 快照」（S-B）。
     模拟：<a onclick="raceOff()">下架「端石 · 卧牛镇纸」时买家刚好拍下</a>（REQ-008 异常：以先完成者为准）。</div>
+  <div class="anno anno-block mt8" data-state="normal sb loc">由监管消息定位（S4，REQ-043 规则 1，CHG-003）：从 PG-131 点击「商品被违规下架」「商品已解除违规」消息进入时，列表只显示该商品，顶部提示「已定位：{商品名}」；页签数量仍为本店全部商品的数量，页签不选中；点「查看全部」、切换页签或类型筛选后退出定位，回到「全部」第 1 页。商品在消息点击之后、列表加载之前被删除（或不属于本店）时，列表区显示「内容已不存在：该商品已被删除或不属于本店」+「查看全部」（点击消息时已删除的，由 PG-131 进入「内容已不存在」提示页，不会进入本页）。
+    演示：<a onclick="demoLoc('sb', 'yw')">违规下架消息定位（S-B）</a>｜<a onclick="demoLoc('loc', 'yw')">解除违规消息定位</a>（标注条店铺状态为「已冻结」时是 2026-12-10 16:30:00，「上架」不可用；「营业中」时是 2026-12-11 09:35:00，「上架」可用）｜<a onclick="demoLoc('sb', 'lz')">定位的商品已删除</a></div>
 
   <div data-state="loading"><div class="tbl-wrap" style="padding:12px 16px"><div class="sk w40"></div><div class="sk h40"></div><div class="sk h40"></div><div class="sk h40"></div><div class="sk w60"></div></div></div>
   <div class="ps" data-state="empty"><div class="ps-ico">空</div><div class="ps-title">暂无商品</div><div class="ps-desc">发布第一件孤品，并为它撰写文化档案</div><div class="ps-actions"><a class="btn btn-primary" href="PG-111-unique-edit.html" data-fz>发布孤品</a></div></div>
@@ -83,8 +87,14 @@ var SB = { ys: { st: '已锁定', ed: 'locked', t: '2026-11-26 21:55:30', note: 
   jy: { st: '已锁定', ed: 'locked', t: '2026-11-26 20:40:12', note: '其他买家待支付；超时或取消后自动恢复在售' },
   wn: { st: '已售出', ed: 'sold', t: '2026-11-24 18:20:52', note: '订单 2026112418201145 已发货，退货退款 SH2026112609300001 进行中' },
   g1: { note: '订单已完成 · 售后中 SH2026112509300001；退货退款完成后（2026-11-29）转为「已下架」' } };
+/* 解除违规之后（S4，CHG-003；ux-spec 6.13.8）：云纹抄手砚 2026-12-10 16:20:05 解除违规 → 已下架（曾有被系统取消的订单 2026111611052001，不能删除）。
+   店铺状态为「已冻结」时为 12-10 16:30:00（墨石斋冻结中，上架不可用）；「营业中」时为 12-11 09:35:00（09:30:00 已解除冻结，上架可用）。其他商品沿用 S-B 快照（演示） */
+var LIFT = { yw: { st: '已下架', ed: 'off', vio: null, ordered: true, t: '2026-12-10 16:20:05', ar: ['草稿 V1', 'draft'] } };
 var P = [];
 var curTab = { wait: '', violation: '违规下架' }[Proto.param('tab')] || '';
+var locId = Proto.param('loc') || '';   /* 由 PG-131 监管消息进入时带商品标识（对应 API-070 的 product_id） */
+function clearLoc() { locId = ''; curTab = ''; Proto.setParam('loc', null); document.getElementById('f-type').value = ''; render(); }
+function demoLoc(s, id) { location.hash = 'state=' + s + '&loc=' + id; location.reload(); }
 function dis(txt, why) { return '<span class="op-dis" title="' + why + '">' + txt + '</span>'; }
 function ops(p) {
   var e = '<a href="' + (p.tp === '标准品' ? 'PG-112-standard-edit.html#state=edit' : 'PG-111-unique-edit.html#state=' + p.ed) + '" data-fz>', a = [];
@@ -99,11 +109,17 @@ function ops(p) {
 }
 function render() {
   var ft = document.getElementById('f-type').value;
+  /* 页签数量不受定位影响（本店全部商品）；定位时页签不选中，点页签即退出定位 */
   document.getElementById('tabs').innerHTML = TABS.map(function (t) {
     var n = P.filter(function (p) { return !t[0] || p.st === t[0]; }).length;
-    return '<a class="' + (curTab === t[0] ? 'on' : '') + '" onclick="curTab=\'' + t[0] + '\';render()">' + t[1] + '<span class="cnt">' + n + '</span>' + (t[0] === '违规下架' ? '<span class="sprint">S4</span>' : '') + '</a>';
+    return '<a class="' + (!locId && curTab === t[0] ? 'on' : '') + '" onclick="if(locId){locId=\'\';Proto.setParam(\'loc\',null);}curTab=\'' + t[0] + '\';render()">' + t[1] + '<span class="cnt">' + n + '</span>' + (t[0] === '违规下架' ? '<span class="sprint">S4</span>' : '') + '</a>';
   }).join('');
-  var list = P.filter(function (p) { return (!curTab || p.st === curTab) && (!ft || p.tp === ft); }).sort(function (a, b) { return a.t < b.t ? 1 : -1; });
+  var list = locId ? P.filter(function (p) { return p.id === locId; })
+    : P.filter(function (p) { return (!curTab || p.st === curTab) && (!ft || p.tp === ft); }).sort(function (a, b) { return a.t < b.t ? 1 : -1; });
+  var lp = locId && list[0];
+  document.getElementById('loc-bar').style.display = lp ? '' : 'none';
+  document.getElementById('loc-nm').textContent = lp ? lp.nm : '';
+  document.getElementById('tab-empty-t').innerHTML = locId ? '内容已不存在：该商品已被删除或不属于本店　<a onclick="clearLoc()">查看全部</a>' : '该状态下暂无商品';
   document.getElementById('tbody').innerHTML = list.map(function (p) {
     return '<tr id="row-' + p.id + '"><td><div class="pcell"><div class="img-ph"><span>主图</span></div><div><div class="nm">' + p.nm + '</div><div class="small weak">' + p.cat + '</div>' +
       (p.vio ? '<span class="vio">' + p.vio + '<span class="sprint">S4</span></span>' : '') + (p.note ? '<span class="why">' + p.note + '</span>' : '') + '</div></div></td>' +
@@ -148,16 +164,22 @@ Proto.init({
   end: 'merchant',
   id: 'PG-110', name: '商品管理', reqs: 'REQ-008、REQ-009（S2）、REQ-010（已锁定限制）、REQ-042（违规下架原因 S4）', sprint: '1A',
   nav: 'PG-110',
-  states: [['normal', '正常（T1）'], ['sb', '11-26 快照（S-B）'], 'loading', 'empty', 'error', ['noauth', '无权限（入驻申请人）']],
+  states: [['normal', '正常（T1）'], ['sb', '11-26 快照（S-B）'], ['loc', '已定位 · 解除违规后（S4）'], 'loading', 'empty', 'error', ['noauth', '无权限（入驻申请人）']],
   onReady: function () {
     if (MS === 'applicant') Proto.setState('noauth');
     if (MS === 'frozen') { document.getElementById('fz-tip').style.display = ''; freeze(); }
   },
   onState: function (s) {
-    if (s !== 'normal' && s !== 'sb') return;
+    if (s !== 'normal' && s !== 'sb' && s !== 'loc') return;
     P = JSON.parse(JSON.stringify(P0));
-    if (s === 'sb') P.forEach(function (p) { if (SB[p.id]) Object.assign(p, SB[p.id]); });
-    document.getElementById('ts').textContent = s === 'sb' ? '数据时点：2026-11-26 22:10:00（S-B）' : '数据时点：2026-11-21 14:36:00（T1）';
+    if (s === 'sb' || s === 'loc') P.forEach(function (p) { if (SB[p.id]) Object.assign(p, SB[p.id]); });
+    if (s === 'loc') {
+      P.forEach(function (p) { if (LIFT[p.id]) Object.assign(p, LIFT[p.id]); });
+      if (MS === 'frozen') find('yw').note = '店铺已冻结，解除冻结后才能上架（REQ-042 规则 2a）';
+      if (!Proto.param('loc')) { locId = 'yw'; Proto.setParam('loc', 'yw'); }
+    }
+    document.getElementById('ts').textContent = s === 'loc' ? (MS === 'frozen' ? '数据时点：2026-12-10 16:30:00（已解除违规，店铺冻结中）' : '数据时点：2026-12-11 09:35:00（已解除冻结）')
+      : s === 'sb' ? '数据时点：2026-11-26 22:10:00（S-B）' : '数据时点：2026-11-21 14:36:00（T1）';
     render();
   }
 });
