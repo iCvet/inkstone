@@ -142,11 +142,23 @@
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
             </plugin>
+            <!-- 解析依赖 jar 路径为属性，供测试以 -javaagent 方式加载 Mockito（JDK 21+ 不再推荐运行时自挂载） -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>properties</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
-                    <argLine>@{argLine} -Dfile.encoding=UTF-8</argLine>
+                    <argLine>@{argLine} -Dfile.encoding=UTF-8 -Duser.timezone=Asia/Shanghai -javaagent:${org.mockito:mockito-core:jar} -Djava.io.tmpdir=${project.build.directory}</argLine>
                     <excludes>
                         <exclude>**/*IT.java</exclude>
                     </excludes>
@@ -156,7 +168,7 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-failsafe-plugin</artifactId>
                 <configuration>
-                    <argLine>@{argLine} -Dfile.encoding=UTF-8</argLine>
+                    <argLine>@{argLine} -Dfile.encoding=UTF-8 -Duser.timezone=Asia/Shanghai -javaagent:${org.mockito:mockito-core:jar} -Djava.io.tmpdir=${project.build.directory}</argLine>
                     <includes>
                         <include>**/*IT.java</include>
                     </includes>
