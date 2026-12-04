@@ -6,13 +6,13 @@
 - 项目名称：砚台文化电商平台（暂名，目录 inkstone-mall）
 - 简介：多商家入驻的砚台 / 石茶盘（茶海）/ 石雕摆件电商平台。买家端为网页（适配电脑与手机浏览器）+ Windows PC 客户端（同源），另有商家后台与平台运营后台。差异化核心是 AI 导购：商品咨询、文化讲解（严格以审核过的知识库为准、附来源、不编造）、推荐与送礼建议、订单售后查询，可转商家在线客服。需求基线：docs/01-requirements/PRD.md V1.4（经 CHG-001～004）。
 - 技术栈（docs/03-design/architecture.md V1.0）：后端 Java 21 + Spring Boot 4.1 + MyBatis-Plus + Flyway；MySQL 8.4、Redis 8、RabbitMQ 4（数据库为唯一权威，outbox 投递）；前端 Vue 3 + TypeScript + Vite + Element Plus（买家端自建响应式组件），Windows 客户端 Electron 薄壳；大模型阿里云百炼（qwen-plus / qwen-flash / text-embedding-v4）；支付宝开放平台沙箱；部署为本机 Docker Compose + cpolar 内网穿透。测试：JUnit / Testcontainers / ArchUnit、Vitest、Playwright。
-- 常用命令（PowerShell；详见 architecture.md 8.1 与 README。后端命令已于 T-001 实测核实，前端与 tests/ 命令待 T-002 / PRE-05 核实；仓库须位于纯 ASCII 路径，见 RISK-09）：
+- 常用命令（PowerShell；详见 architecture.md 8.1 与 README。后端命令已于 T-001、前端命令已于 T-002 实测核实，tests/ 命令待 PRE-05 核实；重新生成前端锁文件需 npm ≥ 11.21；仓库须位于纯 ASCII 路径，见 RISK-09）：
   - 安装依赖：`cd backend; .\mvnw.cmd -q -DskipTests dependency:go-offline`；`cd frontend; npm ci`；`cd tests; npm ci; npx playwright install chromium`
   - 启动依赖服务（仓库根目录，需先启动 Docker Desktop）：`docker compose -f deploy/docker-compose.dev.yml up -d`
   - 数据库迁移与种子：`cd backend; .\mvnw.cmd -Pdev flyway:migrate`（启动应用时也会自动执行）
   - 启动后端：`cd backend; .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev"`；前端：`cd frontend; npm run dev:buyer` / `dev:merchant` / `dev:ops`
   - 测试：`cd backend; .\mvnw.cmd test`（单元 + 架构）、`.\mvnw.cmd verify`（含 Testcontainers 集成测试与覆盖率）；`cd frontend; npm run test`；`cd tests; npx playwright test`
-  - 代码检查：`cd backend; .\mvnw.cmd spotless:check`；`cd frontend; npm run lint; npm run typecheck`
+  - 代码检查：`cd backend; .\mvnw.cmd spotless:check`；`cd frontend; npm run lint; npm run format:check; npm run typecheck`
 
 ## 你的身份：项目经理（主会话）
 
