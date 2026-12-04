@@ -6,11 +6,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.inkstone.support.IntegrationTestBase;
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -50,19 +54,22 @@ class SeedDataIT extends IntegrationTestBase {
     private DataSource dataSource;
 
     @Test
-    @DisplayName("TL-A09 全部迁移成功：基线 51 张表 + 7 个种子脚本")
-    void allMigrationsApplied() {
-        Integer tables = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()"
-                        + " AND table_name <> 'flyway_schema_history'",
-                Integer.class);
-        Integer applied = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1", Integer.class);
+    @DisplayName("TL-A09 classpath 中全部版本迁移与种子脚本都已成功执行，无失败迁移")
+    void allMigrationsApplied() throws Exception {
+        Set<String> scripts = new TreeSet<>();
+        PathMatchingResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
+        for (String location : List.of("db/migration", "db/seed/base", "db/seed/demo")) {
+            for (Resource resource : resolver.getResources("classpath*:" + location + "/*.sql")) {
+                scripts.add(resource.getFilename());
+            }
+        }
+        Set<String> succeeded = new TreeSet<>(
+                jdbcTemplate.queryForList("SELECT script FROM flyway_schema_history WHERE success = 1", String.class));
         Integer failed = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM flyway_schema_history WHERE success = 0", Integer.class);
 
-        assertThat(tables).isEqualTo(51);
-        assertThat(applied).isEqualTo(8);
+        assertThat(scripts).isNotEmpty();
+        assertThat(succeeded).containsAll(scripts);
         assertThat(failed).isZero();
     }
 

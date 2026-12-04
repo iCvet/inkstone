@@ -50,7 +50,7 @@ cd backend; .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev"
 ### 运行测试
 ```powershell
 cd backend; .\mvnw.cmd test      # 单元测试 + ArchUnit 架构测试
-cd backend; .\mvnw.cmd verify    # 另含集成测试（Testcontainers：MySQL、Redis、RabbitMQ）与 JaCoCo 覆盖率检查
+.\mvnw.cmd verify               # 另含集成测试（Testcontainers：MySQL、Redis、RabbitMQ）与 JaCoCo 覆盖率检查
 ```
 - 覆盖率报告：`backend/target/site/jacoco/index.html`
 - 集成测试的数据库改用本机库（architecture.md 8.2）：`.\mvnw.cmd verify "-Dinkstone.it.db=local"`，连接取环境变量 `INKSTONE_IT_DB_URL`（缺省 `jdbc:mysql://127.0.0.1:3306/inkstone_test`）、`INKSTONE_DB_USERNAME`、`INKSTONE_DB_PASSWORD`；Redis 与 RabbitMQ 仍用容器。
