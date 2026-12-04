@@ -1,0 +1,52 @@
+/*
+ * 买家端基础样式（ux-spec 1.1）：宽度 ≥ 768px 用电脑布局（内容区最大宽 1200px 居中），
+ * < 768px 用手机单列布局；360–1920px 不出现横向滚动（NFR-011）。
+ * 媒体查询中无法使用 CSS 变量，断点统一写 767px / 768px。
+ */
+:root {
+  --ink-content-max-width: 1200px;
+  --ink-page-padding: 16px;
+  --ink-color-text: #1f1f1f;
+  --ink-color-text-secondary: #666;
+  --ink-color-bg: #f7f5f0;
+  --ink-font-family:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  min-width: 360px;
+  font-family: var(--ink-font-family);
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink-color-text);
+  background: var(--ink-color-bg);
+}
+
+img {
+  max-width: 100%;
+}
+
+.ink-container {
+  width: 100%;
+  max-width: var(--ink-content-max-width);
+  margin: 0 auto;
+  padding: 0 var(--ink-page-padding);
+}
+
+@media (max-width: 767px) {
+  :root {
+    --ink-page-padding: 12px;
+  }
+}

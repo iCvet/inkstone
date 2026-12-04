@@ -1,0 +1,26 @@
+/* 后台基础样式（ux-spec 1.1）：桌面宽屏，基准 1280px（左侧菜单 208px + 内容区 ≥ 1072px） */
+:root {
+  --ink-admin-min-width: 1280px;
+  --ink-admin-aside-width: 208px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  min-width: var(--ink-admin-min-width);
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 14px;
+  color: var(--el-text-color-primary);
+  background: var(--el-bg-color-page);
+}
