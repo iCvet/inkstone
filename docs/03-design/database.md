@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.1 |
+| 版本 | V1.3 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
-| 依据 | PRD V1.3（含 CHG-001、CHG-002、CHG-003）、交互说明 V1.1、概要设计 architecture.md V0.4、接口设计 api.md V0.3、用户 2026-11-25 选型决策、用户 2026-11-26 决策、技术评审记录 reviews/design-review-v0.4.md |
-| 更新日期 | 2026-11-28 |
+| 依据 | PRD V1.4（含 CHG-001～CHG-004）、交互说明 V1.1、概要设计 architecture.md V0.4、接口设计 api.md V0.3、用户 2026-11-25 选型决策、用户 2026-11-26 决策、技术评审记录 reviews/design-review-v0.4.md、设计澄清 PRE-10 |
+| 更新日期 | 2026-12-03 |
 
 > 本文分两部分编写。**第一部分（V0.1～V0.2）**定下：数据库与命名规范、公共字段与类型约定、概念模型、全量表清单、统一枚举与状态字典（含事件类型）、业务编号规则。**第二部分（V0.3，数据库包）**补充第 4 节物理表结构与索引、5.17 操作日志动作、第 7～9 节，并同步编写 `schema.sql`（建表）与 `seed.sql`（种子）；第二部分没有改动第一部分定下的表名、枚举编码和编号格式，需要调整框架的事项另行提出。
 
@@ -21,6 +21,8 @@
 | V0.5 | 2026-11-28 | 处理技术评审意见（design-review-v0.4）：(1) TL-A04：`pay_notify` 去重改为「按序加锁 → 查重 → 判定 → 插入」，`DUPLICATE` 从 5.10 枚举与 CHECK 中删除（重复通知只记日志）；(2) TL-A02：4.0 第 8 条与 4.52 扫描写法改为「无锁取 ID → 逐条独立事务 `FOR UPDATE SKIP LOCKED` 复核」；(3) TL-A05：1.4 时间写明应用 Clock 截断到秒；(4) TL-A07：`pay_refund.channel_refund_no` 插入时生成、非空，模拟与沙箱都以 TK 幂等（4.39、第 6 节）；(5) TL-A14：`pay_payment.next_query_at` 与索引替代按创建时间扫描；(6) TL-B11 / PM-D11 / PM-D03：`gd_session.streaming_answer_id`（每会话单流）、`recommend_followup_count`（送礼追问轮数），`gd_message.is_source_fallback` 与 `(status, created_at)` 索引（STREAMING 超时判定）；(7) PM-D05：5.14 / 5.19 增加 `PRODUCT_VIOLATION_LIFTED`、`SHOP_UNFROZEN` 与事件 `product.violation_lifted`、`shop.unfrozen`；(8) TL-A09：种子改为 `INSERT … ON DUPLICATE KEY UPDATE id = id`，8.1 写明 API-397 重置步骤与种子集成测试；(9) TL-B16：`SETTLEMENT_HOLD` 不写日志、派生显示；(10) A1：`shop_application.qualification_file_ids` 内容改为按资质类型分组的 JSON 对象；(11) TL-B04：接口字段一律与列名同名，`is_ever_ordered` 注释更正，`apply_seq` 不落库 | 架构师 | design-review-v0.4 |
 | V1.0 | 2026-11-28 | 技术评审通过（用户终审），状态改为「已评审」；评审记录 reviews/design-review-v0.4.md | 项目经理 | — |
 | V1.1 | 2026-11-28 | CHG-003 联动（已批准，**不改表结构、CHECK 与种子数据**，schema.sql 不变）：5.14 `PRODUCT_VIOLATION_LIFTED` / `SHOP_UNFROZEN` 与 5.19 `product.violation_lifted` / `shop.unfrozen` 备注改为「CHG-003 已批准，PRD V1.3」，`product.violation_lifted` 注明载荷新增 `shop_frozen`（`sys_outbox_event.payload` JSON 字段，不落独立列）；5.17 注明 NFR-014 关键操作「解除违规、解除冻结」对应 `PRODUCT_VIOLATION_LIFT` / `SHOP_UNFREEZE`（已有）；第 7 节 REQ-042 行补两个解除事件、REQ-043 行补监管类消息来源、NFR-014 落点补操作日志动作 | 架构师 | CHG-003 |
+| V1.2 | 2026-12-03 | 设计澄清 PRE-10（**不改表结构、CHECK 与种子数据**；schema.sql / seed.sql 只改注释中的任务归属）：(1) 第 8、9 节任务归属与任务计划一致（tasks.md R-11）：种子拆分与 Flyway 基线为 T-001（原写「T-001 / T-002」）、完整行政区划为 T-013（seed.sql 原写 T-002）、演示图片为 T-003（原写 T-001）；(2) 8.1 新增 test 专用夹具层 `db/seed/test-fixtures/`（只由 API-397 `fixtures` 在 test profile 执行，首个 `REQ014_SHOP_STORY`），测试环境重置补时钟与 `clock_at`；8.2 / 8.3 D-Q2 写明可推进时钟即 API-404；(3) 5.10 注明 API-401 响应中的 `DUPLICATE` 不是库表枚举 | 架构师 | 设计澄清 PRE-10 |
+| V1.3 | 2026-12-03 | CHG-004 联动（已批准，PRD V1.4；**不改表结构、CHECK 与种子数据**，schema.sql / seed.sql 不变）：(1) 项 6：4.25 `gd_message.gen_params` 写明 JSON 内容含 `temperature`、`max_tokens` 与 `finish_reason`（`length` 时回答仍为 `COMPLETED`、评测按不通过）；(2) 项 16（修正设计缺口）：5.18 购物车「已失效」增加「条目 SKU 可售库存 = 0」（按条目 SKU 判定，新增派生状态行），商品级「已售罄」口径不变；(3) 项 14：5.19 `order.auto_confirmed` 生产模块改为 trade（`TradeOrderService.completeReceipt`，由自动确认扫描或截止后买家点击触发），`order.confirmed` 触发限定为截止时刻之前；5.17 `ORDER_CONFIRM` 注明截止后由买家触发时操作人为系统 | 架构师 | CHG-004 |
 
 ---
 
@@ -956,7 +958,7 @@ erDiagram
 | order_shop_ids | JSON | 是 | NULL | | 本回答调用过订单 / 售后数据的店铺 ID 数组；转人工时据此整条隐藏跨店回答（REQ-022 规则 5） |
 | model_name | VARCHAR(64) | 是 | NULL | | 生成模型（如 `qwen-plus`）；固定回复为 NULL |
 | model_version | VARCHAR(64) | 是 | NULL | | 模型服务返回的版本 |
-| gen_params | JSON | 是 | NULL | | 生成参数（温度、最大长度等） |
+| gen_params | JSON | 是 | NULL | | 生成参数与结束原因：`temperature`、`max_tokens`（取自提示词版本 manifest）、`finish_reason`（模型返回的结束原因，`stop` / `length` 等；`length` 表示触发长度上限，回答仍为 `COMPLETED`，评测与抽检按不通过统计，CHG-004，api/guide.md 1.7）；固定回复为 NULL |
 | prompt_version | VARCHAR(32) | 是 | NULL | | 提示词版本（如 `v1`） |
 | latency_ms | INT | 是 | NULL | | 受理到结束的耗时（毫秒） |
 | is_source_fallback | TINYINT(1) | 否 | 0 | | 来源为兜底附加：文化讲解回答没有任何引用时，只附检索得分最高的 1～2 条并置 1；评测与抽检按「未引用」统计（PM-D03，用户 2026-11-27 决策） |
@@ -1841,7 +1843,7 @@ architecture.md 3.5 的每个扫描任务都有「状态 + 截止列」复合索
 | | `PAID` | 已支付 | |
 | | `FAILED` | 支付失败 | 终态；重试生成新支付单 |
 | | `INVALID` | 已失效 | 终态：被新支付单替代、订单取消、合并支付中某订单取消；已在通道侧关闭 |
-| `pay_notify.handle_result` | `APPLIED` / `RETURN_BACK` | 已入账 / 转异常款项退回 | REQ-028 规则 4、6；重复通知（规则 7）不落库，只记日志（TL-A04） |
+| `pay_notify.handle_result` | `APPLIED` / `RETURN_BACK` | 已入账 / 转异常款项退回 | REQ-028 规则 4、6；重复通知（规则 7）不落库，只记日志（TL-A04）。测试辅助 API-401 响应中的 `DUPLICATE` 只是接口取值，不入库（PRE-10） |
 | `pay_return_back.reason` | `ORDER_CANCELLED` / `PAYMENT_INVALID` / `DUPLICATE_PAYMENT` / `AMOUNT_MISMATCH` | 订单已取消后到账 / 支付单已失效后到账 / 重复付款 / 金额不一致 | 买家端文案见 ux-spec 5.7.3 |
 | `pay_return_back.status` | `RETURNING` | 退回中 | 4.2.9；买家端「正在原路退回」 |
 | | `RETURNED` | 已退回 | 终态；买家端「已原路退回」 |
@@ -1976,7 +1978,7 @@ architecture.md 3.5 的每个扫描任务都有「状态 + 截止列」复合索
 | | `ORDER_CANCEL` | 买家取消（原因写 `reason`） | 买家 |
 | | `ORDER_TIMEOUT_CANCEL` | 超时未支付取消 | 系统 |
 | | `ORDER_SYSTEM_CANCEL` | 商品违规下架 / 店铺冻结连带取消 | 系统 |
-| | `ORDER_CONFIRM` | 确认收货（买家确认或系统自动确认，前后值含完成方式） | 买家 / 系统 |
+| | `ORDER_CONFIRM` | 确认收货（买家确认或系统自动确认，前后值含完成方式；截止时刻起由买家点击触发、按系统自动确认完成的，操作人为系统，说明「截止后由买家操作触发」，CHG-004） | 买家 / 系统 |
 | | `SHIPMENT_CREATE` | 发货 | 商家 |
 | | `SHIPMENT_UPDATE` | 修改物流信息（前后值：快递公司、运单号） | 商家 |
 | AFTERSALE | `AFTERSALE_APPLY` | 提交申请 | 买家 |
@@ -2039,8 +2041,9 @@ architecture.md 3.5 的每个扫描任务都有「状态 + 截止列」复合索
 | 名称 | 判定 | 用于 |
 |---|---|---|
 | 已被拍下 | 孤品 `status = LOCKED` 的买家端显示 | PG-002、PG-004、PG-010 |
-| 已售罄 | 标准品全部 SKU 可售库存 = 0（且商品在售） | 列表角标、详情、购物车失效 |
-| 购物车「已失效」 | 商品已售出 / 已下架 / 违规下架 / 已删除 / 已售罄，或店铺已冻结 | PG-010 |
+| 已售罄（商品级） | 标准品全部 SKU 可售库存 = 0（且商品在售） | 列表角标、详情、购物车失效 |
+| 已售罄（购物车条目，CHG-004） | 商品在售，但购物车条目对应的 SKU 可售库存 = 0（按条目 SKU 判定，与同商品其他 SKU 无关，REQ-025 规则 5、AC6） | PG-010「已失效 · 已售罄」 |
+| 购物车「已失效」 | 商品已售出 / 已下架 / 违规下架 / 已删除 / 已售罄（商品级），或店铺已冻结，或条目 SKU 可售库存 = 0（CHG-004；归类见 api/trade.md 4.6） | PG-010 |
 | 订单「售后中」 | 订单存在进行中售后 | PG-020「已完成 · 售后中」 |
 | 自动确认已暂停 | `auto_confirm_paused_at` 不为空 | PG-021 |
 | 结算「待结算（进行中售后）」 | `stl_record.status = PENDING` 且冻结期已满且订单有进行中售后 | PG-230 / PG-140 |
@@ -2056,8 +2059,8 @@ architecture.md 3.5 的每个扫描任务都有「状态 + 截止列」复合索
 | `order.paid` | payment | 支付成功 | message（`inkstone.notice`） | 买家 `ORDER_PAID`；商家 `NEW_PAID_ORDER` |
 | `order.timeout_cancelled` | trade | P-01 到期系统取消 | message | 买家 `ORDER_TIMEOUT_CANCELLED` |
 | `order.shipped` | fulfillment | 商家发货 | message | 买家 `ORDER_SHIPPED`；桌面通知 `ORDER_SHIPPED` |
-| `order.confirmed` | trade | 买家确认收货 | message | 商家 `ORDER_CONFIRMED` |
-| `order.auto_confirmed` | fulfillment | P-02 到期系统自动确认 | message | 买家 `ORDER_AUTO_CONFIRMED` |
+| `order.confirmed` | trade | 买家在自动确认截止时刻之前确认收货 | message | 商家 `ORDER_CONFIRMED` |
+| `order.auto_confirmed` | trade（CHG-004 起由 `TradeOrderService.completeReceipt` 发布；原为 fulfillment） | 按「系统自动确认」完成：P-02 到期扫描（fulfillment 调用），或截止时刻起买家点击确认收货（API-202，REQ-033 规则 2、AC5） | message | 买家 `ORDER_AUTO_CONFIRMED` |
 | `order.pay_reminder` | trade | 待支付剩余 5 分钟 | message | 仅桌面通知 `PAY_REMINDER`（不生成站内消息） |
 | `aftersale.created` | aftersale | 买家提交售后申请 | message | 商家 `NEW_AFTERSALE` |
 | `aftersale.status_changed` | aftersale | 同意、拒绝、退款成功、退款异常、关闭（含系统自动处理） | message | 买家 `AFTERSALE_AGREED` / `AFTERSALE_REJECTED` / `AFTERSALE_REFUNDED` / `AFTERSALE_REFUND_FAILED` / `AFTERSALE_CLOSED`；桌面通知 `AFTERSALE_CHANGED` |
@@ -2158,7 +2161,7 @@ architecture.md 3.5 的每个扫描任务都有「状态 + 截止列」复合索
 非功能需求的主要落点：NFR-004 → `prd_product` 条件更新、`ck_prd_sku_stock`；NFR-007 → 8 类数据的归属列（`buyer_id` / `shop_id` / 会话归属）均在索引前缀；NFR-009 → `gd_message`、`gd_message_source`；NFR-014 → 禁删表（1.3）与 `sys_operation_log`（关键操作动作编码见 5.17，含 PRD V1.3 补列的解除违规 `PRODUCT_VIOLATION_LIFT`、解除冻结 `SHOP_UNFREEZE`，CHG-003）；NFR-015 → `DECIMAL(12,2)` 与金额 CHECK；NFR-017 → `utf8mb4`；NFR-018 → 截止列 + 4.52 扫描索引；NFR-020 → `gd_llm_call`。
 
 ## 8. 初始化数据
-种子 SQL 汇总在 `docs/03-design/seed.sql`（评审与验证用），T-001 / T-002 时按下表拆到 `backend/src/main/resources/db/seed/` 下。
+种子 SQL 汇总在 `docs/03-design/seed.sql`（评审与验证用），T-001 时按下表拆到 `backend/src/main/resources/db/seed/` 下。
 
 ### 8.1 分层与加载方式
 | 层 | 目录与文件 | 内容 | 加载环境 |
@@ -2170,15 +2173,16 @@ architecture.md 3.5 的每个扫描任务都有「状态 + 截止列」复合索
 | demo | `db/seed/demo/R__demo_02_product.sql` | 演示商品、SKU、规格、图片元数据 | demo、test、dev |
 | demo | `db/seed/demo/R__demo_03_archive.sql` | 演示商品的生效文化档案（V1 已通过） | demo、test、dev |
 | demo | `db/seed/demo/R__demo_04_knowledge.sql` | 通用知识条目占位（已发布，待运营核实） | demo、test、dev |
+| test 夹具（PRE-10） | `db/seed/test-fixtures/<夹具名>.sql` | test 专用、按需执行的少量数据调整（夹具清单见 api/system.md API-397；首个 `REQ014_SHOP_STORY`：墨石斋店铺故事含「匠人师从陈石舟大师」，REQ-014-AC7，T-055） | **不由 Flyway 加载**；只由 API-397 `fixtures` 在 test profile 执行 |
 
 - **Flyway 可重复迁移（`R__`）**：在全部版本迁移之后执行，文件内容变化才重新执行；脚本一律幂等（`INSERT … ON DUPLICATE KEY UPDATE id = id` + 固定主键 / 唯一键；不用 `INSERT IGNORE`，因为它会把 CHECK 违规也静默跳过，TL-A09），**重复执行不覆盖运营已修改的数据**（如参数值、店铺简介）。
 - **种子集成测试**（TL-A09）：集成测试在空库执行全部迁移与 base + demo 种子，断言每张种子表的行数与关键行（G1 在售、¥6,800.00、生效档案 V1），保证种子与 CHECK 一致。
-- **测试环境重置**（system.md API-397，仅 test）：① 清空除 `flyway_schema_history`、`sys_region` 之外的全部业务表（`TRUNCATE`，按表清单逆序）；② 重新执行 base + demo 种子（参数恢复默认值）；③ 按种子账号重写 bootstrap 密码哈希；④ 删除本环境前缀的 Redis 键（`ink:test:*`，含模拟通道开关）；⑤ 清空 `/inkstone-test` 虚拟主机的队列；⑥ 重建知识片段（architecture.md 3.5 补建切片）。重置期间拒绝其他请求（返回 50301）。
+- **测试环境重置**（system.md API-397，仅 test）：① 清空除 `flyway_schema_history`、`sys_region` 之外的全部业务表（`TRUNCATE`，按表清单逆序）；② 重新执行 base + demo 种子（参数恢复默认值）；③ 按种子账号重写 bootstrap 密码哈希；④ 删除本环境前缀的 Redis 键（`ink:test:*`，含模拟通道开关）；⑤ 清空 `/inkstone-test` 虚拟主机的队列；⑥ 重建知识片段（architecture.md 3.5 补建切片）。重置期间拒绝其他请求（返回 50301）。另（PRE-10）：时钟偏移随 ④ 的 Redis 键（`ink:test:clock`）与进程内状态一并清除；请求带 `fixtures` 时在种子之后执行夹具，带 `clock_at` 时把时钟设为该时刻（不得早于种子中的最晚时刻，避免库中出现「未来」数据）。完整步骤以 api/system.md API-397 为准。
 - **base 必须在所有环境加载**：应用启动依赖 `sys_param`（`spring.flyway.locations` 默认包含 `classpath:db/migration,classpath:db/seed/base`，dev / test / demo profile 再追加 `classpath:db/seed/demo`；已落实到 architecture.md 8.1）。
 - **密码不入库、不入文档**：运营与预置商家的 `password_hash` 种子为 NULL；应用在 demo / test / dev 启动时，若环境变量 `INKSTONE_BOOTSTRAP_OPS_PASSWORD`、`INKSTONE_BOOTSTRAP_MERCHANT_PASSWORD` 存在，则只对 `password_hash IS NULL` 的种子账号写入 BCrypt 哈希（已有密码不覆盖）。
 - **不预置买家**：演示前由演示者用手机号验证码注册（演示验证码直接显示，不计步），既满足 G-1「买家已登录、有默认地址」，也不与 REQ-001-AC1「13800000001 未注册」冲突。
 - **不预置 `kb_chunk`**：切片与向量由应用生成；种子直接插入的已通过档案与已发布条目需要应用提供「补建切片」能力（启动时对没有切片的可见来源补建；已登记于 architecture.md 3.5）。
-- **图片文件**：种子只插入 `sys_file` 元数据（存储键 `public/demo/...`），对应的示例图片文件（C-05：虚构 / 自有版权示例图）由前端或运维在 T-001 放入 `deploy/demo-assets/` 并在部署时复制到 files 卷。
+- **图片文件**：种子只插入 `sys_file` 元数据（存储键 `public/demo/...`），对应的示例图片文件（C-05：虚构 / 自有版权示例图）由运维在 **T-003** 放入 `deploy/demo-assets/` 并在部署时复制到 files 卷（V1.2 归属更正，原写 T-001）。
 
 ### 8.2 种子内容与覆盖的场景
 | 数据 | 内容（取自 ux-spec 6.13） | 覆盖 |
@@ -2191,19 +2195,19 @@ architecture.md 3.5 的每个扫描任务都有「状态 + 截止列」复合索
 | 文化档案 | 上述 10 件商品各 1 个已通过的 V1（G1 按 PRD 示例：端石，产自广东肇庆；坑口麻子坑；石品鱼脑冻、石眼；题材五福捧寿；寓意说明「砚额雕五只蝙蝠环绕寿桃，蝠与『福』谐音，寓意福寿双全」），审核时刻按 6.13.4 故事线（2026-11-20 17:05:00） | **G-5 (1)**：在售孤品 100% 有生效档案；在售标准品 3/3 有生效档案（≥ 80%） |
 | 通用知识条目 | 9 条已发布占位：名砚与产地 · 端砚、歙砚；坑口 · 麻子坑；石品花纹 · 鱼脑冻、蕉叶白、石眼；形制 · 随形砚；雕刻题材与寓意 · 蝙蝠纹；石茶盘与摆件 · 乌金石茶盘。正文只复述 PRD 术语表与第 8 章 R-01～R-07 已列的要点，出处为对应的 R-xx 网址 | 导购 G-1 第 1～2 步的来源示例；**不满足** G-5 (1) 的「≥ 30 条、每类 ≥ 2 条」——这是运营的内容准备工作（REQ-013 规则 5），种子不代替运营核实 |
 
-- G1 的商品描述、重量（不填，REQ-017-AC5）、G1 之外其他测试专用数据（G2 歙石、G7 档案与类目冲突、G8 注入文本、店铺简介注入等）**不放种子**：由测试工程师在 `tests/fixtures` 或测试知识库快照中准备（architecture.md 3.6 `tests/guide-eval/kb-snapshots`），避免演示数据带有测试用的异常内容。
-- **6.13 故事线快照（S-A、S-B、S-C）不做成 SQL 种子**（D-Q2，按推荐执行，**待用户终审确认**，architecture.md 13.6）：快照含订单、支付、售后、退款、结算、批次等大量派生字段（如冲减后的基数、自动确认暂停顺延），手写 SQL 容易与业务规则不一致；建议测试工程师在 P4 用 `test` profile 的测试辅助接口与可推进时钟按 6.13.4 故事线重放生成，结果与 6.13.6 汇总表核对。
+- G1 的商品描述、重量（不填，REQ-017-AC5）、G1 之外其他测试专用数据（G2 歙石、G7 档案与类目冲突、G8 注入文本、店铺简介注入等）**不放种子**：由测试工程师在 `tests/fixtures` 或测试知识库快照中准备（architecture.md 3.6 `tests/guide-eval/kb-snapshots`），避免演示数据带有测试用的异常内容。业务接口尚未提供、无法经接口准备的（如 1B 时的店铺简介，API-341 为 S3）用 test 夹具（8.1，PRE-10）。
+- **6.13 故事线快照（S-A、S-B、S-C）不做成 SQL 种子**（D-Q2，按推荐执行，**待用户终审确认**，architecture.md 13.6）：快照含订单、支付、售后、退款、结算、批次等大量派生字段（如冲减后的基数、自动确认暂停顺延），手写 SQL 容易与业务规则不一致；建议测试工程师在 P4 用 `test` profile 的测试辅助接口与可推进时钟（API-404，配合 API-397 `clock_at` 从故事线起点日期开始；PRE-10 补齐）按 6.13.4 故事线重放生成，结果与 6.13.6 汇总表核对。
 
 ### 8.3 待用户终审确认的种子事项（2026-11-26）
 | 编号 | 事项 | 当前执行方式（按推荐） |
 |---|---|---|
 | D-Q1 | 9 条通用知识条目占位 | 以「已发布」放入 `R__demo_04_knowledge.sql`，正文只复述 PRD 已列要点，并在条目备注中注明「待运营核实出处」；≥ 30 条的内容基线仍是运营的内容准备工作（REQ-013 规则 5） |
-| D-Q2 | 6.13 故事线快照（S-A、S-B、S-C） | 不做成 SQL 种子；由测试工程师在 P4 用测试辅助接口（system.md API-397～API-403）与可推进时钟重放生成 |
-| D-Q3 | 演示图片 | 种子只插 `sys_file` 元数据；T-001 准备占位示例图（虚构 / 自有版权，C-05）放入 `deploy/demo-assets/` |
+| D-Q2 | 6.13 故事线快照（S-A、S-B、S-C） | 不做成 SQL 种子；由测试工程师在 P4 / P6 用测试辅助接口（system.md API-397～API-406，可推进时钟为 API-404）重放生成 |
+| D-Q3 | 演示图片 | 种子只插 `sys_file` 元数据；T-003 准备占位示例图（虚构 / 自有版权，C-05）放入 `deploy/demo-assets/`（V1.2 归属更正，原写 T-001） |
 
 ## 9. 迁移与演进策略
 - **工具与位置**：Flyway（随应用启动执行，也可 `.\mvnw.cmd -Pdev flyway:migrate`），版本迁移在 `backend/src/main/resources/db/migration`，种子在 `db/seed/{base,demo}`（第 8 节）。
-- **基线**：T-001 / T-002 由后端开发把本目录 `schema.sql` 原样复制为 `V202612010900__baseline.sql`（时间取实际提交时刻），去掉文件头的 `SET` 语句之外不做改动；之后 `schema.sql` 与第 4 节随每个改表迁移同步更新（coding-standards.md 5-14，走设计澄清）。
+- **基线**：T-001 由后端开发把本目录 `schema.sql` 原样复制为 `V202612010900__baseline.sql`（时间取实际提交时刻），去掉文件头的 `SET` 语句之外不做改动；之后 `schema.sql` 与第 4 节随每个改表迁移同步更新（coding-standards.md 5-14，走设计澄清）。
 - **命名**：`V{yyyyMMddHHmm}__{英文短描述}.sql`（如 `V202612101530__add_xxx_to_trd_order.sql`）；一个任务可有多个文件；同一时刻冲突时顺延一分钟。
 - **不可变**：已合入 develop 的迁移脚本不修改，修正一律新增脚本；种子 `R__` 脚本可修改（修改后在下次迁移时重新执行，脚本本身保持幂等）。
 - **演进规则**：

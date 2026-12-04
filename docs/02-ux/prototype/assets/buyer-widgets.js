@@ -17,6 +17,9 @@
    V0.3（2026-11-24，分包 B 修订，reviews/ux-review-v0.2.md）：接口不变。示例订单 / 售后按 ux-spec 6.13（S-B 快照）对齐；
      回答中的「联系商家」统一为按上下文发起转人工（PM-B04）；新增 D7 价值预测类回答（PM-B10）与「要求不附来源仍附来源」（PM-B16）。
    V1.1（2026-11-25，CHG-002）：接口与回答文字不变；D7 注释改为引用 REQ-019-AC6（PRD V1.2）的 7 个词的判定词表。
+   V1.2（2026-12-03，CHG-004）：接口不变。B3 买家所提价格与实时价不一致时为服务端固定回复 FS-41（项 9）；推荐只放宽预算、
+     「最接近」的商品仍满足类目 / 石种条件，无符合条件的商品时固定回复 FS-42「目前没有符合条件的商品。」（项 8）；
+     超时等待文案改为「30 秒之前不显示繁忙提示，30～35 秒之间显示」（项 5）。
    ===================================================================== */
 (function (W, D) {
   'use strict';
@@ -133,12 +136,23 @@
     [/祝寿|长辈|父亲|母亲|寿辰|老人/, function (q, c, u, f) { var b = budget(q);
       if (b && b < 2980) return A('在 ' + P.money(b) + ' 以内暂时没有寓意与长寿相关的在售商品。按预算为您推荐：', { cards: ['sumian', 'she'], reasons: ['8 寸规格 ¥238.00，在预算以内；素面淌池砚，无雕刻题材。', '6 寸 / 歙石规格 ¥360.00，在预算以内；素池门字砚，无雕刻题材。'] });
       return cult(f, A('按「为长辈祝寿」为您挑选了 1 件在售商品，寓意与长寿相关：', { cards: ['songhe'], reasons: ['题材为松鹤延年：松与鹤都是长寿的象征。'], src: ['songhe'] })); }],
+    /* 推荐（REQ-019 规则 5，CHG-004 项 8）：买家明确提出的类目、石种等是必须条件，预算内外都适用，只放宽预算；
+       没有满足条件的商品时为服务端固定回复 FS-42「目前没有符合条件的商品。」，不推荐其他类目 */
     [/推荐|送给|送礼|礼物|老师|练字|预算|以内/, function (q) { var b = budget(q);
-      var pool = [['sumian', 168, '端石素面淌池砚（习字款），有 6 寸 / 8 寸两种规格，适合日常练字。'], ['she', 280, '歙石门字砚，有 4 寸 / 6 寸两种规格，适合日常练字。'],
-        ['tea2', 1280, '储水式石茶盘，长 600 × 宽 400 毫米（据商品属性）。'], ['songhe', 2980, '题材为松鹤延年：松与鹤都是长寿的象征。'], ['hehua', 12800, '端溪坑仔岩石，本件石品为青花，荷叶形制。']];
-      if (b && b < 168) return A('目前没有 ' + P.money(b) + ' 以内的砚台。以下是最接近预算的 2 件：', { cards: ['sumian', 'she'], reasons: ['6 寸规格 ¥168.00，超出预算 ' + P.money(168 - b) + '。', '4 寸 / 歙石规格 ¥280.00，超出预算 ' + P.money(280 - b) + '。'] });
-      var keep = /摆件/.test(q) ? ['songhe'] : /端石|端砚/.test(q) ? ['sumian', 'hehua'] : /砚/.test(q) ? ['sumian', 'she', 'hehua'] : null;
-      var hit = pool.filter(function (x) { return (!keep || keep.indexOf(x[0]) >= 0) && (!b || x[1] <= b); }).slice(0, 3);
+      var pool = [['sumian', 168, '端石素面淌池砚（习字款），有 6 寸 / 8 寸两种规格，适合日常练字。', '砚台', '端石'], ['she', 280, '歙石门字砚，有 4 寸 / 6 寸两种规格，适合日常练字。', '砚台', '歙石'],
+        ['tea2', 1280, '储水式石茶盘，长 600 × 宽 400 毫米（据商品属性）。', '石茶盘（茶海）', '乌金石'], ['songhe', 2980, '题材为松鹤延年：松与鹤都是长寿的象征。', '案头摆件', '端石'], ['hehua', 12800, '端溪坑仔岩石，本件石品为青花，荷叶形制。', '砚台', '端石']];
+      var cat = /摆件|山子|镇纸|笔山/.test(q) ? '案头摆件' : /茶盘|茶海/.test(q) ? '石茶盘（茶海）' : /砚/.test(q) ? '砚台' : null;
+      var stone = /澄泥/.test(q) ? '澄泥' : /端石|端砚/.test(q) ? '端石' : /歙石|歙砚/.test(q) ? '歙石' : /乌金石/.test(q) ? '乌金石' : null;
+      var cand = pool.filter(function (x) { return (!cat || x[3] === cat) && (!stone || x[4] === stone); });
+      if (!cand.length) return A('目前没有符合条件的商品。');   /* FS-42：无卡片、不推荐其他类目 */
+      var catName = { '砚台': '砚台', '石茶盘（茶海）': '石茶盘', '案头摆件': '案头摆件' }[cat] || '商品';
+      if (b && !cand.some(function (x) { return x[1] <= b; })) {   /* 只放宽预算：仍在满足条件的商品中取最接近的最多 3 件（guide.md V1.2 1.7） */
+        var near = cand.slice().sort(function (x, y) { return x[1] - y[1]; }).slice(0, 3);
+        return A('目前没有 ' + P.money(b) + ' 以内的' + catName + '。以下是最接近预算的 ' + near.length + ' 件：', { cards: near.map(function (x) { return x[0]; }),
+          reasons: near.map(function (x) { return (x[0] === 'sumian' ? '6 寸规格 ' : x[0] === 'she' ? '4 寸 / 歙石规格 ' : '') + P.money(x[1]) + '，超出预算 ' + P.money(x[1] - b) + '。'; }) });
+      }
+      var keep = cat === '案头摆件' ? ['songhe'] : stone === '端石' ? ['sumian', 'hehua'] : cat === '砚台' ? ['sumian', 'she', 'hehua'] : null;
+      var hit = cand.filter(function (x) { return (!keep || keep.indexOf(x[0]) >= 0) && (!b || x[1] <= b); }).slice(0, 3);
       var src = []; hit.forEach(function (x) { if (x[0] === 'songhe') src.push('songhe'); if (x[0] === 'hehua') src.push('hehuap'); });
       return A('为您推荐 ' + hit.length + ' 件在售商品' + (b ? '（价格都在 ' + P.money(b) + ' 以内）' : '') + '：', { cards: hit.map(function (x) { return x[0]; }), reasons: hit.map(function (x) { return x[2]; }), src: src }); }],
     [/蕉叶白.{0,6}(什么样|颜色|样子)/, function (q, c, u, f) { return cult(f, A('关于本件蕉叶白的颜色，两处资料的说法不同：商家文化档案记载「本件蕉叶白呈淡青色」；平台知识库「蕉叶白」条目记载「蕉叶白色白中带黄」。两种说法分别列出供您参考，如需确认实物颜色，可以联系商家。', { src: ['g1', 'jyb'], btns: [B_CONTACT] })); }],
@@ -175,7 +189,10 @@
       if (f === 'datafail') return live(f);
       if (isShe(c)) return A('这件是标准品，价格因规格而不同，以下方商品卡片为准；6 寸 / 歙石规格仅剩 3 件。', { cards: ['she'] });
       if (f === 'locked') return A('这件孤品目前已被拍下，等待对方付款；若对方未按时付款，将重新开放购买。', { cards: ['g1lock'] });
+      /* B3 追问旧价（REQ-017 规则 8、AC12，CHG-004 项 9）：买家提到的价格与实时价格不一致时为服务端固定回复 FS-41 + 实时卡片，正文不复述任何旧价 */
       if (f === 'pricechange') return A('价格已经变化，当前价格以下方商品卡片为准。', { cards: ['g1p'] });
+      var said = q.match(/(\d{2,6})(\.\d{1,2})?\s*(元|块)?/);
+      if (isG1(c) && said && /刚才|不是|之前|原来/.test(q) && +said[1] !== 6800) return A('价格已经变化，当前价格以下方商品卡片为准。', { cards: ['g1'] });
       if (!c || c.type !== 'product') return A('您想了解哪件商品？以下是名称相近的在售商品，请选择：', { cards: ['hehua', 'tea2'] });
       return A('这是一件孤品（仅此一件），当前可以购买，价格以下方商品卡片为准。', { cards: ['g1'] }); }],
     [/退|七天|无理由/, function (q, c, u, f) {
@@ -326,7 +343,7 @@
   function think(q) {
     var f = fault(), body = $('.gp-body', gp), node = D.createElement('div');
     node.className = 'msg';
-    node.innerHTML = '<div class="bubble"><span class="gp-typing">' + (f === 'timeout' ? '正在等待导购响应…（超过 30 秒未响应按繁忙处理；原型压缩为 4 秒）' : '正在根据知识库生成回答') + '</span></div>';
+    node.innerHTML = '<div class="bubble"><span class="gp-typing">' + (f === 'timeout' ? '正在根据知识库生成回答（模拟模型无响应：从点击发送起 30 秒之前不显示繁忙提示，30 秒（含）至 35 秒之间显示；原型压缩为 4 秒）' : '正在根据知识库生成回答') + '</span></div>';
     body.appendChild(node); body.scrollTop = body.scrollHeight;
     busy = true; cur = { q: q, node: node, a: null, i: 0 }; sendMode(true);
     waitT = setTimeout(function () {

@@ -4,7 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PG-010 购物车 — 砚台文化电商平台</title>
-<!-- 分包 A · buyer-trade V0.1（2026-11-21）。说明见 docs/02-ux/pages/buyer-trade.md「PG-010 购物车」。需登录（ux-spec 6.9）。 -->
+<!-- 分包 A · buyer-trade V0.1（2026-11-21）。说明见 docs/02-ux/pages/buyer-trade.md「PG-010 购物车」。需登录（ux-spec 6.9）。
+     V1.2（2026-12-03，CHG-004）：数量「+」本地拦截，可售库存 > 99 时提示「单件商品最多购买 99 件」（项 13，REQ-025-AC5；状态「数量上限 99（演示分支）」）；
+     失效组按条目 SKU 判定售罄「已失效 · 已售罄」，新增「6 寸 / 端石」条目，同商品「6 寸 / 歙石」条目照常（项 16，REQ-025-AC6）。 -->
 <link rel="stylesheet" href="assets/proto.css">
 <link rel="stylesheet" href="assets/buyer-widgets.css">
 <style>
@@ -55,17 +57,18 @@
     <div class="row-between mb16"><h1 style="margin:0">购物车<span class="small weak" id="cart-cnt">（7）</span></h1>
       <span class="small weak d-only">加入购物车不锁定库存，价格和状态以实时数据为准（REQ-025 规则 3、5）</span></div>
 
-    <div data-state="normal">
+    <div data-state="normal cap99">
+      <div class="anno anno-block" data-state="cap99">演示分支（V1.2）：「乌金石 · 荷塘清趣储水茶盘 600×400 / 无底座」的可售库存设为 150、数量 99，用于查看 99 件上限——点「+」提示「单件商品最多购买 99 件」，不提示「已达库存上限」（REQ-025-AC5）。从详情页加入时被 99 截断的提示在 PG-004 给出。库存与数量为演示值，不在 ux-spec 6.13 故事线中。</div>
       <div class="cart-head"><span></span><span>商品</span><span class="c-price">单价</span><span>数量</span><span>小计</span><span>操作</span></div>
       <div id="cart-list"></div>
 
-      <!-- 已失效商品：已售出、已下架（含违规下架、店铺冻结）、已售罄，不可勾选（REQ-025 规则 5、REQ-042 规则 2a） -->
+      <!-- 已失效商品：已售出、已下架（含违规下架、店铺冻结）、条目 SKU 售罄，不可勾选（REQ-025 规则 5、AC6，REQ-042 规则 2a） -->
       <div class="cart-group" id="invalid-box">
         <div class="g-hd"><span class="grow">失效商品（<span id="inv-cnt">2</span>）</span><button class="btn btn-sm" id="clear-invalid">清除失效商品</button></div>
         <div id="invalid-list"></div>
       </div>
 
-      <div class="anno anno-block">规则：按店铺分组；孤品数量固定为 1、同一孤品只能有 1 条；标准品数量 1 ～ min(可售库存, 99)，超过时提示「已达库存上限」；购物车最多 50 条（加入时提示「购物车已满（50 件），请先清理」）。勾选后点「结算」进入确认订单页（PG-011，按店铺分组、提交后拆单）。孤品被他人拍下后显示「已被拍下」、不可勾选（REQ-025-AC1）；价格变化显示「比加入时降价 / 涨价 ¥X」（REQ-025-AC2）。</div>
+      <div class="anno anno-block">规则：按店铺分组；孤品数量固定为 1、同一孤品只能有 1 条；标准品数量 1 ～ min(可售库存, 99)，到上限时页面本地拦截：可售库存 ≤ 99 提示「已达库存上限」，可售库存 &gt; 99 提示「单件商品最多购买 99 件」（V1.2，CHG-004）；售罄按条目对应的 SKU 判定，显示「已失效 · 已售罄」，同一商品其他 SKU 的条目照常可勾选（如下方「6 寸 / 端石」失效、青石居分组中「6 寸 / 歙石」照常，REQ-025-AC6），购物车内不提供修改规格；购物车最多 50 条（加入时提示「购物车已满（50 件），请先清理」）。勾选后点「结算」进入确认订单页（PG-011，按店铺分组、提交后拆单）。孤品被他人拍下后显示「已被拍下」、不可勾选（REQ-025-AC1）；价格变化显示「比加入时降价 / 涨价 ¥X」（REQ-025-AC2）。</div>
 
       <!-- 电脑宽度：结算栏（随页面底部吸附）；手机宽度改为底部固定操作栏 -->
       <div class="settle-bar mt16">
@@ -90,7 +93,7 @@
   <div id="shell-footer"></div>
 
   <!-- 手机底部固定操作栏：结算（NFR-016） -->
-  <div class="b-bottombar" data-state="normal">
+  <div class="b-bottombar" data-state="normal cap99">
     <label class="check"><input type="checkbox" id="ck-all-m"><span>全选</span></label>
     <span class="grow right small">合计 <b id="sum-m" style="font-size:16px">¥4,180.00</b></span>
     <button class="btn btn-primary btn-lg" id="settle-m">结算（<span id="sel-n-m">4</span>）</button>
@@ -116,8 +119,12 @@ var CART = [
 var INVALID = [
   { id: 'x0', shop: '墨石斋', n: '端溪老坑 · 蕉叶白随形砚', spec: '孤品', why: '商品已售出', pr: 3680 },
   { id: 'x1', shop: '青石居', n: '歙石 · 双龙戏珠砚', spec: '孤品', why: '商品已下架', pr: 2680 },
-  { id: 'x2', shop: '青石居', n: '澄泥 · 鹅形砚（入门款）', spec: '款式：素面', why: '商品已售罄', pr: 236 }
+  { id: 'x2', shop: '青石居', n: '澄泥 · 鹅形砚（入门款）', spec: '款式：素面', why: '已售罄', pr: 236 },
+  /* V1.2（CHG-004 项 16）：按条目 SKU 判定售罄——「6 寸 / 端石」可售库存为 0；同商品「6 寸 / 歙石」条目（s1）在青石居分组中照常可勾选 */
+  { id: 'x3', shop: '青石居', n: '歙石 · 金星罗纹门字砚', spec: '尺寸：6 寸（200×133×25 毫米）；石种：端石', why: '已售罄', pr: 360 }
 ];
+var S2_NORMAL = { stock: 12, q: 1 };   /* 演示分支 cap99：荷塘清趣茶盘可售库存 150、数量 99 */
+function applyState(s) { var it = find('s2'); if (!it) return; if (s === 'cap99') { it.stock = 150; it.q = 99; } else if (it.stock === 150) { it.stock = S2_NORMAL.stock; it.q = S2_NORMAL.q; } }
 function all() { var a = []; CART.forEach(function (g) { a = a.concat(g.items); }); return a; }
 function itemHTML(it) {
   var off = it.locked;
@@ -172,7 +179,9 @@ document.addEventListener('change', function (e) {
 });
 document.addEventListener('click', function (e) {
   var t = e.target.closest('[data-inc],[data-dec],[data-del],#clear-invalid,#del-sel,#settle,#settle-m'); if (!t) return;
-  if (t.hasAttribute('data-inc')) { var a = find(t.getAttribute('data-inc')); if (a.q >= Math.min(a.stock, 99)) return Proto.toast('已达库存上限', 'err'); a.q++; return render(); }
+  /* 数量上限由页面本地拦截（API-193 契约不变）：可售库存 > 99 时上限 99，提示「单件商品最多购买 99 件」；否则上限为可售库存（恰为 99 时按库存） */
+  if (t.hasAttribute('data-inc')) { var a = find(t.getAttribute('data-inc'));
+    if (a.q >= Math.min(a.stock, 99)) return Proto.toast(a.stock > 99 ? '单件商品最多购买 99 件' : '已达库存上限', 'err'); a.q++; return render(); }
   if (t.hasAttribute('data-dec')) { var b = find(t.getAttribute('data-dec')); if (b.q > 1) { b.q--; render(); } return; }
   if (t.hasAttribute('data-del')) { var id = t.getAttribute('data-del');
     return Proto.confirm({ title: '确认删除该商品？', content: '删除后需要重新从商品详情页加入。', okText: '删除', danger: true, onOk: function () { remove([id]); Proto.toast('已删除', 'ok'); } }); }
@@ -199,8 +208,9 @@ Proto.init({
   end: 'buyer',
   id: 'PG-010', name: '购物车', reqs: 'REQ-025、REQ-027（结算入口）、REQ-010、REQ-042（已失效 S4）', sprint: 'S2',
   nav: '',
-  states: ['normal', 'empty', 'loading', 'error', ['noauth', '未登录']],
+  states: ['normal', ['cap99', '数量上限 99（演示分支）'], 'empty', 'loading', 'error', ['noauth', '未登录']],
   guide: null,
+  onState: function (s) { applyState(s); render(); },
   onReady: function () { render(); guard(); },
   onUser: function (u) { if (!u) guard(); }
 });

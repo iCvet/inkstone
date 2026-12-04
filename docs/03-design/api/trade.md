@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.0 |
+| 版本 | V1.1 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师（接口包 A2） |
-| 依据 | PRD V1.2（REQ-010、REQ-025～REQ-030、REQ-033；4.2.1）、CHG-002 第 4.1 节（要点 2-1～2-3）、交互说明 V1.1（buyer-trade.md PG-010～PG-013、PG-020、PG-021）、api.md（总纲）、architecture.md（3.2、3.5、3.8、3.9、5.1、5.3）、database.md（4.31～4.34、5.8、5.9、5.18、5.19、第 6 节）、技术评审记录 design-review-v0.4 |
-| 更新日期 | 2026-11-28 |
+| 依据 | PRD V1.4（CHG-004：REQ-025 规则 5、异常与边界、AC5 / AC6；REQ-033 规则 2、异常与边界、AC5）；PRD V1.2（REQ-010、REQ-025～REQ-030、REQ-033；4.2.1）、CHG-002 第 4.1 节（要点 2-1～2-3）、交互说明 V1.1（buyer-trade.md PG-010～PG-013、PG-020、PG-021）、api.md（总纲）、architecture.md（3.2、3.5、3.8、3.9、5.1、5.3）、database.md（4.31～4.34、5.8、5.9、5.18、5.19、第 6 节）、技术评审记录 design-review-v0.4 |
+| 更新日期 | 2026-12-03 |
 
 > 本册是 api.md 第 4 节 G07 的分册，遵守 api.md 第 1、2 节。编号段 API-190～API-229，本版使用 API-190～API-202，API-203～API-229 保留。**第 1.2 节是 A2 五个分册（trade / payment / fulfillment / aftersale / settlement）的共用约定**，其他四册直接引用。
 
@@ -19,6 +19,7 @@
 | V0.3 | 2026-11-27 | 处理技术评审意见：(1) 1.2.7 新增全局加锁顺序（TL-B01）；(2) 字段与列名同名：`buyer_note` → `buyer_remark`（TL-B04）；(3) 店铺对象统一为 `ShopBrief`、类型只用 JSON 类型名（TL-B15）；(4) 4.4 写明 `OrderDetail` 的 `OPS` 视图字段，供 supervise.md API-359 直接返回（TL-B05）；(5) API-197：`shop_notes[].shop_id` 须属于令牌（TL-B17）、孤品与标准品锁定带价格条件（PM-D07）、标准品扣减带商品在售与店铺营业条件（TL-A08）、按 SKU ID 升序加锁；(6) API-201：`CLOSED` 改返回 18409（TL-B08），锁内顺序为订单 → 支付单 → 商品；(7) API-202：条件更新加 `auto_confirm_paused_at IS NULL`，影响 0 行时锁内复核返回 18010 / 18413 / 18409（TL-B02）；(8) 覆盖表补 REQ-009-AC2 / AC3 / AC6（PM-D06）；(9) 整洁问题（TL-B20） | 架构师 | design-review-v0.4 |
 | V0.4 | 2026-11-28 | 一致性小修（架构师，经项目经理授权）：API-196 响应示例中地址对象主键 `id` 改为 `address_id`（TL-B15 主键写 `<资源>_id`） | 架构师 | design-review-v0.4 |
 | V1.0 | 2026-11-28 | 技术评审通过（用户终审），状态改为「已评审」；评审记录 reviews/design-review-v0.4.md | 项目经理 | — |
+| V1.1 | 2026-12-03 | CHG-004 联动（已批准，PRD V1.4；不改表结构，接口只做加法）：(1) 项 16（修正设计缺口）：4.6 购物车项状态改为**按条目 SKU 判定售罄**——商品级状态优先，商品在售时该条目 SKU 可售库存 = 0 即 `INVALID` / `SOLD_OUT`（「已失效 · 已售罄」），不受同商品其他 SKU 影响；API-192 在截断前先判断该 SKU 可售库存 > 0，否则 17004（`data.state = SOLD_OUT`），避免截出数量 0；API-193 同样返回 17004；17004 触发说明同步；(2) 项 13：API-192 响应新增 `cap_reason`（`null` / `STOCK` / `MAX_QUANTITY`），`is_capped` 保留；API-193 契约不变（`quantity` > 99 仍为 40001，17003 只表示超过可售库存），页面按 `max_quantity` / `available_stock` 本地拦截并区分两种提示；(3) 项 14：API-202 在订单锁内判断 `Clock.now() >= auto_confirm_at`，满足时按 `AUTO_CONFIRMED` 完成（`complete_method` 可返回 `AUTO_CONFIRMED`）；18413 的 `data` 增加 `complete_method`；「完成订单」收敛为 `TradeOrderService.completeReceipt(orderId, method)`，API-202 与 fulfillment 自动确认扫描共用同一条件更新；按完成方式发布 `order.confirmed` / `order.auto_confirmed` 并写操作日志（截止后由买家触发的，操作人为系统）；4.5 `can_confirm_receipt` 说明、第 6 节、第 7 节覆盖检查、第 8 节交接同步；(4) API-190 / 192 / 193 / 195 / 202 关联需求回指 PRD V1.4 新增 / 修改的 AC | 架构师 | CHG-004 |
 
 ---
 
@@ -29,7 +30,7 @@
 |---|---|---|
 | API-190～API-195 购物车 | cart | 商品实时状态取自 product / catalog（下层） |
 | API-196、API-197 确认订单与提交 | trade | 锁库存经 product service（条件更新） |
-| API-198～API-202 买家订单 | trade | 详情中的支付、退回、物流、售后区块由上层模块经只读扩展端口提供（1.2.3） |
+| API-198～API-202 买家订单 | trade | 详情中的支付、退回、物流、售后区块由上层模块经只读扩展端口提供（1.2.3）；完成订单统一经 `TradeOrderService.completeReceipt`（第 6 节，CHG-004） |
 
 ### 1.2 A2 共用约定（payment / fulfillment / aftersale / settlement 分册同样适用）
 
@@ -95,8 +96,8 @@
 |---|---|---|---|
 | 17001 | 422 | 购物车已满（50 件），请先清理 | 已有 50 条时加入新的一条（REQ-025 规则 2） |
 | 17002 | 422 | 该孤品已在购物车中 | 重复加入同一孤品（REQ-025-AC4） |
-| 17003 | 422 | 已达库存上限 | 修改数量超过 min(可售库存, 99)；`data.max_quantity` |
-| 17004 | 422 | 该商品当前不可购买 | 加入或修改时商品已被拍下 / 已售出 / 已下架（含违规下架、店铺冻结）/ 已售罄；`data.state`（4.6） |
+| 17003 | 422 | 已达库存上限 | 修改数量超过该 SKU 可售库存；`data.max_quantity`。`quantity` 超过 99 属参数错误（40001），页面在本地拦截并提示「单件商品最多购买 99 件」（CHG-004，API-193） |
+| 17004 | 422 | 该商品当前不可购买 | 加入或修改时商品已被拍下 / 已售出 / 已下架（含违规下架、店铺冻结）/ 已售罄，或**所选 SKU 可售库存为 0**（同商品其他 SKU 有货也是如此，CHG-004）；`data.state`、`data.invalid_reason`（4.6） |
 | 17404 | 404 | 购物车商品不存在 | 购物车项不存在或不属于当前买家（NFR-007） |
 
 ### 2.2 18xxx 确认订单与订单
@@ -116,7 +117,7 @@
 | 18410 | 409 | 确认订单页已失效，请返回重新下单 | `checkout_token` 不存在、不属于当前买家或已过期（有效期 = P-01） |
 | 18411 | 409 | 订单已支付 | 取消时发现已付款（REQ-029 异常与边界）；**payment.md 发起支付时同样返回此码**（同一问题一个码，api.md 2.1） |
 | 18412 | 409 | 订单已取消 | 重复取消；对已取消订单发起支付 |
-| 18413 | 409 | 订单已完成 | 重复确认收货（REQ-033 异常与边界） |
+| 18413 | 409 | 订单已完成 | 重复确认收货，或系统已先完成自动确认（REQ-033 异常与边界）；`data.complete_method`（`BUYER_CONFIRMED` / `AUTO_CONFIRMED`，CHG-004）：为 `AUTO_CONFIRMED` 时前端提示「订单已自动确认收货」并刷新 |
 
 其余码引用：10404 地址不存在（account.md）、12404 商品不存在（product.md）、40001、40101、40902、42901、50000（api.md 2.2）。
 
@@ -125,19 +126,19 @@
 ## 3. 接口清单
 | 编号 | 方法 | 路径 | 名称 | 权限 | 关联需求 | 页面 | 迭代 |
 |---|---|---|---|---|---|---|---|
-| API-190 | GET | `/api/v1/buyer/cart` | 购物车列表 | 买家 | REQ-025、REQ-010、REQ-042 规则 2a | PG-010 | S2 |
+| API-190 | GET | `/api/v1/buyer/cart` | 购物车列表 | 买家 | REQ-025（含规则 5、AC6，CHG-004）、REQ-010、REQ-042 规则 2a | PG-010 | S2 |
 | API-191 | GET | `/api/v1/buyer/cart/count` | 购物车件数（页头角标） | 买家 | REQ-025 | 买家端页头 | S2 |
-| API-192 | POST | `/api/v1/buyer/cart/items` | 加入购物车 | 买家 | REQ-025 规则 1～3 | PG-004、PG-004-L2 | S2 |
-| API-193 | PATCH | `/api/v1/buyer/cart/items/{cart_item_id}` | 修改数量 | 买家（本人） | REQ-025 规则 6 | PG-010 | S2 |
+| API-192 | POST | `/api/v1/buyer/cart/items` | 加入购物车 | 买家 | REQ-025 规则 1～3、5，异常与边界（AC3～AC6，CHG-004） | PG-004、PG-004-L2 | S2 |
+| API-193 | PATCH | `/api/v1/buyer/cart/items/{cart_item_id}` | 修改数量 | 买家（本人） | REQ-025 规则 5、6，异常与边界（AC6，CHG-004） | PG-010 | S2 |
 | API-194 | POST | `/api/v1/buyer/cart/items/batch-delete` | 删除购物车商品（单条 / 批量） | 买家（本人） | REQ-025 规则 6 | PG-010 | S2 |
-| API-195 | POST | `/api/v1/buyer/cart/clear-invalid` | 清除失效商品 | 买家 | REQ-025 规则 5 | PG-010 | S2 |
+| API-195 | POST | `/api/v1/buyer/cart/clear-invalid` | 清除失效商品 | 买家 | REQ-025 规则 5（AC6，CHG-004） | PG-010 | S2 |
 | API-196 | POST | `/api/v1/buyer/checkouts` | 创建确认订单（立即购买 / 购物车结算） | 买家 | REQ-026、REQ-027、REQ-010 规则 6 | PG-004、PG-010、PG-011 | 1A（购物车 S2） |
 | API-197 | POST | `/api/v1/buyer/orders` | 提交订单（含拆单） | 买家 | REQ-026、REQ-027、REQ-010 | PG-011 | 1A（拆单 S2） |
 | API-198 | GET | `/api/v1/buyer/orders` | 买家订单列表 | 买家（本人） | REQ-030 规则 1、2 | PG-020 | 1A |
 | API-199 | GET | `/api/v1/buyer/orders/counts` | 买家订单各状态计数 | 买家（本人） | REQ-030 | PG-051（个人中心「我的订单」） | 1A |
 | API-200 | GET | `/api/v1/buyer/orders/{order_no}` | 买家订单详情 | 买家（本人） | REQ-030 规则 3、REQ-026 规则 8、REQ-028、REQ-029 规则 6 | PG-021 | 1A |
 | API-201 | POST | `/api/v1/buyer/orders/{order_no}/cancel` | 取消订单 | 买家（本人待支付订单） | REQ-029 规则 1、3、4；REQ-027 规则 7 | PG-021-L1、PG-020 | 1A |
-| API-202 | POST | `/api/v1/buyer/orders/{order_no}/confirm-receipt` | 确认收货 | 买家（本人） | REQ-033 规则 1、3～5；REQ-036 | PG-021-L2、PG-020 | 1A |
+| API-202 | POST | `/api/v1/buyer/orders/{order_no}/confirm-receipt` | 确认收货 | 买家（本人） | REQ-033 规则 1～5、异常与边界（AC5，CHG-004）；NFR-018；REQ-036 | PG-021-L2、PG-020 | 1A |
 
 买家物流轨迹 `GET /api/v1/buyer/orders/{order_no}/logistics` 属于 G09（fulfillment.md API-256）。
 
@@ -224,7 +225,7 @@
 | `can_pay` | boolean | 待支付且 now < `pay_deadline` |
 | `can_cancel` | boolean | 同上 |
 | `is_pay_confirming` | boolean | 待支付且 now ≥ `pay_deadline`：页面显示「支付时间已到，正在确认支付结果…」（ux-spec 6.4、PM-B07） |
-| `can_confirm_receipt` | boolean | 已发货且无进行中售后 |
+| `can_confirm_receipt` | boolean | 已发货且无进行中售后。自动确认截止时刻（`auto_confirm_at`）之后、系统尚未完成时仍为 `true`：点击后由 API-202 按「系统自动确认」完成（CHG-004） |
 | `confirm_receipt_disabled_reason` | string \| null | `HAS_ACTIVE_AFTERSALE`（「订单有进行中的售后，暂不能确认收货」） |
 | `can_merge_pay` | boolean | 可参与合并支付勾选（待支付且未到期） |
 
@@ -235,9 +236,13 @@
 |---|---|---|---|
 | `AVAILABLE` | 可勾选结算 | null | 正常行 |
 | `LOCKED` | 孤品已锁定（派生状态「已被拍下」） | null | 「已被拍下」，不可勾选（REQ-025-AC1） |
-| `INVALID` | 已失效 | `SOLD`（商品已售出）/ `OFF_SHELF`（已下架、违规下架、已删除、店铺冻结，均显示「商品已下架」）/ `SOLD_OUT`（商品已售罄） | 「失效商品」组 |
+| `INVALID` | 已失效 | `SOLD`（商品已售出）/ `OFF_SHELF`（已下架、违规下架、已删除、店铺冻结，均显示「商品已下架」）/ `SOLD_OUT`（**该条目 SKU** 可售库存为 0，显示「已失效 · 已售罄」，CHG-004） | 「失效商品」组 |
 
-判定以 catalog.md 的商品实时状态为准（A1 定义），本表只是购物车的归类方式。
+**判定顺序**（自上而下取第一条命中；CHG-004 项 16 起按**条目 SKU** 判定售罄）：
+1. 商品级状态（catalog.md 3.1 `display_status`，A1 定义）：`NOT_FOUND` / `OFF_SHELF` → `INVALID` / `OFF_SHELF`；`SOLD` → `INVALID` / `SOLD`；`LOCKED` → `LOCKED`；`SOLD_OUT`（全部 SKU 为 0）→ `INVALID` / `SOLD_OUT`。
+2. 商品 `ON_SALE`（且店铺营业）时看**该条目的 SKU**（catalog.md 3.2 `SkuLiveState.stock`）：可售库存 = 0 → `INVALID` / `SOLD_OUT`，与同商品其他 SKU 是否有货无关（REQ-025 规则 5、AC6）；否则 `AVAILABLE`。
+
+买家需要同一商品的其他规格时，到详情页重新选择加入（首期不提供购物车内改规格）。「清除失效商品」（API-195）按本表状态删除，无需另行处理。
 
 ---
 
@@ -302,18 +307,30 @@
   | `sku_id` | body | integer | 是 | > 0 | 标准品须选定 SKU；孤品为其唯一 SKU |
   | `quantity` | body | integer | 是 | 1–99；孤品必须为 1 | 加入件数 |
 
-- **响应字段**：`cart_item_id`、`quantity`（累加并截断后的数量）、`is_capped`（boolean：因库存或 99 上限被截断，页面提示「已达库存上限」，REQ-025-AC3）、`cart_count`
-- **校验顺序**：参数 → SKU 存在且商品对买家可见（否则 12404）→ 商品可购买（否则 17004，`data.state`）→ 孤品已在购物车（17002）→ 新增行时购物车已满 50 条（17001）→ 数量截断为 min(原数量 + 本次, 可售库存, 99)。
+- **响应字段**：
+
+  | 字段 | 类型 | 说明 |
+  |---|---|---|
+  | `cart_item_id` | integer | 购物车项 ID |
+  | `quantity` | integer | 累加并截断后的数量 |
+  | `is_capped` | boolean | 是否被截断（保留，已有用例在用） |
+  | `cap_reason` | string \| null | **CHG-004 新增**：截断原因。`null`（未截断）/ `STOCK`（被可售库存截断，页面提示「已达库存上限」，REQ-025-AC3）/ `MAX_QUANTITY`（可售库存大于 99、被 99 截断，页面提示「单件商品最多购买 99 件」，不提示「已达库存上限」，REQ-025-AC5） |
+  | `cart_count` | integer | 购物车条数 |
+
+- **截断判定**：目标值 `t` = 原数量 + 本次；结果 `q` = min(`t`, 可售库存, 99)。`q < t` 时截断：可售库存 > 99 且 `q = 99` → `MAX_QUANTITY`，否则 → `STOCK`（库存恰为 99 时按库存，与 PRD「可售库存大于 99」一致）。
+- **校验顺序**：参数 → SKU 存在且商品对买家可见（否则 12404）→ 商品可购买（否则 17004，`data.state`）→ **该 SKU 可售库存 > 0**（否则 17004，`data.state = INVALID`、`data.invalid_reason = SOLD_OUT`；CHG-004，避免截出数量 0 违反 `ck_cart_item_quantity`）→ 孤品已在购物车（17002）→ 新增行时购物车已满 50 条（17001）→ 按「截断判定」计算数量。
 - **幂等**：同一 SKU 在买家内唯一（`cart_item` 唯一约束），重复请求只会累加并截断，不产生重复行。
 - **副作用**：插入或更新 `cart_item`（加入时价格取当前价，累加时不改加入时价格）；**不锁定库存**（REQ-025 规则 3）；无事件。
+- **响应示例**（REQ-025-AC5：库存 150、已有 98、再加 5）：`{"code":0,"message":"ok","data":{"cart_item_id":31,"quantity":99,"is_capped":true,"cap_reason":"MAX_QUANTITY","cart_count":3},"request_id":"…","server_time":"…"}`
 - **错误码**：40001、12404、17001、17002、17004
 
 ### API-193 修改数量
 - **方法与路径**：`PATCH /api/v1/buyer/cart/items/{cart_item_id}`
-- **关联需求**：REQ-025 规则 6　**关联页面**：PG-010　**权限**：买家（本人）
-- **请求参数**：`cart_item_id`（path，integer）；`quantity`（body，integer，1–99；孤品只能为 1）
+- **关联需求**：REQ-025 规则 5、6，异常与边界「累加或修改后超过 99」（AC6；AC5 的修改场景，CHG-004）　**关联页面**：PG-010　**权限**：买家（本人）
+- **请求参数**：`cart_item_id`（path，integer）；`quantity`（body，integer，1–99；孤品只能为 1；> 99 → 40001）
 - **响应字段**：CartItem（API-190）
-- **校验顺序**：参数 → 归属（17404）→ 状态 `AVAILABLE`（否则 17004）→ `quantity` ≤ `max_quantity`（否则 17003，`data.max_quantity`）。
+- **校验顺序**：参数 → 归属（17404）→ 状态 `AVAILABLE`（按 4.6 判定，含条目 SKU 可售库存为 0；否则 17004，`data.state` / `data.invalid_reason`）→ `quantity` ≤ 该 SKU 可售库存（否则 17003，`data.max_quantity`）。
+- **页面本地拦截**（CHG-004 项 13，契约不变）：PG-010 数量输入按 CartItem 的 `available_stock` 与 `max_quantity` 在本地拦截，不发请求：输入 > 99 且 `available_stock` > 99 → 数量设为 99，提示「单件商品最多购买 99 件」；输入 > `available_stock` → 数量设为 `max_quantity`，提示「已达库存上限」。绕过页面直接调用时，> 99 返回 40001、超过库存返回 17003。
 - **副作用**：更新数量；无事件。
 - **错误码**：40001、17003、17004、17404
 
@@ -500,14 +517,24 @@
 
 ### API-202 确认收货
 - **方法与路径**：`POST /api/v1/buyer/orders/{order_no}/confirm-receipt`
-- **关联需求**：REQ-033 规则 1、3～5（AC1、AC4）；REQ-036 规则 1、2（AC1、AC3）；ux-spec 5.7.9（结算记录同步生成）
+- **说明**：买家确认收货。按 NFR-018，自动确认截止时刻（`auto_confirm_at`，售后暂停的顺延已体现在其中）起，买家的手动确认按已到期处理：订单仍为「已发货」时当即按「系统自动确认」完成（CHG-004 项 14）。完成订单统一经 `TradeOrderService.completeReceipt`（第 6 节），与 fulfillment 的自动确认扫描共用同一条件更新。
+- **关联需求**：REQ-033 规则 1～5（AC1、AC4、**AC5**）、异常与边界（含 CHG-004 新增 2 行）；NFR-018；REQ-036 规则 1、2（AC1、AC3）；ux-spec 5.7.9（结算记录同步生成）
 - **关联页面**：PG-021-L2（PG-020 共用；G-1 第 14～15 步）
 - **权限**：买家（本人）
 - **请求参数**：`order_no`（path）；无 body
-- **响应字段**：`order_no`、`status`（`COMPLETED`）、`complete_method`（`BUYER_CONFIRMED`）、`completed_at`、`aftersale_deadline`
-- **校验顺序**：归属（18404）→ 无锁预检：状态 `COMPLETED` → 18413；非 `SHIPPED` 的其他状态 → 18409；有进行中售后（`auto_confirm_paused_at` 不为空）→ 18010 → 事务：锁订单（`FOR UPDATE`），条件更新 `UPDATE trd_order SET status='COMPLETED' … WHERE id=? AND status='SHIPPED' AND auto_confirm_paused_at IS NULL`；**影响 0 行时按锁内复核结果返回**：`auto_confirm_paused_at` 不为空（并发提交了售后）→ 18010；已为 `COMPLETED` → 18413；其他 → 18409（TL-B02）。售后提交同样先锁订单（aftersale.md API-271），二者串行。
-- **幂等**：条件更新 + 结算记录 `order_id` 唯一约束；并发集成测试须覆盖「确认收货与提交售后同时发生」「手动确认与自动确认同时发生」；与自动确认并发时只完成一次、只生成一条结算记录（REQ-033 异常与边界、REQ-036-AC3）。
-- **副作用**（同一事务）：`completed_at`、`complete_method=BUYER_CONFIRMED`、`aftersale_deadline = completed_at + 当前 P-03`；经 `OrderLifecycleListener.onCompleted` 同步生成结算记录（settlement.md 第 6 节；生成时间 = 完成时间，预计可结算时间 = 售后截止时刻，佣金比例取订单支付时快照）；事件 `order.confirmed`（商家 `ORDER_CONFIRMED`）；操作日志 `ORDER_CONFIRM`。
+- **响应字段**：`order_no`、`status`（`COMPLETED`）、`complete_method`（`BUYER_CONFIRMED`：截止时刻之前确认；`AUTO_CONFIRMED`：截止时刻起由本次点击触发、按系统自动确认完成，CHG-004）、`completed_at`、`aftersale_deadline`
+- **前端处理**（T-042）：`complete_method = AUTO_CONFIRMED`，或返回 18413 且 `data.complete_method = AUTO_CONFIRMED` 时，提示「订单已自动确认收货」并刷新为「已完成」；两种情况提示相同（REQ-033 规则 2、AC5：无论哪一方先完成，页面提示相同）。`BUYER_CONFIRMED` 按原流程提示确认成功；18413 且 `BUYER_CONFIRMED`（重复点击）直接刷新。
+- **响应示例**（REQ-033-AC5，截止后点击）：`{"code":0,"message":"ok","data":{"order_no":"2026112114351201","status":"COMPLETED","complete_method":"AUTO_CONFIRMED","completed_at":"2026-12-01T14:38:20+08:00","aftersale_deadline":"2026-12-08T14:38:20+08:00"},"request_id":"…","server_time":"2026-12-01T14:38:20+08:00"}`（G1 `auto_confirm_at` = 2026-12-01 14:38:05，见 API-200 示例）；扫描器已先完成时：`{"code":18413,"message":"订单已完成","data":{"complete_method":"AUTO_CONFIRMED"},…}`
+- **校验顺序**（CHG-004 修订）：
+  1. 归属（18404）。
+  2. 无锁预检：状态 `COMPLETED` → 18413（`data.complete_method` 取订单当前完成方式）；非 `SHIPPED` 的其他状态 → 18409；有进行中售后（`auto_confirm_paused_at` 不为空）→ 18010。
+  3. 事务（`completeReceipt`）：锁订单（`FOR UPDATE`）→ 锁内复核暂停（不为空 → 18010）→ **`Clock.now() >= auto_confirm_at` → 按 `AUTO_CONFIRMED` 完成，否则按 `BUYER_CONFIRMED` 完成** → 条件更新影响 0 行时按锁内复核结果返回：`auto_confirm_paused_at` 不为空（并发提交了售后）→ 18010；已为 `COMPLETED` → 18413（带 `data.complete_method`）；其他 → 18409（TL-B02）。
+  售后暂停期间 `auto_confirm_paused_at` 不为空，先返回 18010，不会进入截止判断；恢复时 `auto_confirm_at` 已顺延，所以「含顺延」不需要额外逻辑。售后提交同样先锁订单（aftersale.md API-271），二者串行。时间一律取注入的 `Clock`（test 环境可用 system.md API-404 推进）。
+- **幂等**：条件更新 + 结算记录 `order_id` 唯一约束；与自动确认扫描并发时只完成一次、只生成一条结算记录（REQ-033 异常与边界、REQ-036-AC3）。
+- **副作用**（同一事务，见第 6 节 `completeReceipt`）：`completed_at`、`complete_method`、`aftersale_deadline = completed_at + 当前 P-03`；经 `OrderLifecycleListener.onCompleted` 同步生成结算记录（settlement.md 第 6 节；生成时间 = 完成时间，预计可结算时间 = 售后截止时刻，佣金比例取订单支付时快照）；按完成方式发布事件并写操作日志：
+  - `BUYER_CONFIRMED`：事件 `order.confirmed`（商家 `ORDER_CONFIRMED`）；操作日志 `ORDER_CONFIRM`，操作人买家。
+  - `AUTO_CONFIRMED`（截止后由买家点击触发）：事件 `order.auto_confirmed`（买家 `ORDER_AUTO_CONFIRMED`），**不发** `order.confirmed`；操作日志 `ORDER_CONFIRM`，操作人「系统」，说明「截止后由买家操作触发」。
+- **测试**（T-038 DoD，`@Tag("concurrency")` 与时钟注入）：截止前 1 秒手动 → `BUYER_CONFIRMED`；截止时刻手动 → `AUTO_CONFIRMED`；扫描先完成 → 18413 + `AUTO_CONFIRMED`；手动与扫描并发 → 只完成一次、结算记录 1 条。
 - **错误码**：18010、18404、18409、18413
 
 ---
@@ -519,6 +546,7 @@
 | 支付超时取消 | 扫描：`PENDING_PAYMENT` 且 `pay_deadline ≤ now`（architecture.md 3.5、5.3） | 同 API-201 第 5～6 步，原因 `SYSTEM_PAY_TIMEOUT`；向通道确认已付款的按支付成功处理、不取消（REQ-029-AC4）；确认失败照常取消（AC5） | `order.timeout_cancelled`（买家 `ORDER_TIMEOUT_CANCELLED`）；日志 `ORDER_TIMEOUT_CANCEL`（系统） |
 | 待支付剩余 5 分钟提醒 | 扫描：`PENDING_PAYMENT` 且 `pay_deadline − 5 分钟 ≤ now` 且未提醒 | 置提醒标记 | `order.pay_reminder`（仅桌面通知 `PAY_REMINDER`） |
 | 系统取消（供 supervise 调用） | `TradeOrderService.cancelBySystem(orderId, reason)`，`reason ∈ {SYSTEM_PRODUCT_VIOLATION, SYSTEM_SHOP_FROZEN}`（REQ-042 规则 1、2c） | 同上；孤品释放用 `LOCKED → ON_SALE` 条件更新，商品已被置为违规下架时影响 0 行即保持违规下架；合并支付单整体失效（REQ-042-AC7） | 无通知事件（商家另收 `product.violation_off` / `shop.frozen`）；日志 `ORDER_SYSTEM_CANCEL` |
+| **完成订单（确认收货，CHG-004）** | `TradeOrderService.completeReceipt(orderId, CompleteMethod method)`：API-202（`BUYER_CONFIRMED`，或截止后 `AUTO_CONFIRMED`）与 fulfillment 自动确认扫描（`AUTO_CONFIRMED`，fulfillment.md 第 6 节）**唯一的完成入口**；trade 位于 fulfillment 之下，由 fulfillment 调用本方法（architecture.md 3.2） | 锁订单（API-202 用 `FOR UPDATE`；扫描调用时用 `FOR UPDATE SKIP LOCKED`，取不到即跳过，architecture.md 3.5）→ 条件更新 `UPDATE trd_order SET status='COMPLETED', completed_at=?now, complete_method=?, aftersale_deadline=?now + 当前 P-03 WHERE id=? AND status='SHIPPED' AND auto_confirm_paused_at IS NULL`（`AUTO_CONFIRMED` 时再加 `AND auto_confirm_at <= ?now`）→ 影响 1 行：同步调用 `OrderLifecycleListener.onCompleted`（结算记录）→ 按完成方式发布事件并写操作日志；影响 0 行：返回锁内复核结果（调用方决定报错或跳过）。其他代码不得直接把订单改为 `COMPLETED` | `BUYER_CONFIRMED` → `order.confirmed`、日志 `ORDER_CONFIRM`（买家）；`AUTO_CONFIRMED` → `order.auto_confirmed`（买家 `ORDER_AUTO_CONFIRMED`）、日志 `ORDER_CONFIRM`（系统；由 API-202 触发时说明「截止后由买家操作触发」） |
 | 订单查询（供 guide / cs，service 层） | `OrderQueryService`：按买家取最近 N 笔、按买家 + 订单号取单笔（不存在与非本人同一结果）、按买家 + 店铺分页 | 返回 `OrderSummary`（4.2）或 `OrderDetail`（4.4，`GUIDE` / `MERCHANT_MASKED` 视图）；物流最新节点由 fulfillment 的 `LogisticsQueryService.latestNode` 提供 | — |
 
 ---
@@ -535,6 +563,8 @@
 | REQ-009-AC3（20 人并发抢 5 件，库存不为负） | API-197 第 7 步 `k.stock >= ?` 条件更新 |
 | REQ-009-AC6（重新进入确认页再次购买生成第 2 笔） | API-196 每次进入生成新令牌 + API-197 令牌幂等（不同令牌不判重） |
 | REQ-025-AC1～AC4 | API-190、API-192 |
+| REQ-025-AC5（CHG-004） | API-192 `cap_reason = MAX_QUANTITY`；修改数量场景由 PG-010 本地拦截（API-193） |
+| REQ-025-AC6（CHG-004） | 4.6 按条目 SKU 判定 → API-190 `invalid_items`（`SOLD_OUT`）；API-195 清除；API-192 / 193 对该 SKU 返回 17004 |
 | REQ-026-AC1～AC8 | API-196、API-197；AC3 地址由 account.md API-012 新增后回传 `address_id`；AC4 地址快照见 API-200 |
 | REQ-027-AC1、AC3、AC5 | API-196、API-197（拆单、18011、18007）；AC2、AC4、AC6 见 payment.md |
 | REQ-029-AC1、AC6、AC7 | API-201（18001 白名单先于一切副作用） |
@@ -542,6 +572,7 @@
 | REQ-029-AC3 | API-200 `actions.can_cancel=false` |
 | REQ-030-AC1～AC4 | API-198、API-200（AC2 物流轨迹见 fulfillment.md API-256；AC3 返回 18404） |
 | REQ-033-AC1、AC4 | API-202、API-200 `actions`；AC2、AC3 见 fulfillment.md 自动确认 |
+| REQ-033-AC5（CHG-004） | API-202 锁内截止判断 → `AUTO_CONFIRMED`；扫描先完成时 18413 + `data.complete_method`；第 6 节 `completeReceipt` 只完成一次 |
 
 页面：PG-010（API-190～195）、PG-011（API-196、API-197；地址弹层 L1 / L2 用 account.md API-010、API-012）、PG-020（API-198、API-201、API-202；售后页签 aftersale.md API-272；合并支付 payment.md API-231）、PG-021（API-200～202；物流 fulfillment.md API-256）、PG-021-L1（API-201）、PG-021-L2（API-202）。
 
@@ -552,4 +583,5 @@
 | A1 · catalog.md / product.md | 商品实时状态（已被拍下 / 已售出 / 已下架 / 已售罄 / 店铺冻结）的判定由 A1 定义，本册 4.6 只做购物车归类；product service 提供孤品锁定 / 释放 / 售出、SKU 扣减 / 回补的条件更新方法 |
 | A1 · account.md | `Address` 结构（4.1）；地址归属校验返回 10404 |
 | A3 · guide.md / cs.md / supervise.md | `OrderSummary`（4.2）、`OrderDetail`（4.4）及视图（1.2.2）；第 6 节 service 层查询与系统取消 |
-| A3 · message.md | 事件 `order.timeout_cancelled`、`order.confirmed`、`order.pay_reminder` 的载荷按 message.md 5.5（订单公共字段 + `cancelled_at` / `completed_at` / `pay_deadline`） |
+| A3 · message.md | 事件 `order.timeout_cancelled`、`order.confirmed`、`order.auto_confirmed`（CHG-004 起生产方为 trade 的 `completeReceipt`）、`order.pay_reminder` 的载荷按 message.md 5.5（订单公共字段 + `cancelled_at` / `completed_at` / `pay_deadline`） |
+| A2 · fulfillment.md | 自动确认扫描只取到期订单 ID，逐条调用第 6 节 `completeReceipt(orderId, AUTO_CONFIRMED)`（CHG-004） |

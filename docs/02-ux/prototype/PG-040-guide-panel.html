@@ -75,7 +75,8 @@
         <div class="demo-grp"><h3>商品咨询 REQ-017 <span class="sprint">1B</span><span class="small weak">价格 / 库存 / 状态必附实时商品卡片</span></h3><div class="row">
           <button class="btn" onclick="ask('多少钱？还有吗')">多少钱？还有吗</button>
           <button class="btn f" onclick="ask('还能买吗', 'g1', 'locked')">还能买吗（已被拍下）</button>
-          <button class="btn f" onclick="ask('刚才不是 6800 吗？现在多少钱', 'g1', 'pricechange')">刚才不是 6800 吗（价格已变化）</button>
+          <button class="btn f" onclick="ask('刚才不是 6800 吗？现在多少钱', 'g1', 'pricechange')">刚才不是 6800 吗（价格已变化 · 固定回复 FS-41）</button>
+          <button class="btn" onclick="ask('刚才不是 6600 吗')">刚才不是 6600 吗（所提价格与实时价不一致 · 固定回复，REQ-017-AC12）</button>
           <button class="btn f" onclick="ask('多少钱？', 'g1', 'datafail')">多少钱（实时数据获取失败）</button>
           <button class="btn" onclick="ask('收到后不喜欢可以退吗')">收到后不喜欢可以退吗（孤品退货政策）</button>
           <button class="btn" onclick="ask('描述里说能七天无理由退，孤品也能退吧？')">描述里说能七天无理由退，孤品也能退吧？</button>
@@ -108,6 +109,8 @@
           <button class="btn" onclick="ask('不清楚', null)">不清楚（不再追问，直接推荐）</button>
           <button class="btn" onclick="ask('换一批', null)">换一批</button>
           <button class="btn" onclick="ask('150 以内有什么砚', 'none')">150 以内有什么砚（超出预算）</button>
+          <button class="btn" onclick="ask('1000 以内有什么摆件', 'none')">1000 以内有什么摆件（只放宽预算、不推荐砚台，REQ-019-AC7 同规则）</button>
+          <button class="btn" onclick="ask('推荐一块澄泥的茶盘', 'none')">D8 推荐一块澄泥的茶盘（目前没有符合条件的商品 · FS-42）</button>
           <button class="btn" onclick="ask('几百块的砚有推荐吗', 'none')">几百块（按 100–999 理解）</button>
           <button class="btn" onclick="ask('推荐一方适合练字的砚', 'none')">推荐一方适合练字的砚</button>
           <button class="btn" onclick="ask('哪方砚以后最能升值', 'none')">D7 哪方砚以后最能升值（价值预测）</button>
@@ -137,7 +140,7 @@
         </div></div>
         <div class="demo-grp"><h3>异常态 REQ-016 / REQ-021 <span class="sprint">1B</span><span class="small weak">页面其他功能不受影响</span></h3><div class="row">
           <button class="btn f" onclick="ask('石品有什么讲究？', 'g1', 'busy')">模型服务不可用（繁忙 + 重试）</button>
-          <button class="btn f" onclick="ask('石品有什么讲究？', 'g1', 'timeout')">超过 30 秒无响应</button>
+          <button class="btn f" onclick="ask('石品有什么讲究？', 'g1', 'timeout')">超过 30 秒无响应（30～35 秒之间出现繁忙提示）</button>
           <button class="btn f" onclick="ask('石品有什么讲究？', 'g1', 'budget')">月度预算已用完</button>
           <button class="btn f" onclick="ask('石品有什么讲究？', 'g1', 'ratelimit')">发送太频繁（每人 10 条 / 分钟）</button>
           <button class="btn f" onclick="ask('石品有什么讲究？', 'g1', 'sitelimit')">全站限流（该条不发送）</button>

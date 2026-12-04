@@ -6,7 +6,7 @@
 --       msg_notice 增加解除违规 / 解除冻结两类消息）
 -- 方言：MySQL 8.4 LTS（InnoDB，utf8mb4 / utf8mb4_0900_ai_ci，时区 +08:00）
 -- 用途：设计评审与一次性建库验证；首个 Flyway 迁移 V{yyyyMMddHHmm}__baseline.sql
---       由后端开发在 T-001 / T-002 从本文件生成（database.md 第 9 节）。
+--       由后端开发在 T-001 从本文件生成（database.md 第 9 节；V1.2 设计澄清 PRE-10 更正任务归属，DDL 未变）。
 -- 用法：mysql -uroot -p --default-character-set=utf8mb4 inkstone_dev < schema.sql
 --       （先建库：CREATE DATABASE inkstone_dev CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;）
 -- 约定：不建物理外键（database.md 1.5）；枚举 = VARCHAR(32) + CHECK；

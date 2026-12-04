@@ -137,7 +137,7 @@ function aiBlock() {
         (r[3] ? '<a class="mini-card mt8" href="PG-004-product-detail.html"><div class="img-ph"><span>主图</span></div><div><div class="nm">' + r[3][0] + '</div><div class="small">' + r[3][1] + '</div></div></a>' : '') +
         (r[2] ? '<span class="src">来源：' + r[2] + '</span>' : '') + (r[4] ? '<span class="src">[按钮]「' + r[4] + '」</span>' : '') : '<span class="hide">[其他店铺订单信息已隐藏]</span>') + '</div>'; }).join('')
       : '<div class="small" style="padding:6px 8px">默认折叠，点「展开」逐条显示全部提问与回答全文（含商品卡片、来源），不做摘要</div>') +
-    '<div class="small weak" style="padding:5px 8px">转接时附带最近 20 轮（P-15），不足 20 轮时全部显示；调用过其他店铺订单 / 售后数据的那条 AI 回答整条替换为「[其他店铺订单信息已隐藏]」，买家提问保留（REQ-022 规则 4、5）</div></div>';
+    '<div class="small weak" style="padding:5px 8px">转接时附带最近 20 轮（P-15），不足 20 轮时全部显示；调用过其他店铺订单 / 售后数据的那条 AI 回答整条替换为「[其他店铺订单信息已隐藏]」，买家提问保留（REQ-022 规则 4、5）。回答失败的轮次显示提问 +「（回答失败）」，停止生成的显示已生成部分 +「……（已停止生成）」，都计入 20 轮；被限流拒绝的提问不计（V1.3，CHG-004 项 11，REQ-022-AC5）</div></div>';
 }
 function renderChat() {
   var hd = document.getElementById('chat-hd'), bd = document.getElementById('chat-bd'), sd = document.getElementById('side'), ft = document.getElementById('chat-ft'), st = Proto.state();

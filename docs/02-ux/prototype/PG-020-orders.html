@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PG-020 我的订单 — 砚台文化电商平台</title>
 <!-- 分包 A · buyer-trade V0.1（2026-11-21）。说明见 docs/02-ux/pages/buyer-trade.md「PG-020 我的订单」。需登录。
-     地址参数：#tab=all|pending|paid|shipped|done|aftersale（默认 all）。原型示例时间 2026-11-26 22:10:00。 -->
+     地址参数：#tab=all|pending|paid|shipped|done|aftersale（默认 all）。原型示例时间 2026-11-26 22:10:00。
+     V1.2（2026-12-03，CHG-004）：确认收货在截止时刻起的结果与自动确认剩余时间格式同 PG-021（标注说明）。 -->
 <link rel="stylesheet" href="assets/proto.css">
 <link rel="stylesheet" href="assets/buyer-widgets.css">
 <style>
@@ -55,7 +56,7 @@
       <div class="pager d-only" id="pager"></div>
       <div class="load-more m-only">上滑加载更多（每次 10 笔）</div>
       <div class="merge-bar mt8" id="merge-bar"><span class="grow small">已选 <b id="mg-n">0</b> 笔待支付订单 · 合计 <b class="money" id="mg-sum">¥0.00</b></span><button class="btn btn-primary btn-lg" data-merge>合并支付<span class="sprint">S2</span></button></div>
-      <div class="anno anno-block mt16">按下单时间从新到旧，每页 10 笔（手机滚动加载）。卡片操作按状态显示：待支付——去支付、取消订单（PG-021-L1，原因单选 + 二次确认）；已发货——查看物流、确认收货（PG-021-L2）；已完成且在售后期内——申请售后（S2）；全部状态——联系商家（S3）。点卡片进入该订单的详情（PG-021 `#order=`）。示例为 ux-spec 6.13.7 的 11 笔订单（S-B 快照 2026-11-26 22:10:00），第 11 笔在第 2 页。待支付倒计时归零后先显示「支付时间已到，正在确认支付结果…」，确认未付款变为「已取消 · 超时未支付」，确认已付款变为「待发货」（原型默认未付款，PM-B07）。</div>
+      <div class="anno anno-block mt16">按下单时间从新到旧，每页 10 笔（手机滚动加载）。卡片操作按状态显示：待支付——去支付、取消订单（PG-021-L1，原因单选 + 二次确认）；已发货——查看物流、确认收货（PG-021-L2）；已完成且在售后期内——申请售后（S2）；全部状态——联系商家（S3）。点卡片进入该订单的详情（PG-021 `#order=`）。示例为 ux-spec 6.13.7 的 11 笔订单（S-B 快照 2026-11-26 22:10:00），第 11 笔在第 2 页。待支付倒计时归零后先显示「支付时间已到，正在确认支付结果…」，确认未付款变为「已取消 · 超时未支付」，确认已付款变为「待发货」（原型默认未付款，PM-B07）。<br>V1.2（CHG-004）：已发货卡片的自动确认剩余时间按 4 档显示（X 天 X 小时后 / X 小时 X 分后 / X 分钟后自动确认收货，&lt; 1 分钟「即将自动确认收货」，附截止时刻；ux-spec 6.4），归零后不自动刷新；自动确认截止时刻起在列表点「确认收货」→「确定」，Toast「订单已自动确认收货」、卡片变为已完成（系统自动确认），交互同 PG-021（本页 S-B 快照没有可确认收货的订单，演示见 <a href="PG-021-order-detail.html#state=auto-due">PG-021「已发货 · 截止后确认」</a>）。合并支付：进入收银台后选择支付方式时生成合并支付单（REQ-027 规则 2）。</div>
     </div>
 
     <div class="ps" data-state="empty"><div class="ps-ico">空</div><div class="ps-title">暂无订单</div><div class="ps-desc">去挑一方好砚吧</div><div class="ps-actions"><a class="btn btn-primary" href="PG-001-home.html">去逛逛</a></div></div>

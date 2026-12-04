@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.0 |
+| 版本 | V1.1 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师（接口包 A2） |
-| 依据 | PRD V1.2（REQ-031、REQ-032、REQ-033 规则 2～4、REQ-035 规则 9；4.2.1）、交互说明 V1.1（merchant.md PG-120、PG-120-L1、PG-121、PG-121-L1；buyer-trade.md PG-021 物流区块、4.3）、api.md、architecture.md（3.4 物流端口、3.5 自动确认收货、3.8）、database.md（5.1 快递公司、5.11、5.19）、message.md 5.5（事件载荷） |
-| 更新日期 | 2026-11-28 |
+| 依据 | PRD V1.4（CHG-004：REQ-033 规则 2、异常与边界、AC5）；PRD V1.2（REQ-031、REQ-032、REQ-033 规则 2～4、REQ-035 规则 9；4.2.1）、交互说明 V1.1（merchant.md PG-120、PG-120-L1、PG-121、PG-121-L1；buyer-trade.md PG-021 物流区块、4.3）、api.md、architecture.md（3.4 物流端口、3.5 自动确认收货、3.8）、database.md（5.1 快递公司、5.11、5.19）、message.md 5.5（事件载荷） |
+| 更新日期 | 2026-12-03 |
 
 > 本册是 api.md 第 4 节 G09 的分册，遵守 api.md 第 1、2 节及 trade.md 1.2「A2 共用约定」。编号段 API-250～API-269，本版使用 API-250～API-256，API-257～API-269 保留。
 
@@ -18,6 +18,7 @@
 | V0.2 | 2026-11-26 | 一致性核对（2026-11-26）：操作日志动作与 database.md 5.17 对齐（`ORDER_SHIP` → `SHIPMENT_CREATE`；自动确认用 `ORDER_CONFIRM` + 操作人系统）；第 7 节测试辅助需求已分配为 system.md API-403 | 架构师 | — |
 | V0.3 | 2026-11-27 | 处理技术评审意见：(1) 自动确认收货的条件更新加 `auto_confirm_paused_at IS NULL`，0 行时锁内复核（TL-B02）；(2) API-254 订单为 `CLOSED` 时改返回 18409（20412 只用于已完成，TL-B08）；(3) 加锁顺序引用 trade.md 1.2.7（TL-B01）；(4) `ShopBrief`、JSON 类型名（TL-B15）；依据版本号去除（TL-B20） | 架构师 | design-review-v0.4 |
 | V1.0 | 2026-11-28 | 技术评审通过（用户终审），状态改为「已评审」；评审记录 reviews/design-review-v0.4.md | 项目经理 | — |
+| V1.1 | 2026-12-03 | CHG-004 联动（已批准，PRD V1.4；接口契约不变）项 14：第 6 节「自动确认收货」改为本模块扫描器只无锁取到期订单 ID，逐条调用 trade 的 `TradeOrderService.completeReceipt(orderId, AUTO_CONFIRMED)` 完成（与 API-202 截止后点击共用同一条件更新，trade.md 第 6 节）；`order.auto_confirmed` 事件与 `ORDER_CONFIRM` 日志改由该方法产生；第 8 节覆盖检查补 REQ-033-AC5，第 9 节交接同步 | 架构师 | CHG-004 |
 
 ---
 
@@ -202,7 +203,7 @@
 
 | 处理 | 判定 | 处理逻辑 | 事件 / 日志 |
 |---|---|---|---|
-| 自动确认收货 | 扫描：`SHIPPED` 且 `auto_confirm_at ≤ now` 且 `auto_confirm_paused_at` 为空（architecture.md 3.5，无锁取 ID） | 逐条事务：锁订单（`FOR UPDATE SKIP LOCKED`），条件更新 `… WHERE id=? AND status='SHIPPED' AND auto_confirm_paused_at IS NULL AND auto_confirm_at <= now`，影响 0 行（并发提交了售后、已被手动确认或计时已顺延）即跳过本条（TL-B02），否则 `SHIPPED → COMPLETED`，`complete_method=AUTO_CONFIRMED`，`aftersale_deadline = completed_at + 当前 P-03`；同步生成结算记录（`OrderLifecycleListener`，settlement.md 第 6 节）。与买家手动确认并发时只完成一次（REQ-033 异常与边界、REQ-036-AC3） | `order.auto_confirmed`（载荷按 message.md 5.5：订单公共字段 + `completed_at`）；日志 `ORDER_CONFIRM`（操作人「系统」，前后值含完成方式）（系统） |
+| 自动确认收货 | 扫描：`SHIPPED` 且 `auto_confirm_at ≤ now` 且 `auto_confirm_paused_at` 为空（architecture.md 3.5，无锁取 ID） | **CHG-004 起**：本模块只负责取到期 ID，逐条在独立事务中调用 trade 的 `TradeOrderService.completeReceipt(orderId, AUTO_CONFIRMED)`（trade.md 第 6 节；扫描调用时以 `FOR UPDATE SKIP LOCKED` 加锁）。该方法的条件更新为 `… WHERE id=? AND status='SHIPPED' AND auto_confirm_paused_at IS NULL AND auto_confirm_at <= now`，影响 0 行（并发提交了售后、已被手动确认或已被 API-202 截止后点击完成、计时已顺延）即跳过本条（TL-B02）；否则 `SHIPPED → COMPLETED`，`complete_method=AUTO_CONFIRMED`，`aftersale_deadline = completed_at + 当前 P-03`，同步生成结算记录（`OrderLifecycleListener`，settlement.md 第 6 节）。与买家手动确认（API-202）共用同一方法与条件更新，只完成一次（REQ-033 异常与边界、AC5，REQ-036-AC3） | 由 `completeReceipt` 产生：`order.auto_confirmed`（载荷按 message.md 5.5：订单公共字段 + `completed_at`）；日志 `ORDER_CONFIRM`（操作人「系统」，前后值含完成方式） |
 | 自动确认暂停 / 顺延 | 由 aftersale 在售后进入 / 离开进行中时调用 trade service（REQ-033 规则 3、AC3） | 首个进行中售后出现：记 `auto_confirm_paused_at = now`；最后一个进行中售后结束：`auto_confirm_at += now − auto_confirm_paused_at` 并清空 | — |
 | `ShipmentGuard`（本模块定义、aftersale 实现） | 发货事务中锁订单后调用 | 返回该订单是否存在 `REFUND_ONLY` 且属于进行中售后集合的售后单（database.md 5.12） | — |
 | `LogisticsQueryService.latestNode`（供 guide） | 导购订单查询 | 返回 4.2 的 `latest_node` / `latest_node_at`；失败返回不可用标记 | — |
@@ -224,6 +225,7 @@
 | REQ-031-AC5 | API-252 `MERCHANT_MASKED` 视图 |
 | REQ-032-AC1～AC3 | API-255、API-256（倒序、已签收不改状态、20501） |
 | REQ-033-AC2、AC3 | 第 6 节自动确认与暂停顺延 |
+| REQ-033-AC5（CHG-004） | 第 6 节扫描与 trade.md API-202 截止判断共用 `TradeOrderService.completeReceipt` |
 | REQ-030-AC2、AC4（商家端） | API-256、API-252 |
 
 页面：PG-120（API-250、API-251）、PG-120-L1（API-252、API-253）、PG-121（API-252～API-255）、PG-121-L1（API-254）、PG-021 物流区块（API-256）。
@@ -233,4 +235,5 @@
 |---|---|
 | 数据库包（D） | (1) 物流修改记录：用 `sys_operation_log`（动作 `SHIPMENT_UPDATE`，前后值 JSON）承载，不另建表；(2) `ful_trace` 轨迹批次号随改单号递增，查询只取最新批次；(3) 扫描索引 `trd_order(status, auto_confirm_at)`；(4) 操作日志动作：`SHIPMENT_CREATE`、`SHIPMENT_UPDATE`、`ORDER_CONFIRM`（操作人「系统」，前后值含完成方式） |
 | A3 · supervise.md / guide.md | `ShipmentInfo`（4.1，运营视图含修改记录）、`LogisticsTrace`（4.2）、`latestNode` 服务 |
-| A3 · message.md | `order.shipped`、`order.auto_confirmed` 载荷按 message.md 5.5 |
+| A3 · message.md | `order.shipped` 载荷按 message.md 5.5；`order.auto_confirmed` CHG-004 起由 trade 的 `completeReceipt` 发布（载荷不变） |
+| A2 · trade.md | 完成订单方法 `TradeOrderService.completeReceipt`（trade.md 第 6 节，CHG-004） |

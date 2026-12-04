@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.1 |
+| 版本 | V1.3 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
-| 依据 | PRD V1.3（含 CHG-001、CHG-002、CHG-003）、交互说明 V1.1、概要设计 architecture.md V0.5、数据库设计 database.md V0.5、技术评审记录 reviews/design-review-v0.4.md、用户 2026-11-25 选型决策、用户 2026-11-26 决策 |
-| 更新日期 | 2026-11-28 |
+| 依据 | PRD V1.4（含 CHG-001～CHG-004）、交互说明 V1.1、概要设计 architecture.md V0.5、数据库设计 database.md V0.5、技术评审记录 reviews/design-review-v0.4.md、用户 2026-11-25 选型决策、用户 2026-11-26 决策、设计澄清 PRE-10（test-cases.md 9.2 B 类） |
+| 更新日期 | 2026-12-03 |
 
 > 本文是前后端的**唯一契约**的总纲。**第一部分（本次）**定下通用约定、错误码规则与通用错误码、接口分组目录（编号段、路径前缀、分册文件）。**第二部分**由三个接口包按第 4 节分组并行编写分册 `docs/03-design/api/<分组英文名>.md`，并补齐第 3 节接口总清单。分册必须遵守第 1、2 节；分组的编号段只能在本组内使用，未用完的编号保留，不跨组借用。
 
@@ -20,6 +20,8 @@
 | V0.4 | 2026-11-28 | 处理技术评审意见（design-review-v0.4）：(1) TL-A11（用户决策：接受并缓解）：三端 Cookie Path 收窄到各自接口前缀，WebSocket 端点移到 `/api/v1/buyer/ws`、`/api/v1/merchant/ws`（API-380 / 381 路径随之变更），Nginx 只代理必要路径；(2) TL-B03：`/test-support/**` 统一校验 `X-Test-Support-Token`，不符返回 HTTP 404 无响应体；(3) TL-B15：1.4 规定 JSON 类型名、`ShopBrief`、主键写 `<资源>_id`；TL-B04：接口字段与列名同名；(4) TL-B14：1.5 增加游标分页；(5) TL-B09：1.8 / 1.9 写明幂等占位可前置；1.8 幂等表补 API-237 并写明各场景接口编号；(6) TL-B13：2.1 写明 MM404、模块内其他资源不存在（MM401～MM408）与 40401 的口径；TL-B19：补 422 / 409 判定口径（不改号）；(7) TL-B20：1.11 表格缩进修正、1.14 写明验证码与登录锁定的错误码、2.3 中 13404 文案与 culture.md 一致；(8) TL-B06 / B07：模拟支付截止后按已到期拒绝，19410 文案「支付时间已到」登记于 2.4 | 架构师 | design-review-v0.4 |
 | V1.0 | 2026-11-28 | 技术评审通过（用户终审），状态改为「已评审」；评审记录 reviews/design-review-v0.4.md | 项目经理 | — |
 | V1.1 | 2026-11-28 | CHG-003 联动（已批准）：第 3 节接口总清单「关联需求」同步分册——API-070 补 REQ-043 规则 1（新增可选参数 `product_id` 按商品定位，product.md V1.1）；API-351 补 REQ-043 异常与边界（新增响应字段 `shop_status`）；API-352 / 353 / 356 / 357 回指 REQ-043（规则 1、异常与边界；AC4～AC7）；API-376 补 AC4、AC6。接口数量不变（201 个），无新错误码 | 架构师 | CHG-003 |
+| V1.2 | 2026-12-03 | 设计澄清 PRE-10（测试工具缺口）：第 3 节新增测试辅助接口 API-404 可推进时钟、API-405 模拟短信行为开关、API-406 通用 IP 限流临时调整（共 204 个，测试辅助 10 个）；API-401 / API-402 关联需求同步分册（`DUPLICATE` 响应取值、`mock_create_mode`）；1.2 登记测试请求头 `X-Test-Client-IP`；1.14 写明通用限流在 test 环境的调整方式；4.1 G15 编号使用情况更新（保留 API-407～409）。无新错误码 | 架构师 | 设计澄清 PRE-10 |
+| V1.3 | 2026-12-03 | CHG-004 联动（已批准，PRD V1.4；**接口数量不变（204 个），无新错误码**，接口契约只做加法）：第 3 节接口总清单「关联需求」回指 PRD V1.4 新增 / 修改的 AC——API-142（REQ-017-AC12、REQ-018-AC9、REQ-019-AC7、REQ-021-AC2 / AC7；guide.md V1.2）、API-190 / 192 / 193 / 195（REQ-025 规则 5、异常与边界、AC5 / AC6；trade.md V1.1：API-192 新增响应字段 `cap_reason`，购物车按条目 SKU 判定售罄、库存为 0 的 SKU 返回 17004）、API-202（REQ-033-AC5、NFR-018；trade.md V1.1：截止后按 `AUTO_CONFIRMED` 完成，18413 `data` 增加 `complete_method`）、API-231（REQ-027-AC6 前置、REQ-046-AC6；payment.md V1.2） | 架构师 | CHG-004 |
 
 ---
 
@@ -39,7 +41,7 @@
 | `/api/v1/ops/` | 运营后台 | `INK_O_SID` | 默认需要运营登录 |
 | `/api/v1/common/` | 任意端 | 无 | 只放无身份的公共数据（行政区划、字典、客户端最新版本） |
 | `/api/v1/callbacks/` | 支付通道 | 无（验签） | 支付异步通知；不使用 Cookie。演示 / 测试环境的回调地址 = `INKSTONE_PUBLIC_BASE_URL`（cpolar 穿透地址）+ 该路径，随每笔支付生成 |
-| `/api/v1/test-support/` | 测试工具 | 无；请求头 `X-Test-Support-Token` | **仅 `test` profile 注册**，演示环境不存在。全部接口统一校验 `X-Test-Support-Token` 等于环境变量 `INKSTONE_TEST_SUPPORT_TOKEN`，缺失或不符一律返回 **HTTP 404、无响应体**（与路径不存在相同，TL-B03） |
+| `/api/v1/test-support/` | 测试工具 | 无；请求头 `X-Test-Support-Token` | **仅 `test` profile 注册**，演示环境不存在。全部接口统一校验 `X-Test-Support-Token` 等于环境变量 `INKSTONE_TEST_SUPPORT_TOKEN`，缺失或不符一律返回 **HTTP 404、无响应体**（与路径不存在相同，TL-B03）。另有测试请求头 `X-Test-Client-IP`：仅 `test` profile、且同一请求带有效令牌时，作为该请求的客户端 IP（可用于任何接口，构造多来源 IP；system.md 第 1 节，PRE-10） |
 | `/api/v1/buyer/ws`、`/api/v1/merchant/ws` | 买家端、商家后台 | 同所在前缀 | WebSocket 推送（1.11）；放在各端前缀下，使 Cookie Path 收窄后握手仍能带上会话 |
 
 同一浏览器可以同时持有三端 Cookie；**每个 Cookie 的 Path 收窄到本端接口前缀**（`INK_B_SID`、`INK_GUEST` → `/api/v1/buyer`；`INK_M_SID` → `/api/v1/merchant`；`INK_O_SID` → `/api/v1/ops`），浏览器只把本端 Cookie 发给本端接口，三类账号互不通用（REQ-002 规则 2；TL-A11，用户 2026-11-27 决策「接受并缓解」）。Nginx 只代理必要路径（architecture.md 6.1）。
@@ -210,6 +212,7 @@
 
 - 导购三级限流与通用 IP 限流用 Redis 滑动窗口（Lua 原子操作），多实例共享计数；**Redis 不可用时降级为进程内计数**（门限按实例数折算，演示期 1 个实例即原值），不因此拒绝服务。
 - 验证码间隔与次数、登录失败锁定以数据库记录为准（`acc_sms_code`、`acc_login_guard`），不受 Redis 影响。
+- **测试环境**（PRE-10）：test 配置与演示一致（通用每 IP 600 次 / 分）；并发 / 性能用例执行前用 API-406 临时放宽，多来源 IP 用请求头 `X-Test-Client-IP`（1.2）；导购限流用 API-400，P-10 / P-11 用 API-398（system.md）。
 
 ### 1.15 分册写法（第二部分遵守）
 每个分册 `api/<分组英文名>.md` 包含：文档信息与修订记录 → 本组错误码表（本组模块段内分配）→ 本组接口清单 → 接口详情。每个接口按以下格式：
@@ -305,7 +308,7 @@
 ---
 
 ## 3. 接口清单
-共 **201** 个接口（业务接口 194 个，仅 `test` profile 的测试辅助接口 7 个：API-397～API-403）。本表由各分册「接口清单」汇总（2026-11-26 一致性核对），字段含义与权限标注以分册为准；分册与本表不一致时以分册为准并回报架构师修正本表。
+共 **204** 个接口（业务接口 194 个，仅 `test` profile 的测试辅助接口 10 个：API-397～API-406；API-404～406 由设计澄清 PRE-10 于 2026-12-03 新增）。本表由各分册「接口清单」汇总（2026-11-26 一致性核对），字段含义与权限标注以分册为准；分册与本表不一致时以分册为准并回报架构师修正本表。
 
 | 编号 | 方法 | 路径 | 名称 | 权限 | 关联需求 | 迭代 | 分组 · 分册 |
 |---|---|---|---|---|---|---|---|
@@ -373,7 +376,7 @@
 | API-126 | DELETE | `/api/v1/ops/knowledge-entries/{id}` | 删除草稿 | 运营 | REQ-013 规则 2 | 1A | G04 · `api/culture.md` |
 | API-140 | GET | `/api/v1/buyer/guide/sessions/current` | 获取当前会话 | 买家 / 游客可用 | REQ-016 规则 8、13 | 1B | G05 · `api/guide.md` |
 | API-141 | POST | `/api/v1/buyer/guide/sessions` | 新建会话（新对话） | 买家 / 游客可用 | REQ-016 规则 2、3、5 | 1B | G05 · `api/guide.md` |
-| API-142 | POST | `/api/v1/buyer/guide/sessions/{session_id}/messages` | 发送提问并流式返回回答（SSE） | 买家 / 游客可用 | REQ-014、016～021、022 规则 1b / 1c、NFR-003 / 009 / 020 | 1B（各能力按 1.4 开关） | G05 · `api/guide.md` |
+| API-142 | POST | `/api/v1/buyer/guide/sessions/{session_id}/messages` | 发送提问并流式返回回答（SSE） | 买家 / 游客可用 | REQ-014、016～021、022 规则 1b / 1c、NFR-003 / 009 / 020；CHG-004：REQ-017-AC12、REQ-018-AC9、REQ-019-AC7、REQ-021-AC2 / AC7 | 1B（各能力按 1.4 开关） | G05 · `api/guide.md` |
 | API-143 | PUT | `/api/v1/buyer/guide/sessions/{session_id}/context` | 切换 / 解除上下文 | 买家 / 游客可用 | REQ-016 规则 3、4；REQ-042 规则 2b | 1B | G05 · `api/guide.md` |
 | API-144 | POST | `/api/v1/buyer/guide/sessions/claim` | 游客会话归入账号 | 买家 | REQ-016 规则 8、AC4 | 1B（见 GQ-01） | G05 · `api/guide.md` |
 | API-145 | GET | `/api/v1/buyer/guide/sessions` | 历史会话列表 | 买家 | REQ-016 规则 8、AC4 | S2 | G05 · `api/guide.md` |
@@ -404,21 +407,21 @@
 | API-185 | POST | `/api/v1/merchant/cs/conversations/{conversation_id}/read` | 标记已读（商家） | 商家 | REQ-024 规则 4；AC1 | S3 | G06 · `api/cs.md` |
 | API-186 | GET | `/api/v1/merchant/cs/conversations/{conversation_id}/card-candidates` | 可选卡片（本店商品 / 该买家本店订单） | 商家 | REQ-024 规则 3；C-Q6 | S3 | G06 · `api/cs.md` |
 | API-187 | GET | `/api/v1/merchant/cs/conversations/{conversation_id}/files/{file_id}` | 客服图片下载（商家） | 商家 | REQ-024 规则 3；NFR-007 | S3 | G06 · `api/cs.md` |
-| API-190 | GET | `/api/v1/buyer/cart` | 购物车列表 | 买家 | REQ-025、REQ-010、REQ-042 规则 2a | S2 | G07 · `api/trade.md` |
+| API-190 | GET | `/api/v1/buyer/cart` | 购物车列表 | 买家 | REQ-025（含规则 5、AC6，CHG-004）、REQ-010、REQ-042 规则 2a | S2 | G07 · `api/trade.md` |
 | API-191 | GET | `/api/v1/buyer/cart/count` | 购物车件数（页头角标） | 买家 | REQ-025 | S2 | G07 · `api/trade.md` |
-| API-192 | POST | `/api/v1/buyer/cart/items` | 加入购物车 | 买家 | REQ-025 规则 1～3 | S2 | G07 · `api/trade.md` |
-| API-193 | PATCH | `/api/v1/buyer/cart/items/{cart_item_id}` | 修改数量 | 买家（本人） | REQ-025 规则 6 | S2 | G07 · `api/trade.md` |
+| API-192 | POST | `/api/v1/buyer/cart/items` | 加入购物车 | 买家 | REQ-025 规则 1～3、5，异常与边界（AC3～AC6，CHG-004） | S2 | G07 · `api/trade.md` |
+| API-193 | PATCH | `/api/v1/buyer/cart/items/{cart_item_id}` | 修改数量 | 买家（本人） | REQ-025 规则 5、6，异常与边界（AC6，CHG-004） | S2 | G07 · `api/trade.md` |
 | API-194 | POST | `/api/v1/buyer/cart/items/batch-delete` | 删除购物车商品（单条 / 批量） | 买家（本人） | REQ-025 规则 6 | S2 | G07 · `api/trade.md` |
-| API-195 | POST | `/api/v1/buyer/cart/clear-invalid` | 清除失效商品 | 买家 | REQ-025 规则 5 | S2 | G07 · `api/trade.md` |
+| API-195 | POST | `/api/v1/buyer/cart/clear-invalid` | 清除失效商品 | 买家 | REQ-025 规则 5（AC6，CHG-004） | S2 | G07 · `api/trade.md` |
 | API-196 | POST | `/api/v1/buyer/checkouts` | 创建确认订单（立即购买 / 购物车结算） | 买家 | REQ-026、REQ-027、REQ-010 规则 6 | 1A（购物车 S2） | G07 · `api/trade.md` |
 | API-197 | POST | `/api/v1/buyer/orders` | 提交订单（含拆单） | 买家 | REQ-026、REQ-027、REQ-010 | 1A（拆单 S2） | G07 · `api/trade.md` |
 | API-198 | GET | `/api/v1/buyer/orders` | 买家订单列表 | 买家（本人） | REQ-030 规则 1、2 | 1A | G07 · `api/trade.md` |
 | API-199 | GET | `/api/v1/buyer/orders/counts` | 买家订单各状态计数 | 买家（本人） | REQ-030 | 1A | G07 · `api/trade.md` |
 | API-200 | GET | `/api/v1/buyer/orders/{order_no}` | 买家订单详情 | 买家（本人） | REQ-030 规则 3、REQ-026 规则 8、REQ-028、REQ-029 规则 6 | 1A | G07 · `api/trade.md` |
 | API-201 | POST | `/api/v1/buyer/orders/{order_no}/cancel` | 取消订单 | 买家（本人待支付订单） | REQ-029 规则 1、3、4；REQ-027 规则 7 | 1A | G07 · `api/trade.md` |
-| API-202 | POST | `/api/v1/buyer/orders/{order_no}/confirm-receipt` | 确认收货 | 买家（本人） | REQ-033 规则 1、3～5；REQ-036 | 1A | G07 · `api/trade.md` |
+| API-202 | POST | `/api/v1/buyer/orders/{order_no}/confirm-receipt` | 确认收货 | 买家（本人） | REQ-033 规则 1～5、异常与边界（AC5，CHG-004）；NFR-018；REQ-036 | 1A | G07 · `api/trade.md` |
 | API-230 | GET | `/api/v1/buyer/payments/cashier` | 收银台信息 | 买家（本人订单） | REQ-028 规则 1、2、10；REQ-027 规则 2；REQ-046 规则 2 | 1A（合并 S2，沙箱 S4） | G08 · `api/payment.md` |
-| API-231 | POST | `/api/v1/buyer/payments` | 发起支付（含合并支付） | 买家（本人订单） | REQ-028 规则 3、9、12；REQ-027 规则 2、7；REQ-046 规则 3 | 1A（合并 S2，沙箱 S4） | G08 · `api/payment.md` |
+| API-231 | POST | `/api/v1/buyer/payments` | 发起支付（含合并支付） | 买家（本人订单） | REQ-028 规则 3、9、12；REQ-027 规则 2、7（AC6 前置，CHG-004）；REQ-046 规则 3、AC6（回归清单，payment.md 7.1） | 1A（合并 S2，沙箱 S4） | G08 · `api/payment.md` |
 | API-232 | POST | `/api/v1/buyer/payments/{pay_no}/mock-result` | 模拟支付结果（成功 / 失败） | 买家（本人支付单） | REQ-028 规则 3～5 | 1A | G08 · `api/payment.md` |
 | API-233 | GET | `/api/v1/buyer/payments/{pay_no}` | 支付结果查询（含沙箱「确认中」） | 买家（本人支付单） | REQ-028 规则 4；REQ-046 规则 3 | 1A（确认中 S4） | G08 · `api/payment.md` |
 | API-234 | POST | `/api/v1/callbacks/payments/alipay-sandbox` | 支付宝沙箱异步通知 | 支付通道（验签） | REQ-046 规则 1、4；REQ-028 规则 4、6～8 | S4 | G08 · `api/payment.md` |
@@ -507,9 +510,12 @@
 | API-398 | PUT | `/api/v1/test-support/params/{code}` | 测试辅助：运行时覆盖参数 | 仅 `test` profile | 测试（C-07 分钟级参数） | 1A | G15 · `api/system.md` |
 | API-399 | PUT | `/api/v1/test-support/guide-faults` | 测试辅助：导购故障注入 | 仅 `test` profile | REQ-017-AC3 / AC11、REQ-020 异常、REQ-021-AC7 / AC8、NFR-013 | 1B | G15 · `api/system.md` |
 | API-400 | PUT | `/api/v1/test-support/guide-limits` | 测试辅助：导购限流与预算临时调整 | 仅 `test` profile | REQ-016-AC10、REQ-021-AC12、NFR-020 | 1B | G15 · `api/system.md` |
-| API-401 | POST | `/api/v1/test-support/payments/notify` | 测试辅助：注入支付通知（payment.md 第 7 节） | 仅 `test` profile | REQ-028-AC3 / AC4 / AC6 / AC7 / AC9、REQ-027-AC6、REQ-042-AC7、REQ-029-AC5 | 1A | G15 · `api/system.md` |
-| API-402 | PUT | `/api/v1/test-support/payment-channel-modes` | 测试辅助：模拟支付通道行为开关（payment.md 第 7 节） | 仅 `test` profile | REQ-029-AC4 / AC5、REQ-028-AC8、REQ-035-AC4、REQ-037-AC7、REQ-046-AC4 | 1A | G15 · `api/system.md` |
+| API-401 | POST | `/api/v1/test-support/payments/notify` | 测试辅助：注入支付通知（payment.md 第 7 节；重复时返回 `DUPLICATE`，仅响应取值） | 仅 `test` profile | REQ-028-AC3 / AC4 / AC6 / AC7 / AC9、REQ-027-AC6、REQ-042-AC7、REQ-029-AC5 | 1A | G15 · `api/system.md` |
+| API-402 | PUT | `/api/v1/test-support/payment-channel-modes` | 测试辅助：模拟支付通道行为开关（payment.md 第 7 节；含 `mock_create_mode`） | 仅 `test` profile | REQ-029-AC4 / AC5、REQ-028-AC8、REQ-028 规则 9、REQ-035-AC4、REQ-037-AC7、REQ-046-AC4、NFR-013 | 1A | G15 · `api/system.md` |
 | API-403 | PUT | `/api/v1/test-support/logistics-modes` | 测试辅助：模拟物流行为开关（fulfillment.md 第 7 节） | 仅 `test` profile | REQ-032-AC1 / AC3 | 1B | G15 · `api/system.md` |
+| API-404 | PUT | `/api/v1/test-support/clock` | 测试辅助：可推进时钟（PRE-10） | 仅 `test` profile | NFR-018；REQ-002-AC3；绝对时刻类 AC（REQ-020-AC5 / AC7 / AC8、REQ-030-AC4、REQ-043-AC2）；NFR-009 / NFR-014 / REQ-043 保留期 | 1A | G15 · `api/system.md` |
+| API-405 | PUT | `/api/v1/test-support/sms-modes` | 测试辅助：模拟短信行为开关（PRE-10） | 仅 `test` profile | REQ-001 异常与边界、NFR-013 | 1A | G15 · `api/system.md` |
+| API-406 | PUT | `/api/v1/test-support/access-limits` | 测试辅助：通用 IP 限流临时调整（PRE-10） | 仅 `test` profile | 1.14（42901）；NFR-001～NFR-004 执行条件 | 1A | G15 · `api/system.md` |
 
 ---
 
@@ -551,7 +557,7 @@
 | G12 | 入驻与店铺 | API-320～API-349 | 16 | API-320～API-324、API-330～API-333、API-340～API-346 | API-325～API-329、API-334～API-339、API-347～API-349 |
 | G13 | 平台监管 | API-350～API-369 | 12 | API-350～API-361 | API-362～API-369 |
 | G14 | 站内消息、推送与待办 | API-370～API-389 | 12 | API-370～API-381 | API-382～API-389 |
-| G15 | 系统与公共 | API-390～API-409 | 14 | API-390～API-403 | API-404～API-409 |
+| G15 | 系统与公共 | API-390～API-409 | 17 | API-390～API-406（API-404～406 为 PRE-10 新增） | API-407～API-409 |
 
 - 各组保留编号只能由本组后续使用（变更单或设计澄清时分配），不跨组借用。
 - **事件载荷**：通知类事件（database.md 5.19 中消费方为 message 的事件）的载荷字段与站内消息 / 桌面通知文案模板由 G14（A3）在 `api/message.md` 统一定义；`refund.requested` 的载荷由 G08（A2）在 `api/payment.md` 定义。生产这些事件的分组只在「副作用」中引用事件类型，并按 message.md 的要求提供载荷字段。

@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PG-011 确认订单页 — 砚台文化电商平台</title>
 <!-- 分包 A · buyer-trade V0.1（2026-11-21）。说明见 docs/02-ux/pages/buyer-trade.md「PG-011 确认订单页」。需登录。
-     G-1 第 3–5 步：默认地址已选中 → 勾选孤品确认 → 提交订单（不滚动可见）。地址参数 #sim=price|taken|limit|offshelf|stock|neterr 预设下一次提交的结果。 -->
+     G-1 第 3–5 步：默认地址已选中 → 勾选孤品确认 → 提交订单（不滚动可见）。地址参数 #sim=price|taken|limit|offshelf|stock|neterr|price-limit 预设下一次提交的结果。
+     V1.2（2026-12-03，CHG-004 移出项 TF-Q01）：模拟下拉与说明按 API-197 校验顺序排列，新增「价格已变化 + 待支付已达上限」组合；合并支付单在收银台选择支付方式时生成（项 15）。 -->
 <link rel="stylesheet" href="assets/proto.css">
 <link rel="stylesheet" href="assets/buyer-widgets.css">
 <style>
@@ -83,8 +84,8 @@
           <div class="disabled-reason mt8 hidden" id="submit-reason">请选择收货地址</div>
         </div>
         <div class="anno anno-block sim-box">原型模拟下一次提交的结果：
-          <select id="sim"><option value="ok">通过 → 收银台</option><option value="price">价格已变化</option><option value="taken">孤品已被他人拍下</option><option value="limit">待支付订单已达上限</option><option value="offshelf">商品已下架 / 店铺冻结</option><option value="stock">库存不足（标准品）</option><option value="neterr">网络错误</option></select>
-          <br>校验顺序：地址 → 孤品勾选（页面）→ 登录、商品状态与库存、价格、待支付上限、孤品确认（服务端）。</div>
+          <select id="sim"><option value="ok">通过 → 收银台</option><option value="taken">④ 孤品已被他人拍下</option><option value="offshelf">④ 商品已下架 / 店铺冻结</option><option value="stock">⑤ 库存不足（标准品）</option><option value="price">⑥ 价格已变化</option><option value="limit">⑦ 待支付订单已达上限</option><option value="price-limit">⑥ + ⑦ 同时不满足（先提示价格）</option><option value="neterr">网络错误</option></select>
+          <br>页面：收货地址未选（按钮不可用）→ 孤品未勾选（不发起提交）。服务端（与 API-197 一致，V1.2）：① 令牌（重复提交返回已生成的订单）→ ② 孤品确认 → ③ 收货地址 → ④ 商品状态 → ⑤ 库存 → ⑥ 价格 → ⑦ 待支付上限 P-09。立即购买只提示第一个不满足的一项；购物车结算一次列出全部商品问题，商品问题解决后才提示 ⑦。</div>
       </div>
     </div>
 
@@ -233,6 +234,8 @@ function submit(btn) {
   var isCart = Proto.state() === 'cart', isStd = Proto.state() === 'standard';
   Proto.submit(btn, function () {
     var r = nextSim; nextSim = 'ok'; $('#sim').value = 'ok';
+    /* 价格已变化且待支付已达上限：按 API-197 顺序先提示价格；再次提交（确认新价）时提示待支付上限 */
+    if (r === 'price-limit') { r = 'price'; nextSim = 'limit'; $('#sim').value = 'limit'; }
     if (r === 'price') {   /* 价格已变化：不生成订单，金额更新为当前价格；已勾选的确认保留 */
       var it = GOODS[0].items[0]; it.oldPr = it.pr; it.pr = isStd ? 320 : isCart ? 2080 : 6600; renderGoods();
       return alertBox('<div class="notice-warn">价格已变化，当前价格 ' + money(it.pr) + '（' + esc(it.n) + '）。请核对应付金额后再次点击「提交订单」。</div>');

@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.0 |
+| 版本 | V1.1 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师（接口包 A1） |
-| 依据 | api.md V0.4（通用约定、G02 编号段 API-040～069、2.3 错误码段）、architecture.md V0.4（3.2 读模型例外、3.3 catalog 模块、3.6 可见性、3.7 商家在线、6.2 性能、第 12 节交接点 4）、database.md V0.4（4.9 / 4.11～4.22、5.3 商品、5.4 档案、5.5 条目、5.18 派生状态）、PRD V1.2（REQ-004、REQ-005、REQ-006、REQ-007、REQ-013 规则 3、REQ-014 规则 1 / 4 / 5、REQ-015、REQ-019 规则 4、REQ-042 规则 2）、交互说明 V1.1（buyer-trade.md PG-001～PG-005、buyer-service.md PG-044 / PG-045 与第 5 节交接口径、ux-spec 5.7「导购回答中的跳转」） |
-| 更新日期 | 2026-11-28 |
+| 依据 | PRD V1.4（CHG-004：REQ-025 规则 5、AC6；REQ-019 规则 5）；api.md V0.4（通用约定、G02 编号段 API-040～069、2.3 错误码段）、architecture.md V0.4（3.2 读模型例外、3.3 catalog 模块、3.6 可见性、3.7 商家在线、6.2 性能、第 12 节交接点 4）、database.md V0.4（4.9 / 4.11～4.22、5.3 商品、5.4 档案、5.5 条目、5.18 派生状态）、PRD V1.2（REQ-004、REQ-005、REQ-006、REQ-007、REQ-013 规则 3、REQ-014 规则 1 / 4 / 5、REQ-015、REQ-019 规则 4、REQ-042 规则 2）、交互说明 V1.1（buyer-trade.md PG-001～PG-005、buyer-service.md PG-044 / PG-045 与第 5 节交接口径、ux-spec 5.7「导购回答中的跳转」） |
+| 更新日期 | 2026-12-03 |
 
 ## 修订记录
 | 版本 | 日期 | 修订内容 | 修订人 | 关联变更 |
@@ -17,6 +17,7 @@
 | V0.3 | 2026-11-28 | 处理技术评审 design-review-v0.4：TL-B04（字段与列名同名：商品 `is_photo_pledged`、`stone_other_name`、`length_mm` / `width_mm` / `height_mm`、`is_box_included`、`is_drain_pipe_included`、`description`、规格值 `value_name`；文化故事 `stone_origin`、`author_name`、`author_intro`、`craft_note`、`care_note`、`knowledge_entry_id`；店铺 `story`、`cs_hours`；条目 `knowledge_entry_id`、`knowledge_revision_id`、`published_at`、出处 `sort_no` / `publish_year` / `accessed_on`；SourceTarget `target.knowledge_entry_id`、`source_version_id`）；TL-B15（店铺对象用 ShopBrief、主键 `product_id` / `shop_id` / `knowledge_entry_id`、类型只用 JSON 类型名）；TL-B17（API-042 注释改为实际报错接口 API-196 / API-197）；TL-B20（依据版本） | 架构师 | design-review-v0.4 |
 | V0.4 | 2026-11-28 | 框架定稿后的跟进（design-review-v0.4）：类型写法按 api.md V0.4 1.4 统一为 `object（结构名）` / `array（元素类型）`（TL-B15 跟进） | 架构师 | design-review-v0.4 |
 | V1.0 | 2026-11-28 | 技术评审通过（用户终审），状态改为「已评审」；评审记录 reviews/design-review-v0.4.md | 项目经理 | — |
+| V1.1 | 2026-12-03 | CHG-004 联动（已批准，PRD V1.4；接口契约不变）：(1) 项 16（修正设计缺口）：3.1 购物车「已失效」增加「商品在售但条目 SKU 可售库存为 0」（按条目 SKU 判定，文字「已失效 · 已售罄」，归类见 trade.md 4.6）；(2) 项 8：3.3 写明导购推荐的条件过滤复用 API-043 筛选字段与「雕刻题材」匹配规则（不含石品花纹，guide.md 1.7） | 架构师 | CHG-004 |
 
 ---
 
@@ -69,7 +70,7 @@ API-048～API-069 预留。
 | 5 | 商品 `ON_SALE`，标准品且全部 SKU 可售库存 = 0 | `SOLD_OUT` | 已售罄 | 是 | 否 | 「已售罄」，按钮置灰 |
 | 6 | 商品 `ON_SALE`（孤品；或标准品至少一个 SKU 库存 > 0） | `ON_SALE` | 在售 | 是 | 是 | 购买按钮可用 |
 
-- 购物车「已失效」（database.md 5.18）= `display_status ∈ {NOT_FOUND, OFF_SHELF, SOLD, SOLD_OUT}`；`LOCKED` 在购物车中显示「已被拍下」、不可勾选（REQ-010 异常与边界）。失效文字：`OFF_SHELF` →「已失效 · 商品已下架」（ux-spec 5.7.4），其余用 `display_label`。
+- 购物车「已失效」（database.md 5.18）= `display_status ∈ {NOT_FOUND, OFF_SHELF, SOLD, SOLD_OUT}`，**或**商品为 `ON_SALE` 但购物车条目对应的 SKU 可售库存为 0（3.2 `is_sold_out`；按条目 SKU 判定，同商品其他 SKU 有货也是如此，REQ-025 规则 5、AC6，CHG-004；归类见 trade.md 4.6）；`LOCKED` 在购物车中显示「已被拍下」、不可勾选（REQ-010 异常与边界）。失效文字：`OFF_SHELF` →「已失效 · 商品已下架」（ux-spec 5.7.4），SKU 售罄为「已失效 · 已售罄」，其余用 `display_label`。
 - 买家端只出现「已下架」，不区分商家下架、违规下架、店铺冻结（ux-spec 5.7.4）。
 
 ### 3.2 SKU 实时状态 `SkuLiveState`
@@ -86,7 +87,7 @@ API-048～API-069 预留。
 | `image` | object（FileRef） \| null | 规格图（取第一个带图的规格值的图；G15 FileRef 精简形式） |
 
 ### 3.3 可购买判定（REQ-019 规则 4，跨组统一口径）
-商品「可购买」当且仅当 `display_status = ON_SALE`：商品在售；孤品未被锁定；标准品至少一个 SKU 有可售库存；店铺营业中。SKU 级「可购买」再要求该 SKU `stock > 0`。使用方：搜索「只看可购买」（REQ-006 规则 2）、知识条目「相关在售商品」（REQ-015 规则 3）、导购推荐（REQ-019，A3）、购物车可勾选（REQ-025，A2）。导购推荐的预算比较使用满足条件的 SKU 价格（A3 在 guide.md 细化）。
+商品「可购买」当且仅当 `display_status = ON_SALE`：商品在售；孤品未被锁定；标准品至少一个 SKU 有可售库存；店铺营业中。SKU 级「可购买」再要求该 SKU `stock > 0`。使用方：搜索「只看可购买」（REQ-006 规则 2）、知识条目「相关在售商品」（REQ-015 规则 3）、导购推荐（REQ-019，A3）、购物车可勾选（REQ-025，A2；按条目 SKU，见 3.1）。导购推荐的预算比较使用满足条件的 SKU 价格；推荐的条件过滤（类目、石种、题材、尺寸）复用 API-043 的筛选字段与「雕刻题材」匹配规则（只匹配当前生效且可见档案的 `carving_theme`，不含石品花纹），在 guide.md 1.7 细化（CHG-004）。
 
 ### 3.4 商品卡片 `ProductCard`
 列表、搜索、店铺商品、相关在售商品使用；导购回答中的商品卡片（A3 `cards` 事件）与客服商品卡片（A3）复用本结构，价格与状态取展示时的实时数据（REQ-016 规则 10）。

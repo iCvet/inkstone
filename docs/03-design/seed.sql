@@ -3,7 +3,7 @@
 -- 依赖：先执行 schema.sql。全部语句幂等（INSERT … ON DUPLICATE KEY UPDATE id = id + 固定主键 / 唯一键）：
 --       只在主键 / 唯一键冲突时跳过，CHECK 违规照常报错（不像 INSERT IGNORE 静默跳过）；
 --       重复执行不覆盖运营已修改的数据。
--- T-001 / T-002 时按「-- FILE:」标记拆分到 backend/src/main/resources/db/seed/ 下
+-- T-001 时按「-- FILE:」标记拆分到 backend/src/main/resources/db/seed/ 下（任务归属按 database.md V1.2，设计澄清 PRE-10）
 -- 的 Flyway 可重复迁移（R__*.sql）。
 -- 安全：不含任何密码；运营与预置商家的 password_hash 为 NULL，由应用启动时读取
 --       INKSTONE_BOOTSTRAP_OPS_PASSWORD / INKSTONE_BOOTSTRAP_MERCHANT_PASSWORD 写入哈希。
@@ -31,7 +31,7 @@ INSERT INTO sys_param (id, code, name, param_value, unit, min_value, max_value, 
 -- =====================================================================
 -- FILE: db/seed/base/R__base_02_region.sql  行政区划（全部环境）
 -- 本文件只给出 31 个省级行政区与示例数据用到的地级、县级；
--- 完整三级数据（约 3,200 行）由后端在 T-002 按民政部最新《县级以上行政区划代码》生成到该文件。
+-- 完整三级数据（约 3,200 行）由后端在 T-013 按民政部最新《县级以上行政区划代码》生成到该文件（原写 T-002，PRE-10 更正）。
 -- =====================================================================
 INSERT INTO sys_region (code, name, parent_code, region_level) VALUES
   ('110000', '北京市', NULL, 1), ('120000', '天津市', NULL, 1), ('130000', '河北省', NULL, 1),

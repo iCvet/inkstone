@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.0 |
+| 版本 | V1.2 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师（接口包 A1） |
-| 依据 | api.md V0.4（1.10 文件上传、1.13、2.3 的 25xxx / 26xxx 段、G15 编号段 API-390～409）、architecture.md V0.4（3.4 StoragePort、6.5 配置管理、ADR-010 / 011）、database.md V0.4（4.47 sys_param、4.48、4.49 sys_file、sys_param、sys_operation_log、sys_file、5.15 文件用途、5.16 业务参数、5.17 操作日志动作）、PRD V1.2（REQ-038、REQ-044 规则 1 / 6、4.3 业务参数，以及 REQ-008/009/011/013/024/034/035/039/041 的文件规则）、交互说明 V1.1（PG-260、PG-060、PG-061、PG-062、ux-spec 6.14 / 6.17） |
-| 更新日期 | 2026-11-28 |
+| 依据 | PRD V1.4（CHG-004：REQ-046-AC6）；api.md V0.4（1.10 文件上传、1.13、2.3 的 25xxx / 26xxx 段、G15 编号段 API-390～409）、architecture.md V0.4（3.4 StoragePort、6.5 配置管理、ADR-010 / 011）、database.md V0.4（4.47 sys_param、4.48、4.49 sys_file、sys_param、sys_operation_log、sys_file、5.15 文件用途、5.16 业务参数、5.17 操作日志动作）、PRD V1.2（REQ-038、REQ-044 规则 1 / 6、4.3 业务参数，以及 REQ-008/009/011/013/024/034/035/039/041 的文件规则）、交互说明 V1.1（PG-260、PG-060、PG-061、PG-062、ux-spec 6.14 / 6.17）；设计澄清 PRE-10（测试用例总纲 docs/06-test/test-cases.md 9.2 B 类，用户 2026-12-03 决定） |
+| 更新日期 | 2026-12-03 |
 
 ## 修订记录
 | 版本 | 日期 | 修订内容 | 修订人 | 关联变更 |
@@ -17,13 +17,16 @@
 | V0.3 | 2026-11-28 | 处理技术评审 design-review-v0.4：TL-B03（API-397～403 统一令牌校验，不符返回 HTTP 404 无响应体，错误码写法统一）；TL-A09（写明 API-397 重置步骤）；TL-B04（字段与列名同名：`param_value`、`min_value`、`max_value`、`value_scale`、`is_ops_editable`、`unit` 取库内取值；FileRef 的 `mime_type`、`size_bytes`、`duration_sec`）；TL-B15（类型只用 JSON 类型名）；TL-B20（第 3 节表格断开、依据版本）；TL-B19（422 / 409 口径核对，无改号） | 架构师 | design-review-v0.4 |
 | V0.4 | 2026-11-28 | 框架定稿后的跟进（design-review-v0.4）：类型写法按 api.md V0.4 1.4 统一为 `object（结构名）` / `array（元素类型）`（TL-B15 跟进） | 架构师 | design-review-v0.4 |
 | V1.0 | 2026-11-28 | 技术评审通过（用户终审），状态改为「已评审」；评审记录 reviews/design-review-v0.4.md | 项目经理 | — |
+| V1.1 | 2026-12-03 | 设计澄清 PRE-10（测试工具缺口，test-cases.md 9.2 B 类）：(1) 新增 API-404 可推进时钟（RQ-04、TF-Q02、QA-07、RQ-03）、API-405 模拟短信行为开关（RQ-09）、API-406 通用限流临时调整（RQ-05）；API-407～409 仍保留；(2) 第 1 节新增测试请求头 `X-Test-Client-IP`（构造多来源 IP，QA-08）；(3) API-397 增加 `clock_at`（重置后把时钟设到指定时刻）与 `fixtures`（test 专用夹具，首个为 REQ-014-AC7 店铺简介），重置范围补时钟、短信与通用限流覆盖；(4) API-398 写明只接受整数分钟（TF-Q02(3)）；(5) API-401 `handle_result` 重复注入返回 `DUPLICATE`（仅响应取值，不落库）并附 `original_handle_result`（TF-Q04）；(6) API-402 新增 `mock_create_mode`（TF-Q03，19501）；(7) 新增第 7 节「测试工具缺口澄清结论」（含 NFR-002 数据来源、沙箱故障构造与豁免） | 架构师 | 设计澄清 PRE-10 |
+| V1.2 | 2026-12-03 | CHG-004 联动（已批准，PRD V1.4）项 12：API-404「作用范围」补「外部系统的时间」——支付宝沙箱 `time_expire` 按剩余时长换算（payment.md API-231 第 5 步），沙箱回归期间不建议推进时钟。接口契约不变 | 架构师 | CHG-004 |
 
 ---
 
 ## 1. 本组约定
 - **业务参数**：P-01～P-06、P-08、P-09 存 `sys_param`（Redis 缓存，修改即删缓存），Sprint 3 起运营可改；P-07 随 P-03；P-10～P-18 为技术配置（`application-*.yml` + 环境变量），接口只读展示（database.md 5.16）。时长类参数**以分钟为单位**传输与存储；佣金比例为字符串百分数（api.md 1.7）。参数修改**只影响之后新开始的计时与之后支付成功的订单**——截止时刻与比例快照在计时开始 / 支付成功时写入业务表（database.md 1.4），因此修改参数不需要任何回溯处理（REQ-038 规则 1、2）。
 - **文件**：上传一个请求一个文件；以文件头魔数识别格式，不信任扩展名和 `Content-Type`；图片读取实际宽高；视频读取时长；生成 400px / 800px webp 缩略图（图片）。公开文件随机文件名、经 Nginx `/files/` 直出；私有文件只经 API-394 下载（ADR-011）。上传后 24 小时未被业务对象引用的文件由清理任务删除（architecture.md 3.5）。
-- **测试辅助接口（API-397～API-403，`/api/v1/test-support/**`）通用规则**（TL-B03）：只在 `test` profile 注册路由，演示与开发环境不存在；每个请求必须带请求头 `X-Test-Support-Token`，值等于环境变量 `INKSTONE_TEST_SUPPORT_TOKEN`（未配置该变量时全部拒绝）。令牌缺失或不符时由拦截器在解析参数之前直接返回 **HTTP 404、无响应体**（不使用统一响应结构，与路由不存在无法区分），不记录参数；通过后再按各接口规则校验，参数错误返回 40001。各接口「错误码」一栏统一写作「40001；令牌不符 → HTTP 404（无响应体）」。
+- **测试辅助接口（API-397～API-406，`/api/v1/test-support/**`）通用规则**（TL-B03）：只在 `test` profile 注册路由，演示与开发环境不存在；每个请求必须带请求头 `X-Test-Support-Token`，值等于环境变量 `INKSTONE_TEST_SUPPORT_TOKEN`（未配置该变量时全部拒绝）。令牌缺失或不符时由拦截器在解析参数之前直接返回 **HTTP 404、无响应体**（不使用统一响应结构，与路由不存在无法区分），不记录参数；通过后再按各接口规则校验，参数错误返回 40001。各接口「错误码」一栏统一写作「40001；令牌不符 → HTTP 404（无响应体）」。全部测试辅助状态（参数覆盖、时钟、各类开关）都只在 `test` profile 存在，API-397 重置时一并恢复默认；`dev` / `demo` profile 下对应的 Bean 不装配（实现以 `@Profile("test")` 区分，T-131 / T-009 的 DoD 含「非 test profile 不存在」测试）。
+- **测试请求头 `X-Test-Client-IP`**（PRE-10，QA-08 / RQ-05）：仅 `test` profile 生效，且**同一请求必须带有效的 `X-Test-Support-Token`**；满足时，应用的客户端 IP 解析器（`common/web` `ClientIpResolver`）以该头的值作为本次请求的客户端 IP（必须是合法的 IPv4 / IPv6 字面量，否则忽略该头），作用于通用 IP 限流（42901）、导购每 IP 限流（15001）与日志中的客户端 IP。该头可用于**任何业务接口**（不只 `/test-support/**`）；令牌缺失或不符时业务接口不返回 404，只是忽略该头、按 `X-Real-IP` 处理。`dev` / `demo` profile 永远忽略该头。用途：在一台测试机上构造多个来源 IP（REQ-016-AC10「不同 IP 的用户」、并发类用例）。
 - **业务接口引用文件**：业务接口只传 `file_id`（或 `file_ids` 数组）。引用方 service 调用 system 的文件校验方法，确认「文件存在、由当前账号上传、用途与字段要求一致」，不满足返回 26007；校验通过后标记文件已被引用（不再被清理）。同一文件可以被同一账号的多个对象引用（如档案修订草稿复制生效版本的配图）。
 
 ## 2. 本组错误码
@@ -73,8 +76,11 @@
 | API-401 | POST | `/api/v1/test-support/payments/notify` | 测试辅助：注入支付通知（payment.md 第 7 节） | 仅 `test` profile | REQ-028-AC3 / AC4 / AC6 / AC7 / AC9、REQ-027-AC6、REQ-042-AC7、REQ-029-AC5 | — | 1A |
 | API-402 | PUT | `/api/v1/test-support/payment-channel-modes` | 测试辅助：模拟支付通道行为开关（payment.md 第 7 节） | 仅 `test` profile | REQ-029-AC4 / AC5、REQ-028-AC8、REQ-035-AC4、REQ-037-AC7、REQ-046-AC4 | — | 1A |
 | API-403 | PUT | `/api/v1/test-support/logistics-modes` | 测试辅助：模拟物流行为开关（fulfillment.md 第 7 节） | 仅 `test` profile | REQ-032-AC1 / AC3 | — | 1B |
+| API-404 | PUT | `/api/v1/test-support/clock` | 测试辅助：可推进时钟（PRE-10） | 仅 `test` profile | NFR-018；REQ-002-AC3；REQ-020-AC5 / AC7 / AC8、REQ-030-AC4、REQ-043-AC2 等绝对时刻类 AC；NFR-009 / NFR-014 / REQ-043 保留期；ux-spec 6.13 重放 | — | 1A |
+| API-405 | PUT | `/api/v1/test-support/sms-modes` | 测试辅助：模拟短信行为开关（PRE-10） | 仅 `test` profile | REQ-001 异常与边界（短信能力不可用）、NFR-013 | — | 1A |
+| API-406 | PUT | `/api/v1/test-support/access-limits` | 测试辅助：通用 IP 限流临时调整（PRE-10） | 仅 `test` profile | api.md 1.14（42901）；NFR-001～004 并发 / 性能用例的执行条件 | — | 1A |
 
-API-404～API-409 预留给后续测试辅助接口（一致性核对 2026-11-26 分配了 API-401～API-403）。
+API-407～API-409 预留给后续测试辅助接口（一致性核对 2026-11-26 分配了 API-401～API-403；设计澄清 PRE-10 于 2026-12-03 分配了 API-404～API-406）。
 
 ## 4. 共享结构（供其他分组引用）
 
@@ -317,23 +323,34 @@ API-404～API-409 预留给后续测试辅助接口（一致性核对 2026-11-26
   | 参数 | 位置 | 类型 | 必填 | 校验规则 | 说明 |
   |---|---|---|---|---|---|
   | `dataset` | body | string | 否 | `BASE` / `DEMO`（默认） | `BASE` 只执行 base 种子（参数、行政区划、运营账号）；`DEMO` 在 base 之后再执行 demo 种子 |
+  | `clock_at` | body | string \| null | 否 | 时间格式（api.md 1.6），整秒；**不早于种子数据中的最晚时刻**（实现中的常量 `SEED_LATEST_AT`，当前为 `2026-11-20T17:10:00+08:00`，种子变化时同步），否则 40001 | PRE-10：重置完成后把可推进时钟（API-404）设为该时刻（流动、不冻结）。不传则时钟恢复为真实时间（偏移 0）。用于复现绝对时刻类 AC 与 ux-spec 6.13 故事线（时钟只能前进，回到过去只能经本参数，见 API-404） |
+  | `fixtures` | body | array（string） | 否 | 每项必须是已登记的夹具名（见下表），否则 40001；夹具要求的 `dataset` 与本次不符 → 40001 | PRE-10：在种子之后执行的 **test 专用夹具**（不属于演示种子，不随 Flyway 加载） |
+
+  test 专用夹具（`backend/src/main/resources/db/seed/test-fixtures/<名称>.sql`，只由本接口在 `test` profile 读取执行；写法同种子：固定主键、幂等、不得静默跳过）：
+
+  | 夹具名 | 要求 `dataset` | 内容 | 用途 | 实现任务 |
+  |---|---|---|---|---|
+  | `REQ014_SHOP_STORY` | `DEMO` | 把墨石斋（`shop.id` 按种子）店铺「匠人 / 工作室故事」改为含「匠人师从陈石舟大师」的测试文本 | REQ-014-AC7（店铺简介不得作为文化来源；1B 时店铺资料修改接口 API-341 尚未提供，S3） | T-055 |
+
+  新增夹具 = 新增 SQL 文件 + 在本表登记（走设计澄清，不改接口契约）。
 
 - **重置步骤**（TL-A09，按顺序执行；任一步失败即中止，返回 50000，`data.failed_step` 给出步骤号与错误摘要）：
   1. 暂停本实例的扫描器与事务外发表投递器（测试环境只部署 1 个实例），等待进行中的批次结束；
   2. 清空业务表：对 database.md 第 3 节全部 51 张表执行 `TRUNCATE`（含禁删表——仅测试库；不动 `flyway_schema_history`）；
   3. 执行 `db/seed/base` 种子；`dataset=DEMO` 时再执行 `db/seed/demo` 种子。与部署使用同一套种子脚本，任何违反 CHECK / 唯一约束的行都使本步失败、不得静默跳过（种子写法以 database.md 第 8 节修订为准）；运营与预置商家密码按环境变量写入哈希；
   4. 清空 Redis 中本环境的键：`SCAN MATCH ink:test:*` 分批 `UNLINK`（仅测试辅助允许，业务路径仍禁止 SCAN，architecture.md 3.9.4）；
-  5. 清除进程内状态：参数覆盖（API-398）、导购故障与限流覆盖（API-399 / API-400）、模拟支付与物流开关（API-402 / API-403）恢复默认；参数与字典缓存失效；知识库可见快照全量重建；
+  5. 清除进程内状态：参数覆盖（API-398）、导购故障与限流覆盖（API-399 / API-400）、模拟支付与物流开关（API-402 / API-403）、**时钟偏移与冻结（API-404）、模拟短信开关（API-405）、通用限流覆盖（API-406）**恢复默认；参数与字典缓存失效；知识库可见快照全量重建；
   6. 清空 RabbitMQ 测试虚拟主机 `/inkstone-test` 中全部队列与死信队列的消息；
+  6a. 传了 `fixtures` 时按数组顺序执行夹具；传了 `clock_at` 时把时钟设为该时刻（PRE-10）；
   7. 恢复扫描器与投递器。
-- **响应字段**：`{ "dataset": "DEMO", "reset_at": "…", "duration_ms": 1830 }`
+- **响应字段**：`{ "dataset": "DEMO", "fixtures": ["REQ014_SHOP_STORY"], "clock_now": "…", "reset_at": "…", "duration_ms": 1830 }`（`clock_now` 为重置完成时的时钟读数；`reset_at` 为真实时间）
 - **错误码**：40001、50000；令牌不符 → HTTP 404（无响应体）
 
 ### API-398 测试辅助：运行时覆盖参数
 - **方法与路径**：`PUT /api/v1/test-support/params/{code}`
 - **说明**：仅 `test` profile。允许把 P-01～P-18（含技术参数 P-10～P-18）在运行时设为任意正值（如 P-02 设为 2 分钟、P-11 锁定时长设为 1 分钟），用于执行定时类验收标准（C-07）。**不写操作日志**，不受 25001 范围限制。
 - **权限**：测试工具；令牌校验见 1 节
-- **请求参数**：`code`（path，P-01～P-18）；body `{ "param_value": "2" }`（string，时长类为分钟）
+- **请求参数**：`code`（path，P-01～P-18）；body `{ "param_value": "2" }`（string，时长类为分钟）。**只接受正整数**（时长类即整数分钟，不接受小数分钟；PRE-10 回复 TF-Q02(3)）；不满足 40001。秒级边界（如「截止前 1 秒」「截止时刻起」）不靠缩短参数，用 API-404 把时钟推进到截止时刻前后的指定秒。
 - **响应字段**：`{ "code": "P-02", "param_value": "2" }`
 - **副作用**：P-01～P-09 更新 `sys_param` 并删缓存；P-10～P-18 写入进程内覆盖值（多实例时测试环境只部署 1 个实例）。
 - **错误码**：40001；令牌不符 → HTTP 404（无响应体）
@@ -383,13 +400,22 @@ API-404～API-409 预留给后续测试辅助接口（一致性核对 2026-11-26
 - **权限**：测试工具；令牌校验见 1 节（TL-B03）
 - **说明**：以模拟渠道的通知结构构造一条到账通知，进入与真实回调相同的统一处理入口（payment.md 6.1），用于重复通知、晚到、金额不一致、重复付款等场景。
 - **请求参数**（body）：`pay_no`（string，必填）；`amount`（金额字符串，必填，可与应付金额不同）；`channel_trade_no`（string，选填，缺省生成新号；传入已用过的值可测重复通知）。
-- **响应字段**：`handle_result`（database.md 5.10：`APPLIED` / `DUPLICATE` / `RETURN_BACK`）、`return_no`（转退回时）。
+- **响应字段**（PRE-10 修订，TF-Q04）：
+
+  | 字段 | 类型 | 说明 |
+  |---|---|---|
+  | `handle_result` | string | `APPLIED`（入账）/ `RETURN_BACK`（转异常款项退回）/ `DUPLICATE`（「渠道 + 渠道交易号」已处理过：payment.md 6.1 第 2a 步命中，**未做任何变更、未插入任何行**）。`DUPLICATE` **只是本接口的响应取值**，不是库表枚举（database.md 5.10 `pay_notify.handle_result` 仍只有 `APPLIED` / `RETURN_BACK`） |
+  | `original_handle_result` | string \| null | 仅 `DUPLICATE` 时返回：首次处理时落库的结果（读 `pay_notify` 已有行，`APPLIED` / `RETURN_BACK`）；其他情况 `null` |
+  | `return_no` | string \| null | `RETURN_BACK` 时为新生成的退回单号；`DUPLICATE` 时为 `null`（首次处理生成的退回单不重复返回，按订单详情核对） |
+
+  实现：6.1 统一处理方法返回内部结果枚举（入账 / 退回 / 重复），本接口把它原样映射为上表；真实回调（API-234）与模拟支付（API-232）对重复的外部表现不变。
 - **错误码**：40001、19404；令牌不符 → HTTP 404（无响应体）
 
 ### API-402 测试辅助：模拟支付通道行为开关
 - **方法与路径**：`PUT /api/v1/test-support/payment-channel-modes`（仅 `test` profile）
 - **权限**：测试工具；令牌校验见 1 节（TL-B03）
-- **请求参数**（body，均选填，只改传入项）：`notify_mode`（`DELIVER` / `INTERCEPT`：成功后只记通道侧已付款、不送达通知）、`query_mode`（`NORMAL` / `TIMEOUT`）、`refund_mode`（`SUCCESS` / `FAIL`）、`sandbox_create_mode`（`NORMAL` / `UNAVAILABLE`）。非白名单值 → 40001。
+- **请求参数**（body，均选填，只改传入项）：`notify_mode`（`DELIVER` / `INTERCEPT`：成功后只记通道侧已付款、不送达通知）、`query_mode`（`NORMAL` / `TIMEOUT`）、`refund_mode`（`SUCCESS` / `FAIL`）、`sandbox_create_mode`（`NORMAL` / `UNAVAILABLE`）、**`mock_create_mode`**（`NORMAL` / `UNAVAILABLE`，PRE-10 新增，TF-Q03）。非白名单值 → 40001。
+- **`mock_create_mode=UNAVAILABLE`**：模拟通道的 `create` 立即抛出「通道不可用」，API-231 选择 `MOCK` 时返回 **19501**「支付通道暂不可用，请稍后重试」，按 payment.md API-231 第 5 步不写入任何数据、旧支付单仍有效、订单保持待支付（REQ-028 规则 9、NFR-013）；只影响发起支付，不影响已有支付单的 API-232、通道 `query` / `close`（分别由 `query_mode` 控制）与退款（`refund_mode`）。实现落在 T-034。
 - **响应字段**：当前全部开关值。开关存于 Redis（`ink:test:paymock:modes`），不可用时进程内保存；`reset`（API-397）恢复默认值。
 - **错误码**：40001；令牌不符 → HTTP 404（无响应体）
 
@@ -398,6 +424,72 @@ API-404～API-409 预留给后续测试辅助接口（一致性核对 2026-11-26
 - **权限**：测试工具；令牌校验见 1 节（TL-B03）
 - **请求参数**（body）：`query_mode`（`NORMAL` / `UNAVAILABLE`）。节点间隔仍由配置 `inkstone.logistics.mock.node-interval` 设置（可到秒级）。
 - **响应字段**：当前开关值；`reset`（API-397）恢复 `NORMAL`。
+- **错误码**：40001；令牌不符 → HTTP 404（无响应体）
+
+### API-404 测试辅助：可推进时钟（PRE-10）
+- **方法与路径**：`PUT /api/v1/test-support/clock`（仅 `test` profile）
+- **说明**：`test` profile 下应用注入的 `Clock`（architecture.md 6.6，coding-standards.md 第 7 节「时间只取自注入的 Clock」）由 `TestSupportClock` 实现：读数 = 真实时间 + 偏移量（**流动**）或一个固定时刻（**冻结**），截断到秒。本接口只能让时钟**前进**；回到过去只能经 API-397 `clock_at`（重置数据后再设时刻，保证库中不存在「未来」数据）。用于：绝对时刻类 AC（如 REQ-030-AC4「2026-11-20 14:05:30」、REQ-020-AC5「当前时间为 2026-11-20 10:00」）、跨日（验证码当日次数）、后台 2 小时空闲与 24 小时绝对时长（REQ-002-AC3，按真实参数验收，不必缩短）、P-02 / P-03 等长周期定时、90 / 180 天保留期、ux-spec 6.13 故事线按原日期重放。
+- **关联需求**：NFR-018；REQ-002-AC3；REQ-020-AC5 / AC7 / AC8；REQ-030-AC4；REQ-043-AC2；NFR-009、NFR-014、REQ-043 规则 2（保留期）；REQ-001 规则（当日次数跨日）
+- **权限**：测试工具；令牌校验见 1 节
+- **请求参数**（body；`advance_seconds` 与 `set_to` 至多传一个；都不传时只改 `frozen` 或只执行 `run_jobs`）：
+
+  | 参数 | 位置 | 类型 | 必填 | 校验规则 | 说明 |
+  |---|---|---|---|---|---|
+  | `advance_seconds` | body | integer | 否 | 1–34560000（400 天） | 把时钟向前推进的秒数 |
+  | `set_to` | body | string | 否 | 时间格式（api.md 1.6），整秒；**必须晚于或等于当前时钟读数**，否则 40001（`data.reason = "CLOCK_BACKWARD"`） | 把时钟设为该时刻 |
+  | `frozen` | body | boolean | 否 | — | `true`：时钟停在设定后的时刻不再走（用于需要精确到秒的步骤）；`false`：恢复流动（从冻结时刻继续走）。不传则保持当前模式（初始为流动） |
+  | `run_jobs` | body | array（string） | 否 | 取值 `DEADLINE_SCAN` / `RETENTION_CLEANUP` | 调时之后**同步**执行一次：`DEADLINE_SCAN` = architecture.md 3.5 全部截止时刻扫描任务（每个任务循环取批直到没有到期记录，单次调用最多 20 批 / 任务，防止失控）；`RETENTION_CLEANUP` = 每日 03:00 的数据保留清理（它按真实时间的 cron 触发，推进时钟后需用本项立即执行）。不传时扫描任务仍会在 5 秒周期内按新时钟自然执行 |
+
+- **响应字段**：
+
+  | 字段 | 类型 | 说明 |
+  |---|---|---|
+  | `now` | string | 调整后的时钟读数（与之后响应中的 `server_time` 一致） |
+  | `offset_seconds` | integer | 相对真实时间的偏移（冻结时为冻结时刻 − 真实时间） |
+  | `frozen` | boolean | 是否冻结 |
+  | `jobs` | array（object） | `[{ "job": "DEADLINE_SCAN", "processed": 12, "duration_ms": 340 }]`；未执行为空数组 |
+
+- **请求示例**：`{"advance_seconds": 7260, "run_jobs": ["DEADLINE_SCAN"]}`（推进 2 小时 1 分钟并立即扫描）；`{"set_to": "2026-11-20T14:05:30+08:00", "frozen": true}`
+- **作用范围**（实现与测试判读口径）：
+  - **随时钟变化**：一切经注入 `Clock` 取「当前时刻」的逻辑——截止时刻判定与 5 秒扫描器、会话空闲 / 绝对时长（`acc_session`）、验证码有效期与 60 秒间隔与当日次数（以 `acc_sms_code` 为准）、登录锁定（`acc_login_guard`）、业务编号中的时刻（ADR-014，因此 6.13 编号可按原日期生成，序号取决于同一秒内的发号顺序）、`created_at` / `updated_at` 与各业务时刻字段、响应 `server_time`（前端倒计时随之变化）、导购月度预算的「当月」、保留期清理的判定。
+  - **不随时钟变化（按真实时间）**：Redis 键的过期时间（幂等键 10 分钟、限流滑动窗口、会话缓存 60 秒、在线状态 60 秒、沙箱查询节流 3 秒、发号键 5 秒）、外部调用超时（P-13、通道 5 秒 / 3 秒）、调度周期本身（5 秒扫描、1 秒投递、30 秒知识快照刷新）、cron 触发时刻（每日 03:00 清理按真实时间触发，判定用时钟）、浏览器 Cookie 自身的过期。测试判读涉及这些机制时按真实时间等待。
+  - **外部系统的时间**（CHG-004）：支付宝沙箱按真实时间判定交易过期与发送通知。沙箱适配器按「真实当前时间 +（最早 `pay_deadline` − `Clock.now()`）」换算 `time_expire`（payment.md API-231 第 5 步），推进时钟后剩余时长仍一致；但沙箱回归（REQ-046-AC6，payment.md 7.1）期间不建议推进时钟。
+  - 推进跨越 24 小时以上时，全部已登录会话按绝对时长失效，前置脚本需重新登录。
+- **冻结时的限制**：同一编号前缀在一个虚拟秒内最多 99 个号（ADR-014）；冻结期间用尽时**不等待下一秒**（会永远等不到），发号直接失败并返回 50000。冻结只用于少数需要精确时刻的步骤，完成后传 `frozen=false`。
+- **状态保存**：偏移 / 冻结时刻存 Redis `ink:test:clock`（不设过期）并在进程内缓存；应用启动时读取，使重启后时钟不回退；Redis 不可用时只在进程内保存（重启即回到真实时间，此时须先调用 API-397 再继续）。测试环境只部署 1 个实例（与 API-398 / 399 相同前提）。API-397 第 4、5 步清除该状态。
+- **副作用**：只改时钟状态；`run_jobs` 产生的业务处理与正常扫描相同（写库、留痕、事件）。不写操作日志。
+- **错误码**：40001；令牌不符 → HTTP 404（无响应体）
+
+### API-405 测试辅助：模拟短信行为开关（PRE-10）
+- **方法与路径**：`PUT /api/v1/test-support/sms-modes`（仅 `test` profile）
+- **说明**：控制 `MockSmsSender`（architecture.md 3.4）的发送结果，用于「短信能力不可用」降级验收（RQ-09）。状态保存在进程内（测试环境 1 个实例），到期或 API-397 重置后恢复 `NORMAL`。
+- **关联需求**：REQ-001 异常与边界（短信能力不可用：提示「验证码发送失败，请稍后重试」，不计入当日次数）、REQ-002（商家验证码登录 API-018，真实短信配置下）、NFR-013
+- **权限**：测试工具；令牌校验见 1 节
+- **请求参数**：
+
+  | 参数 | 位置 | 类型 | 必填 | 校验规则 | 说明 |
+  |---|---|---|---|---|---|
+  | `send_mode` | body | string | 是 | `NORMAL` / `FAIL` | `FAIL`：`SmsPort.sendVerifyCode` 立即抛出发送失败 |
+  | `ttl_minutes` | body | integer | 否 | 1–120，默认 30 | 自动恢复 `NORMAL` 的时间（真实时间），防止遗留影响后续用例 |
+
+- **效果**：`FAIL` 时 API-001（以及启用短信登录时的 API-018）返回 **10501**；按 account.md API-001 校验顺序，发送失败发生在写入 `acc_sms_code` 之前，因此**不写记录、不计入当日次数、不触发 60 秒间隔**（REQ-001 异常与边界）。登录、浏览、下单等其他功能不受影响（NFR-013）。
+- **响应字段**：`{ "send_mode": "FAIL", "expires_at": "…" }`（`expires_at` 为真实时间）
+- **副作用**：只改进程内开关；不写库、不留痕。
+- **错误码**：40001；令牌不符 → HTTP 404（无响应体）
+
+### API-406 测试辅助：通用 IP 限流临时调整（PRE-10）
+- **方法与路径**：`PUT /api/v1/test-support/access-limits`（仅 `test` profile）
+- **说明**：临时覆盖 api.md 1.14「其他接口 每 IP 每分钟 600 次」（42901，技术配置 `inkstone.rate-limit.general.ip-per-minute`）。test 环境配置值**保持 600**（TC-235 按 600 验收）；并发 / 性能用例执行前用本接口放宽，执行后传 `null` 或 API-397 恢复。不设自动失效（性能轮次可能超过 2 小时）。导购三级限流用 API-400；验证码间隔与次数、登录锁定（P-10 / P-11）用 API-398；本接口不影响它们。
+- **关联需求**：api.md 1.14；NFR-001～NFR-004 并发 / 性能用例的执行条件（RQ-05）
+- **权限**：测试工具；令牌校验见 1 节
+- **请求参数**：
+
+  | 参数 | 位置 | 类型 | 必填 | 校验规则 | 说明 |
+  |---|---|---|---|---|---|
+  | `general_ip_per_minute` | body | integer \| null | 是 | 1–1000000；`null` 恢复配置值 | 通用每 IP 每分钟上限 |
+
+- **响应字段**：`{ "general_ip_per_minute": 100000, "configured_value": 600, "is_overridden": true }`
+- **副作用**：覆盖进程内门限，并删除 Redis 中通用限流计数（`ink:test:rl:general:*`）使新门限立即生效；不写库、不留痕。
 - **错误码**：40001；令牌不符 → HTTP 404（无响应体）
 
 ## 6. 覆盖检查
@@ -410,4 +502,24 @@ API-404～API-409 预留给后续测试辅助接口（一致性核对 2026-11-26
 | REQ-044 规则 1、6；AC4 | API-396 |
 | 文件上传（REQ-008/009/011/013/024/034/035/039/041 共用） | API-393、API-394 |
 | 导购降级与限流类验收的测试准备（A3 配合事项） | API-399、API-400 |
+| 定时、绝对时刻、保留期、后台空闲超时类验收的测试准备（PRE-10） | API-404（+ API-397 `clock_at`） |
+| 短信不可用降级（REQ-001 异常与边界、NFR-013，PRE-10） | API-405 |
+| 模拟支付通道不可用（REQ-028 规则 9，PRE-10） | API-402 `mock_create_mode` |
+| 并发 / 性能用例的通用限流条件与多来源 IP（PRE-10） | API-406、请求头 `X-Test-Client-IP`（第 1 节） |
+| REQ-014-AC7 店铺简介预置数据（PRE-10） | API-397 `fixtures=REQ014_SHOP_STORY` |
 | PG-062 客户端设置（通知开关） | 客户端本地设置，不经接口（database.md 5.14「只在客户端本地设置」）；账号与保持登录信息见 G01 API-007 |
+
+## 7. 测试工具缺口澄清结论（设计澄清 PRE-10，2026-12-03）
+对应 docs/06-test/test-cases.md 9.2 B 类。所有能力只在 `test` profile 生效并沿用 `X-Test-Support-Token`（第 1 节）。
+
+| # | 缺口（来源问题） | 结论 | 落点 |
+|---|---|---|---|
+| 1 | 可推进时钟（RQ-04、TF-Q02、QA-07） | 提供运行时时钟：只前进的 API-404（推进 / 设到某时刻 / 冻结 / 立即执行扫描与保留期清理）+ API-397 `clock_at`（重置后从指定过去时刻起步）。6.13 可按原日期与原编号格式重放；绝对时刻类 AC 可按原时刻执行；90 / 180 天保留期推进时钟后用 `RETENTION_CLEANUP` 立即验证。TF-Q02(1)(2) 不再需要「等价场景」，(3) 见 API-398：只接受整数分钟 | API-404、API-397 |
+| 2 | 模拟支付通道不可用（TF-Q03） | API-402 新增 `mock_create_mode` | API-402 |
+| 3 | 短信发送失败（RQ-09） | 新增模拟短信开关 | API-405 |
+| 4 | 通用 IP 限流与多来源 IP（RQ-05、QA-08） | test 配置仍为 600（TC-235 照常验收）；并发 / 性能前用 API-406 放宽；多来源 IP 用请求头 `X-Test-Client-IP`（带令牌时生效，第 1 节）。REQ-016-AC10 用该头让每个虚拟用户使用不同 IP，全站上限用 API-400 设为 20 | API-406、第 1 节 |
+| 5 | 后台空闲超时（RQ-03） | **不新增配置项**：按真实参数（2 小时 / 24 小时）验收，用 API-404 推进时钟代替真实等待（如登录后推进 121 分钟再点「订单管理」；后台请求不续期的检查同理）。会话 `last_active_at` 最多每 60 秒落库一次（database.md 4.4 `acc_session`），判读「仍有效」的检查点距空闲上限应留 ≥ 60 秒余量 | API-404 |
+| 6 | NFR-002 服务端处理时间来源（TF-Q09） | 以 **Nginx 访问日志的 `upstream_response_time`** 为准（应用收到请求到响应结束，不含客户端网络与穿透隧道）；Nginx 以 JSON 行格式输出到容器标准输出，测试用 `docker compose -p inkstone-test logs nginx` 提取后按接口（方法 + 路径模板）计算 P95。统计接口：提交订单 API-197、支付结果处理 API-232（模拟支付成功，内含 payment.md 6.1；也可统计 API-401）、发货 API-253、确认收货 API-202、申请售后 API-271（S2 起）。详见 architecture.md 6.3 | Nginx 配置（T-003） |
+| 7 | API-401 重复注入的返回（TF-Q04） | 返回 `handle_result=DUPLICATE`（仅响应取值，不落库）+ `original_handle_result` | API-401 |
+| 8 | 沙箱下的故障构造（TF-Q05(2)） | 沙箱侧只能构造少数场景，其余**豁免，由模拟渠道结果代表**（两渠道共用 payment.md 6.1 / 6.3 同一处理入口）。清单见 payment.md 第 7 节 | payment.md 第 7 节 |
+| 补 | REQ-014-AC7 店铺简介预置（T-055 引用 PRE-10） | API-397 `fixtures` 机制，首个夹具 `REQ014_SHOP_STORY`；不进入演示种子 | API-397 |

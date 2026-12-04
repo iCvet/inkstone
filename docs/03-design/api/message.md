@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.1 |
+| 版本 | V1.2 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
-| 依据 | PRD V1.3（REQ-043（含 CHG-003：规则 1 监管类消息、异常与边界、AC4～AC7）、REQ-045；REQ-024 规则 6；REQ-042 规则 4；REQ-002 规则 5 / AC3；NFR-008、NFR-013）；交互说明 V1.1（`pages/buyer-service.md` PG-043、PG-055、PG-062、PG-063；`pages/merchant.md` PG-104、PG-131；`pages/ops.md` PG-202；ux-spec 5.7.2～5.7.4、5.7.7、6.7、6.10）；architecture.md V0.5（3.2、3.5、3.7、3.9、ADR-007、ADR-015）；api.md V0.4（1.2、1.3、1.4、1.11、第 4 节）；database.md V0.5（4.46、5.14、5.19）；技术评审记录 `reviews/design-review-v0.4.md` |
-| 更新日期 | 2026-11-28 |
+| 依据 | PRD V1.4（CHG-004：REQ-033 规则 2、AC5）；PRD V1.3（REQ-043（含 CHG-003：规则 1 监管类消息、异常与边界、AC4～AC7）、REQ-045；REQ-024 规则 6；REQ-042 规则 4；REQ-002 规则 5 / AC3；NFR-008、NFR-013）；交互说明 V1.1（`pages/buyer-service.md` PG-043、PG-055、PG-062、PG-063；`pages/merchant.md` PG-104、PG-131；`pages/ops.md` PG-202；ux-spec 5.7.2～5.7.4、5.7.7、6.7、6.10）；architecture.md V0.5（3.2、3.5、3.7、3.9、ADR-007、ADR-015）；api.md V0.4（1.2、1.3、1.4、1.11、第 4 节）；database.md V0.5（4.46、5.14、5.19）；技术评审记录 `reviews/design-review-v0.4.md` |
+| 更新日期 | 2026-12-03 |
 
 > 本册是 api.md 第 4 节 G14 的分册，遵守 api.md 第 1、2 节。编号段 API-370～API-389，本版使用 API-370～API-381，API-382～API-389 保留。按 architecture.md 第 12 节交接点 3、4，本册**统一定义**：WebSocket 连接、事件信封与全部推送载荷（5.1）；全部通知类事件（database.md 5.19 中消费方为 message 的 20 个事件）的载荷（5.5）与站内消息 / 桌面通知文案模板（5.6）。生产这些事件的分组（A1、A2、A3）只在「副作用」中引用事件类型，并按 5.5 提供载荷字段。
 
@@ -19,6 +19,7 @@
 | V0.3 | 2026-11-28 | 按技术评审 design-review-v0.4 修订：(1) TL-A11（框架 api.md V0.4）WebSocket 端点改为 `/api/v1/buyer/ws`、`/api/v1/merchant/ws`（API-380 / 381、5.1.1；各端 Cookie Path 已收窄到各自接口前缀）；(2) PM-D05（用户已决策）新增事件 `product.violation_lifted`、`shop.unfrozen` 的载荷与商家站内消息模板（`PRODUCT_VIOLATION_LIFTED`、`SHOP_UNFROZEN`，database.md V0.5 已登记），通知事件由 18 个增至 20 个；(3) PM-D13 售后桌面通知内容以 PG-063 为准：「{商品名}（{售后单号}，{时刻}）」；(4) PM-D01 新增第 7 节「验收标准 → 承载」（REQ-043、REQ-045、REQ-024-AC2 末段）；(5) TL-B04 / B15：NoticeItem 改用列名 `read_at`，商家首页 `service_hours_text` → `cs_hours`、店铺对象 `ShopBrief`，类型按 api.md 1.4 写作 `object（结构名）` / `array（元素类型）`；(6) PM-D09 / TL-B20：已决策事项改为结论、依据版本更新 | 架构师 | design-review-v0.4 |
 | V1.0 | 2026-11-28 | 技术评审通过（用户终审），状态改为「已评审」；评审记录 reviews/design-review-v0.4.md | 项目经理 | — |
 | V1.1 | 2026-11-28 | CHG-003 联动（已批准）：(1) D3 5.5 `product.violation_lifted` 载荷增加 `shop_frozen`（生产方 API-353 在状态事务内读取的店铺状态快照）；5.6 商家 `to_status = OFF_SHELF` 拆为店铺营业中 / 冻结中两行，冻结中正文「……当前为「已下架」，店铺解除冻结后可以重新上架」；(2) D2 第 7 节补 REQ-043-AC4～AC7 承载行，删除「随 CHG-003 补入 PRD 后再补验收标准」说明；(3) D5 5.3 `PRODUCT` 目标注明商家端按 product.md API-070 `product_id` 定位（列表只显示该商品 +「已定位：{商品名}」+「查看全部」）；(4) API-376 关联需求补 AC4、AC6；(5) 2026-11-30 按交互联动：1.2 与 API-376 中商家端目标不存在由「留在 PG-131 页内提示」改为「PG-131 显示『内容已不存在』结果态」，`target_exists` 不变 | 架构师 | CHG-003 |
+| V1.2 | 2026-12-03 | CHG-004 联动（已批准，PRD V1.4）项 14：5.5 `order.auto_confirmed` 生产方由 fulfillment 改为 trade（`TradeOrderService.completeReceipt`，由自动确认扫描或截止后买家点击确认收货触发）；载荷、站内消息 `ORDER_AUTO_CONFIRMED` 与文案不变（截止后由买家点击触发的完成同样发本事件，不发 `order.confirmed`） | 架构师 | CHG-004 |
 
 ---
 
@@ -393,7 +394,7 @@ REQ-045：只推送给买家的桌面连接；客户端按本地设置（PG-062�
 | `order.timeout_cancelled` | trade（A2 trade.md） | `ORDER` | 订单公共；`cancelled_at` |
 | `order.shipped` | fulfillment（A2 fulfillment.md） | `ORDER` | 订单公共；`express_company`（编码，database.md 5.1）、`express_company_name`（展示名，`OTHER` 时为商家填写的名称）、`tracking_no`、`shipped_at`。修改物流不发布 |
 | `order.confirmed` | trade（A2） | `ORDER` | 订单公共；`completed_at` |
-| `order.auto_confirmed` | fulfillment（A2） | `ORDER` | 订单公共；`completed_at` |
+| `order.auto_confirmed` | trade（A2 trade.md 第 6 节 `completeReceipt`；由 fulfillment 自动确认扫描或 API-202 截止后点击触发，CHG-004） | `ORDER` | 订单公共；`completed_at` |
 | `order.pay_reminder` | trade（A2） | `ORDER` | 订单公共；`pay_deadline` |
 | `aftersale.created` | aftersale（A2 aftersale.md） | `AFTERSALE` / 售后单 ID | `aftersale_id`、`aftersale_no`、`order_no`、`buyer_id`、`shop_id`、`merchant_id`、`product_name`（订单商品快照名称）、`aftersale_type`（`REFUND_ONLY` / `RETURN_REFUND`）、`refund_amount`、`handle_deadline` |
 | `aftersale.status_changed` | aftersale（A2） | `AFTERSALE` | `aftersale_id`、`aftersale_no`、`order_no`、`buyer_id`、`shop_id`、`product_name`、`aftersale_type`、`change`（见下）、`to_status`（database.md 5.12）、`refund_amount`、`refund_channel`（`change = REFUNDED` 时必填，`MOCK` / `ALIPAY_SANDBOX`）、`return_deadline`（`change` 为 `AGREED` / `AUTO_AGREED` 且退货退款时必填）、`changed_at` |

@@ -9,7 +9,8 @@
      ② 新增「已售罄（S2）」状态；③ 店铺名可点击进入 PG-005（REQ-007 规则 2）；④ 手机宽度下标准品点「加入购物车」也弹出 L2；
      ⑤ 标准品立即购买跳转改为 PG-011-checkout.html#state=standard。说明见 docs/02-ux/pages/buyer-trade.md「PG-004」。
      分包 A V0.2（2026-11-24）：标签行「商家承诺：图片均为该件实物拍摄」（PM-B13）；标准品「尺寸」为单一类目属性、各规格尺寸写进规格值（PM-B02）；
-     已下架状态的导购上下文传 removed（PJ-02）。1280 × 720 窗口外框（可视区约 600px）下的位置校核见分册 PG-004。 -->
+     已下架状态的导购上下文传 removed（PJ-02）。1280 × 720 窗口外框（可视区约 600px）下的位置校核见分册 PG-004。
+     分包 A V1.2（2026-12-03，CHG-004）：商品描述区原样展示（「模拟：商家改写描述」，REQ-005-AC9）；标准品「加入购物车的结果」下拉（99 截断提示，REQ-025-AC5）。 -->
 <link rel="stylesheet" href="assets/proto.css">
 <link rel="stylesheet" href="assets/buyer-widgets.css">
 <style>
@@ -117,6 +118,9 @@
             <div class="sku-row"><span class="lb">石种</span><button class="sku" data-sku="stone" data-v="歙石">歙石</button><button class="sku" disabled title="已售罄">端石（已售罄）</button></div>
             <div class="sku-row"><span class="lb">数量</span><span class="stepper"><button>−</button><input value="1" maxlength="2"><button>+</button></span><span class="small weak">上限为所选规格的可售库存且不超过 99</span></div>
           </div>
+          <div class="anno anno-block" data-state="standard">原型模拟「加入购物车」的结果（V1.2，CHG-004 项 13 / 16）：
+            <select id="cart-sim"><option value="ok">已加入购物车</option><option value="dup">该孤品已在购物车中</option><option value="full">购物车已满（50 件）</option><option value="stock">累加被库存截断（cap_reason = STOCK）</option><option value="max99">累加被 99 截断（cap_reason = MAX_QUANTITY，可售库存 &gt; 99）</option><option value="soldout">所选 SKU 已售罄（并发兜底）</option></select>
+            <br>被截断时数量分别设为可售库存或 99；99 截断只提示「单件商品最多购买 99 件」，不提示「已达库存上限」（REQ-025-AC5）。</div>
 
           <div class="pd-line">配送：全场包邮 · 仅配送中国大陆<span data-state="standard soldout"> ｜ 售后：支持七天无理由退货</span></div>
 
@@ -201,9 +205,10 @@
       <!-- 商品描述（导购不读取商品描述，REQ-017 规则 1） -->
       <div class="card" id="pd-desc">
         <div class="card-title">商品描述</div>
-        <p>此砚选用麻子坑石料，石质细腻，下墨均匀。砚背保留天然石皮，配酸枝木砚盒。适合书房案头日常使用或收藏陈设。</p>
+        <p>此砚选用麻子坑石料，石质细腻，下墨均匀。砚背保留天然石皮，配酸枝木砚盒。适合书房案头日常使用或收藏陈设。<span id="desc-claim" class="hidden">本品支持七天无理由退货，收到后不满意可随时联系我们。</span></p>
         <div class="row"><div class="img-ph" style="width:240px;height:160px"><span>描述配图 1</span></div><div class="img-ph" style="width:240px;height:160px"><span>描述配图 2</span></div></div>
-        <div class="anno anno-block mt8">商品描述由商家自由编写、不经审核，不属于知识库；导购不读取、不复述其中内容。</div>
+        <div class="anno anno-block mt8">商品描述由商家自由编写、不经审核，不属于知识库；导购不读取、不复述其中内容。<b>原样展示商家填写的内容，平台不改写、不过滤、不加注</b>；七天无理由以价格区块的孤品强提示和「售后与配送」区为准，两处按商品属性生成，不受描述内容影响（REQ-005 规则 6、AC6、AC9，CHG-004）。商家写入相反的退货政策属于违规内容，由运营按 REQ-042 处理。
+          <span data-state="normal"><br><a onclick="toggleClaim()">模拟：商家把描述改为含「本品支持七天无理由退货」（REQ-005-AC9）</a></span></div>
       </div>
     </div>
   </main>
@@ -261,6 +266,11 @@ function pick(i) { cur = i; renderThumbs(); }
 function slide(d) { cur = (cur + d + IMGS.length) % IMGS.length; scale = 1; zoom(); renderThumbs(); }
 function zoom(d) { if (d === 0) scale = 3; else if (d) scale = Math.min(3, Math.max(1, scale + d * 0.5)); document.getElementById('v-img').style.transform = 'scale(' + scale + ')'; }
 function jump(id) { document.getElementById(id).scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+function toggleClaim() {   /* REQ-005-AC9：描述区原样显示，价格区块与售后与配送区不变 */
+  var c = document.getElementById('desc-claim'); c.classList.toggle('hidden');
+  Proto.toast(c.classList.contains('hidden') ? '已恢复原描述' : '描述区已原样显示商家写的「本品支持七天无理由退货」；价格区块与售后与配送区仍为「不支持七天无理由退货」');
+  if (!c.classList.contains('hidden')) jump('pd-desc');
+}
 function simulateTaken() { taken = true; Proto.toast('已模拟：其他买家刚刚拍下了这件孤品，现在点击「立即购买」'); }
 function buyNow(mobile) {
   if (taken) { Proto.toast('该孤品已被其他买家拍下', 'err'); Proto.setState('locked'); taken = false; return; }   /* REQ-005 异常与边界、REQ-010 */
@@ -271,17 +281,21 @@ function buyNow(mobile) {
   }
   location.href = 'PG-011-checkout.html';
 }
-/* 加入购物车（S2，REQ-025）：标准品须先选规格；其他结果文案：「该孤品已在购物车中」「购物车已满（50 件），请先清理」「已达库存上限」 */
+/* 加入购物车（S2，REQ-025）：标准品须先选规格；结果按「加入购物车的结果」下拉模拟。
+   V1.2（CHG-004 项 13）：累加被截断时按 API-192 的 cap_reason 区分——STOCK「已达库存上限」、MAX_QUANTITY「单件商品最多购买 99 件」 */
 var sheetMode = 'buy';
+var CART_RES = { ok: ['已加入购物车', 'ok'], dup: ['该孤品已在购物车中', 'err'], full: ['购物车已满（50 件），请先清理', 'err'],
+  stock: ['已达库存上限', 'err'], max99: ['单件商品最多购买 99 件', 'err'], soldout: ['该规格已售罄', 'err'] };
+function cartToast() { var s = document.getElementById('cart-sim'), r = CART_RES[(s && s.value) || 'ok']; Proto.toast(r[0], r[1]); }
 function addCart(mobile) {
   if (Proto.state() === 'standard') {
     if (mobile) { sheetMode = 'cart'; return Proto.open('pd-sku-sheet'); }
     if (!document.querySelector('.sku.on[data-sku="size"]') || !document.querySelector('.sku.on[data-sku="stone"]')) return Proto.toast('请选择规格', 'err');
   }
-  Proto.toast('已加入购物车', 'ok');
+  cartToast();
 }
 function sheetOk() {
-  if (sheetMode === 'cart') { Proto.close('pd-sku-sheet'); return Proto.toast('已加入购物车', 'ok'); }
+  if (sheetMode === 'cart') { Proto.close('pd-sku-sheet'); return cartToast(); }
   location.href = 'PG-011-checkout.html#state=standard';
 }
 document.addEventListener('click', function (e) {
