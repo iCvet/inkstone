@@ -26,6 +26,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -118,6 +119,23 @@ class ApiResponseWebMvcTest {
     }
 
     @Test
+    @DisplayName("其他 Spring MVC 4xx 异常（缺 Cookie）按客户端错误返回 40002，不按 50000 处理")
+    void mapsOtherClientErrorsByStatus() throws Exception {
+        mockMvc.perform(get("/test/cookie"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(40002))
+                .andExpect(jsonPath("$.message").value("请求格式错误"));
+    }
+
+    @Test
+    @DisplayName("HTTP 方法不支持返回 40401")
+    void mapsMethodNotSupported() throws Exception {
+        mockMvc.perform(post("/test/ok"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value(40401));
+    }
+
+    @Test
     @DisplayName("未预期异常返回 50000，响应不暴露异常信息与堆栈")
     void hidesUnexpectedException() throws Exception {
         MvcResult result = mockMvc.perform(get("/test/boom"))
@@ -158,6 +176,11 @@ class ApiResponseWebMvcTest {
         @GetMapping("/test/param")
         int param(@RequestParam("page_size") int pageSize) {
             return pageSize;
+        }
+
+        @GetMapping("/test/cookie")
+        String cookie(@CookieValue("INK_B_SID") String sessionId) {
+            return sessionId;
         }
 
         @GetMapping("/test/boom")

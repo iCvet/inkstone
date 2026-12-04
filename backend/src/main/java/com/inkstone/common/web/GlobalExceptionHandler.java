@@ -18,6 +18,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BindException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.ErrorResponse;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MissingRequestHeaderException;
@@ -140,8 +141,33 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Object>> handleUnexpected(Exception ex) {
+        // 未单独处理的 Spring MVC 异常（缺 Cookie、不可接受的媒体类型、缺 multipart 部分等）带有 4xx 状态，
+        // 属于客户端问题：按状态映射到通用码并记 WARN，不按 50000 告警
+        if (ex instanceof ErrorResponse errorResponse
+                && errorResponse.getStatusCode().is4xxClientError()) {
+            ErrorCode errorCode = clientErrorCode(errorResponse.getStatusCode().value());
+            log.warn(
+                    "client error {} mapped to {}: {}",
+                    errorResponse.getStatusCode().value(),
+                    errorCode.getCode(),
+                    ex.getMessage());
+            return respond(errorCode);
+        }
         log.error("unexpected error", ex);
         return respond(ErrorCode.SYSTEM_ERROR);
+    }
+
+    /** Spring MVC 4xx 状态 → 通用错误码（api.md 2.2）；没有对应通用码的 4xx 归为请求格式错误。 */
+    static ErrorCode clientErrorCode(int status) {
+        return switch (status) {
+            case 401 -> ErrorCode.UNAUTHENTICATED;
+            case 403 -> ErrorCode.FORBIDDEN;
+            case 404, 405 -> ErrorCode.NOT_FOUND;
+            case 409 -> ErrorCode.DATA_CHANGED;
+            case 413 -> ErrorCode.FILE_TOO_LARGE;
+            case 429 -> ErrorCode.TOO_MANY_REQUESTS;
+            default -> ErrorCode.REQUEST_FORMAT_INVALID;
+        };
     }
 
     static String toSnakeCase(String name) {
