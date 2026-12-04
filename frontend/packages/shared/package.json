@@ -1,0 +1,14 @@
+{
+  "name": "@inkstone/shared",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "三端共用：接口客户端、类型、错误码映射、枚举中文名、格式化、实时通道（内容在 T-005 实现）",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "types": "./src/index.ts",
+  "scripts": {
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json"
+  }
+}

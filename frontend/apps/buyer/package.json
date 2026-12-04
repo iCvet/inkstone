@@ -1,0 +1,18 @@
+{
+  "name": "@inkstone/buyer",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@inkstone/shared": "*",
+    "pinia": "^3.0.4",
+    "vue": "~3.5.47",
+    "vue-router": "^4.6.5"
+  }
+}
