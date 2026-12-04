@@ -82,7 +82,7 @@
 
 | 编号 | 标题 | 迭代 | 角色 | 关联需求 | 关联接口 / 表 / 页面 | 依赖 | 估算 | 状态 | 分支 | 评审记录 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| T-001 | 后端工程初始化 | 1A-1 | 后端 | —（框架件：NFR-006 / 015 / 018） | 全部 51 张表（Flyway 基线）；种子 base / demo 拆分 | — | 2 | 待开发 | | |
+| T-001 | 后端工程初始化 | 1A-1 | 后端 | —（框架件：NFR-006 / 015 / 018） | 全部 51 张表（Flyway 基线）；种子 base / demo 拆分 | — | 2 | 开发中 | feature/T-001-backend-scaffold | |
 | T-002 | 前端工程初始化（三个应用 + shared 包） | 1A-1 | 前端 | — | frontend/apps/buyer、merchant、ops；packages/shared | — | 2 | 待开发 | | |
 | T-003 | 演示 / 测试环境容器化、Nginx 与 cpolar 穿透 | 1A-1 | 运维 | NFR-006、NFR-011；GQ-04 | deploy/docker-compose.yml、nginx、mysql、redis、rabbitmq、cpolar、demo-assets；Nginx JSON 访问日志（`upstream_response_time`，NFR-002 数据来源，PRE-10） | T-001、T-002 | 2.1 | 待开发 |  |  |
 | T-004 | 后端共享 DTO、枚举字典与错误码目录 | 1A-1 | 后端 | 横切（NFR-007、NFR-015） | ShopBrief、FileRef、OperationRecord、ProductCard、ProductLiveState、OrderSummary、OrderDetail 等；database.md 第 5 节；api.md 第 2 节 | T-001 | 1.5 | 待开发 | | |
