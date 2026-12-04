@@ -34,3 +34,6 @@ tmp/
 
 # Claude Code 个人本地设置
 .claude/settings.local.json
+
+# 后端本地私有配置（architecture 8.1 TL-A10；样例 application-local.example.yml 入库）
+backend/config/application-local.yml

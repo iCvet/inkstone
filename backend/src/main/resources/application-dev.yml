@@ -1,0 +1,30 @@
+# 本地开发：连接 deploy/docker-compose.dev.yml 中的依赖服务（architecture.md 8.1）。
+# 缺省值只对应本机开发容器（仅绑定 127.0.0.1）；可用环境变量或 config/application-local.yml 中的同名键覆盖。
+spring:
+  datasource:
+    url: ${INKSTONE_DB_URL:jdbc:mysql://127.0.0.1:3307/inkstone_dev?connectionTimeZone=Asia/Shanghai&forceConnectionTimeZoneToSession=true&characterEncoding=UTF-8}
+    username: ${INKSTONE_DB_USERNAME:inkstone}
+    password: ${INKSTONE_DB_PASSWORD:inkstone_dev}
+  flyway:
+    locations: classpath:db/migration,classpath:db/seed/base,classpath:db/seed/demo
+  data:
+    redis:
+      host: ${INKSTONE_REDIS_HOST:127.0.0.1}
+      port: ${INKSTONE_REDIS_PORT:6380}
+      password: ${INKSTONE_REDIS_PASSWORD:inkstone_dev}
+  rabbitmq:
+    host: ${INKSTONE_RABBITMQ_HOST:127.0.0.1}
+    port: ${INKSTONE_RABBITMQ_PORT:5673}
+    username: ${INKSTONE_RABBITMQ_USERNAME:inkstone}
+    password: ${INKSTONE_RABBITMQ_PASSWORD:inkstone_dev}
+    virtual-host: ${INKSTONE_RABBITMQ_VHOST:/inkstone-dev}
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
+logging:
+  level:
+    com.inkstone: DEBUG

@@ -1,0 +1,18 @@
+# 本地私有配置样例（architecture.md 8.1）：复制为同目录下的 application-local.yml 后填写，该文件已被 .gitignore 忽略。
+# 键名与环境变量同名，由 application*.yml 中的 ${...} 占位符读取；不填的键使用 application-dev.yml 中的本机缺省值。
+# 这里只放键名与占位值，不要把真实口令或密钥提交到仓库。
+
+# 数据库（缺省：deploy/docker-compose.dev.yml 中的 MySQL 127.0.0.1:3307 / inkstone_dev）
+# INKSTONE_DB_URL: jdbc:mysql://127.0.0.1:3307/inkstone_dev?connectionTimeZone=Asia/Shanghai&forceConnectionTimeZoneToSession=true&characterEncoding=UTF-8
+# INKSTONE_DB_USERNAME: inkstone
+# INKSTONE_DB_PASSWORD: <数据库口令>
+
+# Redis（缺省 127.0.0.1:6380）
+# INKSTONE_REDIS_PASSWORD: <Redis 口令>
+
+# RabbitMQ（缺省 127.0.0.1:5673，虚拟主机 /inkstone-dev）
+# INKSTONE_RABBITMQ_USERNAME: inkstone
+# INKSTONE_RABBITMQ_PASSWORD: <RabbitMQ 口令>
+
+# 阿里云百炼 API Key（AI 导购，T-046 起使用）
+INKSTONE_LLM_API_KEY: <百炼 API Key>

@@ -1,0 +1,67 @@
+# 公共配置（architecture.md 6.5）。连接参数只从环境变量 / 本地私有配置读取；dev 在 application-dev.yml 提供本机缺省值。
+spring:
+  application:
+    name: inkstone
+  config:
+    # 本地私有配置（不入库，样例见 config/application-local.example.yml）；所有后端命令在 backend/ 目录下执行（TL-A10）
+    import: optional:file:./config/application-local.yml
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${INKSTONE_DB_URL}
+    username: ${INKSTONE_DB_USERNAME}
+    password: ${INKSTONE_DB_PASSWORD}
+  flyway:
+    # base 种子在全部环境加载；dev / test / demo 追加 demo 种子（database.md 8.1）
+    locations: classpath:db/migration,classpath:db/seed/base
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+    time-zone: Asia/Shanghai
+    default-property-inclusion: always
+  data:
+    redis:
+      host: ${INKSTONE_REDIS_HOST}
+      port: ${INKSTONE_REDIS_PORT:6379}
+      password: ${INKSTONE_REDIS_PASSWORD}
+      timeout: 2s
+      connect-timeout: 2s
+  rabbitmq:
+    host: ${INKSTONE_RABBITMQ_HOST}
+    port: ${INKSTONE_RABBITMQ_PORT:5672}
+    username: ${INKSTONE_RABBITMQ_USERNAME}
+    password: ${INKSTONE_RABBITMQ_PASSWORD}
+    virtual-host: ${INKSTONE_RABBITMQ_VHOST}
+    connection-timeout: 2s
+
+server:
+  port: 8080
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: always
+      status:
+        # Redis / RabbitMQ 为信息项：不可用时报 DEGRADED，排在 UP 之后，不拉低整体状态（architecture.md 6.3）
+        order: DOWN,OUT_OF_SERVICE,UP,DEGRADED,UNKNOWN
+  health:
+    # 由 common/config/HealthConfig 以信息项方式重新注册
+    redis:
+      enabled: false
+    rabbit:
+      enabled: false
+
+# 接口文档只在 dev 开启（architecture.md 6.1）
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+logging:
+  file:
+    path: ${INKSTONE_LOG_DIR:logs}

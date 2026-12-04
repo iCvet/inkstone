@@ -1,0 +1,16 @@
+# 统一 LF 换行（coding-standards 第 9 节）
+* text=auto eol=lf
+
+# Windows 批处理必须保留 CRLF，否则 cmd.exe 解析标签 / goto 可能出错
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# 二进制文件
+*.jar binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.mp4 binary

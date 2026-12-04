@@ -1,0 +1,4 @@
+# 测试环境（Compose 项目 inkstone-test，T-003）与集成测试：连接参数来自环境变量。
+spring:
+  flyway:
+    locations: classpath:db/migration,classpath:db/seed/base,classpath:db/seed/demo

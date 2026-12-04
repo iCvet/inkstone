@@ -1,0 +1,80 @@
+package com.inkstone.support;
+
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.mysql.MySQLContainer;
+import org.testcontainers.rabbitmq.RabbitMQContainer;
+import org.testcontainers.utility.DockerImageName;
+import org.testcontainers.utility.MountableFile;
+
+/**
+ * 集成测试基类（coding-standards 8.1）：Testcontainers 启动 MySQL 8.4、Redis 8、RabbitMQ 4，整个测试 JVM 共用一组容器。
+ *
+ * <p>{@code -Dinkstone.it.db=local} 时数据库改用本机库（architecture.md 8.2），连接取环境变量
+ * {@code INKSTONE_IT_DB_URL}（缺省本机 3306 的 inkstone_test）、{@code INKSTONE_DB_USERNAME}、{@code INKSTONE_DB_PASSWORD}；
+ * Redis 与 RabbitMQ 仍用容器。
+ */
+@SpringBootTest
+@ActiveProfiles("test")
+public abstract class IntegrationTestBase {
+
+    private static final String JDBC_PARAMS =
+            "connectionTimeZone=Asia/Shanghai&forceConnectionTimeZoneToSession=true&characterEncoding=UTF-8";
+    private static final boolean LOCAL_DB = "local".equals(System.getProperty("inkstone.it.db"));
+
+    private static final MySQLContainer MYSQL;
+    private static final GenericContainer<?> REDIS;
+    private static final RabbitMQContainer RABBITMQ;
+
+    static {
+        if (LOCAL_DB) {
+            MYSQL = null;
+        } else {
+            MYSQL = new MySQLContainer(DockerImageName.parse(ContainerImages.MYSQL))
+                    .withDatabaseName("inkstone_test")
+                    .withUsername("inkstone")
+                    .withPassword("inkstone_it")
+                    .withCopyFileToContainer(
+                            MountableFile.forHostPath("../deploy/mysql/my.cnf", 0644),
+                            "/etc/mysql/conf.d/inkstone.cnf");
+            MYSQL.start();
+        }
+        REDIS = new GenericContainer<>(DockerImageName.parse(ContainerImages.REDIS)).withExposedPorts(6379);
+        REDIS.start();
+        RABBITMQ = new RabbitMQContainer(DockerImageName.parse(ContainerImages.RABBITMQ));
+        RABBITMQ.start();
+    }
+
+    @DynamicPropertySource
+    static void connectionProperties(DynamicPropertyRegistry registry) {
+        if (LOCAL_DB) {
+            registry.add(
+                    "spring.datasource.url",
+                    () -> env("INKSTONE_IT_DB_URL", "jdbc:mysql://127.0.0.1:3306/inkstone_test?" + JDBC_PARAMS));
+            registry.add("spring.datasource.username", () -> env("INKSTONE_DB_USERNAME", "inkstone"));
+            registry.add("spring.datasource.password", () -> env("INKSTONE_DB_PASSWORD", ""));
+        } else {
+            registry.add(
+                    "spring.datasource.url",
+                    () -> MYSQL.getJdbcUrl() + (MYSQL.getJdbcUrl().contains("?") ? "&" : "?") + JDBC_PARAMS);
+            registry.add("spring.datasource.username", MYSQL::getUsername);
+            registry.add("spring.datasource.password", MYSQL::getPassword);
+        }
+        registry.add("spring.data.redis.host", REDIS::getHost);
+        registry.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
+        registry.add("spring.data.redis.password", () -> "");
+        registry.add("spring.rabbitmq.host", RABBITMQ::getHost);
+        registry.add("spring.rabbitmq.port", RABBITMQ::getAmqpPort);
+        registry.add("spring.rabbitmq.username", RABBITMQ::getAdminUsername);
+        registry.add("spring.rabbitmq.password", RABBITMQ::getAdminPassword);
+        registry.add("spring.rabbitmq.virtual-host", () -> "/");
+    }
+
+    private static String env(String name, String defaultValue) {
+        String value = System.getenv(name);
+        return value == null ? defaultValue : value;
+    }
+}
