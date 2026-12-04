@@ -64,3 +64,39 @@ cd backend; .\mvnw.cmd spotless:check    # 修复：.\mvnw.cmd spotless:apply
 ```powershell
 cd backend; .\mvnw.cmd -DskipTests package    # 输出 backend/target/inkstone.jar
 ```
+
+## 前端本地开发
+
+命令在 PowerShell 中执行，与 `docs/03-design/architecture.md` 8.1 一致。**所有前端命令都在 `frontend/` 目录下执行**（npm workspaces：`apps/buyer`、`apps/merchant`、`apps/ops` 三个应用与 `packages/shared` 共享包）。
+
+### 前置要求
+- Node 22.12+（`node -v`），npm 11（`npm -v`）；`frontend/.npmrc` 固定使用 npm 官方源并开启 `engine-strict`
+- 联调时后端已启动（见上文「启动后端」，http://localhost:8080）
+
+### 安装依赖
+```powershell
+cd frontend; npm ci
+```
+- 依赖版本以已提交的 `package-lock.json` 为准，安装一律用 `npm ci`。
+- 已知问题：npm 11.3.0 在**没有锁文件**时解析 Vitest 4.1 的可选 peer 依赖会报 `Cannot read properties of null (reading 'edgesOut')`（npm 自身缺陷，新版已修复）。有锁文件时 `npm ci` / `npm install` 均正常；如需重新生成锁文件，可用 `npx npm@11.21.3 install --package-lock-only`，或先升级 npm。
+
+### 启动开发服务器
+```powershell
+cd frontend; npm run dev:buyer       # 买家端 http://localhost:5173/
+cd frontend; npm run dev:merchant    # 商家后台 http://localhost:5174/merchant/
+cd frontend; npm run dev:ops         # 运营后台 http://localhost:5175/ops/
+```
+- Vite 开发代理把 `/api`（含 `/api/v1/buyer/ws`、`/api/v1/merchant/ws` 的 WebSocket 升级）、`/ws`、`/files` 转发到后端，使三端与接口同源（architecture.md 6.x）。代理目标缺省 `http://localhost:8080`，可用环境变量覆盖：`$env:INKSTONE_DEV_PROXY_TARGET = 'http://localhost:9090'`。
+- `/actuator` 不经前端代理，健康检查直接访问后端 http://localhost:8080/actuator/health。
+
+### 测试、检查与构建
+```powershell
+cd frontend; npm run test            # Vitest（jsdom）+ v8 覆盖率；packages/shared 行覆盖 < 80% 时失败
+cd frontend; npm run lint            # ESLint 9（eslint-plugin-vue + typescript-eslint，禁用 v-html）；修复：npm run lint -- --fix
+cd frontend; npm run format:check    # Prettier 3；修复：npm run format
+cd frontend; npm run typecheck       # vue-tsc（配置文件 + 各应用 + shared）
+cd frontend; npm run build           # 输出 apps/<应用>/dist（merchant 基路径 /merchant/，ops 基路径 /ops/）
+```
+- 覆盖率报告：`frontend/coverage/index.html`
+- 组件 / 单元测试与源码同目录，命名 `*.spec.ts`（coding-standards 8.1）。
+- Windows 客户端（`apps/desktop`、`dev:desktop` / `dist:desktop`）在 Sprint 4 的 T-118 建立。
