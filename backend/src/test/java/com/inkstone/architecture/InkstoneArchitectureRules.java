@@ -66,7 +66,7 @@ final class InkstoneArchitectureRules {
         return CompositeArchRule.of(rules).as("模块依赖方向（architecture.md 3.2）");
     }
 
-    /** controller / consumer 只调本模块 service：不碰任何 mapper、integration 与其他业务模块。 */
+    /** 入口层（controller / consumer / realtime）只调本模块 service：不碰任何 mapper、integration 与其他业务模块。 */
     static ArchRule entryLayersOnlyCallOwnModule(String root) {
         List<ArchRule> rules = new ArrayList<>();
         for (String module : BUSINESS_MODULES) {
@@ -79,11 +79,14 @@ final class InkstoneArchitectureRules {
                     .forEach(other -> forbidden.add(pkg(root, other)));
             rules.add(noClasses()
                     .that()
-                    .resideInAnyPackage(root + "." + module + ".controller..", root + "." + module + ".consumer..")
+                    .resideInAnyPackage(
+                            root + "." + module + ".controller..",
+                            root + "." + module + ".consumer..",
+                            root + "." + module + ".realtime..")
                     .should()
                     .dependOnClassesThat()
                     .resideInAnyPackage(forbidden.toArray(String[]::new))
-                    .as(module + " 的 controller / consumer 只调本模块 service"));
+                    .as(module + " 的 controller / consumer / realtime 只调本模块 service"));
         }
         rules.add(noClasses()
                 .that()

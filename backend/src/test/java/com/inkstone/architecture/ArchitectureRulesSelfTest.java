@@ -1,79 +1,111 @@
 package com.inkstone.architecture;
 
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
+import com.inkstone.architecture.fixture.violation.cart.service.ReverseDependencyService;
+import com.inkstone.architecture.fixture.violation.message.realtime.RealtimeUsingMapper;
+import com.inkstone.architecture.fixture.violation.payment.consumer.ConsumerUsingIntegration;
+import com.inkstone.architecture.fixture.violation.scheduler.SchedulerUsingIntegration;
+import com.inkstone.architecture.fixture.violation.trade.controller.ControllerCallingOtherModule;
+import com.inkstone.architecture.fixture.violation.trade.controller.ControllerUsingOwnMapper;
+import com.inkstone.architecture.fixture.violation.trade.domain.DomainUsingSpring;
+import com.inkstone.architecture.fixture.violation.trade.domain.DoubleAmount;
+import com.inkstone.architecture.fixture.violation.trade.domain.UtilDateHolder;
+import com.inkstone.architecture.fixture.violation.trade.service.ServiceUsingForeignMapper;
+import com.inkstone.architecture.fixture.violation.trade.service.ServiceUsingRabbitTemplate;
+import com.inkstone.architecture.fixture.violation.trade.service.ServiceUsingRedisTemplate;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchRule;
+import com.tngtech.archunit.lang.EvaluationResult;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.function.Function;
-import org.junit.jupiter.api.BeforeAll;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
-/** 证明每条规则真的能拦住违规：对 fixture 包中故意违规的类检查，规则必须失败并指出违规类（T-001 DoD）。 */
+/**
+ * 证明规则既能拦住违规、又不误报（T-001 DoD、CR-T-001 问题 2）：
+ * violation 夹具每个类只违反一条子规则，单独导入后断言恰好该规则失败、其余规则通过；compliant 夹具在全部规则下通过。
+ */
 class ArchitectureRulesSelfTest {
 
-    private static final String FIXTURE_ROOT = "com.inkstone.architecture.fixture";
+    private static final String VIOLATION_ROOT = "com.inkstone.architecture.fixture.violation";
+    private static final String COMPLIANT_ROOT = "com.inkstone.architecture.fixture.compliant";
 
-    private static JavaClasses fixtures;
+    private static final String DIRECTION = "moduleDependencyDirection";
+    private static final String ENTRY = "entryLayersOnlyCallOwnModule";
+    private static final String MAPPER = "mappersOnlyUsedByOwnModule";
+    private static final String DOMAIN = "domainIsFrameworkFree";
+    private static final String REDIS_RABBIT = "noDirectRedisOrRabbitTemplate";
+    private static final String MONEY = "moneyFieldsAreBigDecimal";
+    private static final String DATE = "noJavaUtilDate";
 
-    @BeforeAll
-    static void importFixtures() {
-        fixtures = new ClassFileImporter().importPackages(FIXTURE_ROOT);
+    static Stream<Arguments> violations() {
+        return Stream.of(
+                Arguments.of(DIRECTION, ReverseDependencyService.class),
+                Arguments.of(ENTRY, ControllerUsingOwnMapper.class),
+                Arguments.of(ENTRY, ControllerCallingOtherModule.class),
+                Arguments.of(ENTRY, ConsumerUsingIntegration.class),
+                Arguments.of(ENTRY, RealtimeUsingMapper.class),
+                Arguments.of(ENTRY, SchedulerUsingIntegration.class),
+                Arguments.of(MAPPER, ServiceUsingForeignMapper.class),
+                Arguments.of(DOMAIN, DomainUsingSpring.class),
+                Arguments.of(REDIS_RABBIT, ServiceUsingRedisTemplate.class),
+                Arguments.of(REDIS_RABBIT, ServiceUsingRabbitTemplate.class),
+                Arguments.of(MONEY, DoubleAmount.class),
+                Arguments.of(DATE, UtilDateHolder.class));
+    }
+
+    @ParameterizedTest(name = "{1} 只违反 {0}")
+    @MethodSource("violations")
+    @DisplayName("每个违规夹具恰好被对应的一条规则拦截")
+    void eachViolationIsCaughtByExactlyItsRule(String expectedRule, Class<?> violator) {
+        JavaClasses classes = new ClassFileImporter().importClasses(violator);
+
+        Map<String, ArchRule> rules = rules(VIOLATION_ROOT);
+        EvaluationResult expected = rules.get(expectedRule).evaluate(classes);
+        assertThat(expected.hasViolation())
+                .as("%s 应被 %s 拦截", violator.getSimpleName(), expectedRule)
+                .isTrue();
+        assertThat(expected.getFailureReport().toString()).contains(violator.getSimpleName());
+
+        rules.forEach((name, rule) -> {
+            if (!name.equals(expectedRule)) {
+                assertThat(rule.evaluate(classes).hasViolation())
+                        .as("%s 不应违反 %s", violator.getSimpleName(), name)
+                        .isFalse();
+            }
+        });
     }
 
     @Test
-    @DisplayName("下层模块依赖上层模块（cart → trade）被拦截")
-    void rejectsReverseModuleDependency() {
-        assertViolation(InkstoneArchitectureRules::moduleDependencyDirection, "FixtureCartService");
+    @DisplayName("合规依赖（向下调用 service、入口调本模块 service、common 使用模板、BigDecimal 金额）不被误报")
+    void compliantFixturesPassAllRules() {
+        JavaClasses classes = new ClassFileImporter().importPackages(COMPLIANT_ROOT);
+
+        assertThat(classes).isNotEmpty();
+        rules(COMPLIANT_ROOT)
+                .forEach((name, rule) ->
+                        assertThatCode(() -> rule.check(classes)).as(name).doesNotThrowAnyException());
     }
 
-    @Test
-    @DisplayName("controller 直接使用 mapper 或其他模块被拦截")
-    void rejectsControllerBypassingService() {
-        assertViolation(InkstoneArchitectureRules::entryLayersOnlyCallOwnModule, "FixtureOrderController");
-    }
-
-    @Test
-    @DisplayName("scheduler 直接使用 mapper 被拦截")
-    void rejectsSchedulerUsingMapper() {
-        assertViolation(InkstoneArchitectureRules::entryLayersOnlyCallOwnModule, "FixtureJob");
-    }
-
-    @Test
-    @DisplayName("跨模块使用对方 mapper 被拦截")
-    void rejectsForeignMapper() {
-        assertViolation(InkstoneArchitectureRules::mappersOnlyUsedByOwnModule, "FixtureCartService");
-    }
-
-    @Test
-    @DisplayName("domain 依赖 Spring 被拦截")
-    void rejectsSpringInDomain() {
-        assertViolation(InkstoneArchitectureRules::domainIsFrameworkFree, "FixtureOrder");
-    }
-
-    @Test
-    @DisplayName("业务代码直接注入 RedisTemplate / RabbitTemplate 被拦截")
-    void rejectsDirectRedisAndRabbit() {
-        assertViolation(InkstoneArchitectureRules::noDirectRedisOrRabbitTemplate, "FixtureTradeService");
-    }
-
-    @Test
-    @DisplayName("金额字段用 double 被拦截")
-    void rejectsNonBigDecimalMoney() {
-        assertViolation(InkstoneArchitectureRules::moneyFieldsAreBigDecimal, "payAmount");
-    }
-
-    @Test
-    @DisplayName("使用 java.util.Date 被拦截")
-    void rejectsJavaUtilDate() {
-        assertViolation(InkstoneArchitectureRules::noJavaUtilDate, "FixtureTradeService");
-    }
-
-    private static void assertViolation(Function<String, ArchRule> ruleFactory, String offender) {
-        ArchRule rule = ruleFactory.apply(FIXTURE_ROOT);
-        assertThatThrownBy(() -> rule.check(fixtures))
-                .isInstanceOf(AssertionError.class)
-                .hasMessageContaining(offender);
+    private static Map<String, ArchRule> rules(String root) {
+        Map<String, Function<String, ArchRule>> factories = new LinkedHashMap<>();
+        factories.put(DIRECTION, InkstoneArchitectureRules::moduleDependencyDirection);
+        factories.put(ENTRY, InkstoneArchitectureRules::entryLayersOnlyCallOwnModule);
+        factories.put(MAPPER, InkstoneArchitectureRules::mappersOnlyUsedByOwnModule);
+        factories.put(DOMAIN, InkstoneArchitectureRules::domainIsFrameworkFree);
+        factories.put(REDIS_RABBIT, InkstoneArchitectureRules::noDirectRedisOrRabbitTemplate);
+        factories.put(MONEY, InkstoneArchitectureRules::moneyFieldsAreBigDecimal);
+        factories.put(DATE, InkstoneArchitectureRules::noJavaUtilDate);
+        Map<String, ArchRule> rules = new LinkedHashMap<>();
+        factories.forEach((name, factory) -> rules.put(name, factory.apply(root)));
+        return rules;
     }
 }
