@@ -48,7 +48,7 @@
 | PRE-01 | **NFR-019 备案证明**：截取网信办「生成式人工智能服务已备案信息」公告中通义千问条目（Q-02），存入 `docs/03-design/reviews/` 或看板附件 | 项目经理 / 用户 | T-001 开工前 | design-review-v0.4 遗留事项 3；未完成则 T-046 不开工 |
 | PRE-02 | 开发机安装 Docker Desktop（WSL2 内存 ≥ 6GB）、JDK 21、Node 22.12+ | 用户 | T-001 开工前 | architecture.md 8.1 前置要求；T-001 要在 MySQL 8.4 上实测 schema.sql 与种子 |
 | PRE-03 | 阿里云百炼账号与 API Key（`INKSTONE_LLM_API_KEY`），确认 P-18 预算（测试 ¥100 / 演示 ¥200） | 用户 | T-046 开工前（1A 期间） | Q-01 |
-| PRE-04 | cpolar 账号与隧道（指向 `localhost:8088`） | 用户 | T-003 验收前 | Q-03、Q-12；GQ-04 两台设备验证真实 IP 需要 |
+| PRE-04 | cpolar 账号与隧道（指向 `localhost:8088`） | 用户 | T-003 验收前 | **已完成**（2026-12-05，随机域名隧道，地址变化按 deployment.md / cpolar README 处理）。Q-03、Q-12；GQ-04 两台设备验证真实 IP 需要 |
 | PRE-05 | 测试工程师：`tests/` 工程骨架（`cd tests; npm ci; npx playwright install chromium` 可执行）、1A 测试用例；`tests/guide-eval/` 评测集、测试知识库快照与判定程序 | 测试工程师 | 用例：1A 开发中；评测集：T-046 结束前 | architecture 8.1 中 `tests/` 相关命令不属于 T-001 / T-002 的验收范围；评测集供 T-046 试跑与 1B 验收（G-2） |
 | PRE-06 | 运营内容准备：通用知识库已发布条目 ≥ 30 条、每个分类 ≥ 2 条；核实种子中 9 条占位条目的出处（D-Q1） | 用户（运营） | Sprint 1B 演示前 | G-5 (1)；种子不代替运营核实（database.md 8.2） |
 | PRE-07 | 支付宝开放平台沙箱开发者账号、应用私钥 / 支付宝公钥 | 用户 | Sprint 4 开工前 | Q-07、REQ-046 规则 7 |
@@ -84,7 +84,7 @@
 |---|---|---|---|---|---|---|---|---|---|---|
 | T-001 | 后端工程初始化 | 1A-1 | 后端 | —（框架件：NFR-006 / 015 / 018） | 全部 51 张表（Flyway 基线）；种子 base / demo 拆分 | — | 2 | 已完成 | feature/T-001-backend-scaffold | [CR-T-001](../05-dev/reviews/CR-T-001.md) |
 | T-002 | 前端工程初始化（三个应用 + shared 包） | 1A-1 | 前端 | — | frontend/apps/buyer、merchant、ops；packages/shared | — | 2 | 已完成 | feature/T-002-frontend-scaffold | [CR-T-002](../05-dev/reviews/CR-T-002.md) |
-| T-003 | 演示 / 测试环境容器化、Nginx 与 cpolar 穿透 | 1A-1 | 运维 | NFR-006、NFR-011；GQ-04 | deploy/docker-compose.yml、nginx、mysql、redis、rabbitmq、cpolar、demo-assets；Nginx JSON 访问日志（`upstream_response_time`，NFR-002 数据来源，PRE-10） | T-001、T-002 | 2.1 | 开发中（代码已合入 develop，待用户完成 PRE-04 穿透与 GQ-04 验证后补录 DoD） | feature/T-003-deploy-nginx-cpolar | [CR-T-003](../05-dev/reviews/CR-T-003.md) |
+| T-003 | 演示 / 测试环境容器化、Nginx 与 cpolar 穿透 | 1A-1 | 运维 | NFR-006、NFR-011；GQ-04 | deploy/docker-compose.yml、nginx、mysql、redis、rabbitmq、cpolar、demo-assets；Nginx JSON 访问日志（`upstream_response_time`，NFR-002 数据来源，PRE-10） | T-001、T-002 | 2.1 | 已完成 | feature/T-003-deploy-nginx-cpolar | [CR-T-003](../05-dev/reviews/CR-T-003.md) |
 | T-004 | 后端共享 DTO、枚举字典与错误码目录 | 1A-1 | 后端 | 横切（NFR-007、NFR-015） | ShopBrief、FileRef、OperationRecord、ProductCard、ProductLiveState、OrderSummary、OrderDetail 等；database.md 第 5 节；api.md 第 2 节 | T-001 | 1.5 | 待开发 | | |
 | T-005 | 前端 shared：类型、枚举中文名、错误码映射与格式化 | 1A-1 | 前端 | 横切（NFR-008、NFR-015、NFR-017、NFR-018） | packages/shared；API-395 | T-002 | 1.5 | 待开发 | | |
 | T-006 | common 基础件：编号、金额、脱敏、码点、Redis 封装与降级、幂等键 | 1A-1 | 后端 | NFR-008、NFR-013、NFR-015、NFR-017；api.md 1.14（通用 IP 限流 42901，PRE-10） | common/id、money、mask、text、redis；api.md 1.8；通用 IP 限流（600 次 / 分）、`ClientIpResolver` | T-004 | 2 | 待开发 |  |  |
