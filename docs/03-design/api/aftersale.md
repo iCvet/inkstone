@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.0 |
+| 版本 | V1.1 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师（接口包 A2） |
 | 依据 | PRD V1.2（REQ-034、REQ-035、REQ-033 规则 3、REQ-037 规则 2～3；4.2.3）、CHG-002 第 4.1 节（要点 1-1～1-5、附带决策 2）、交互说明 V1.1（buyer-trade.md PG-020 售后页签、PG-021 售后入口、PG-022、PG-023、4.4；merchant.md PG-122、PG-123；ux-spec 5.7.2、5.7.8）、api.md（1.9、2.4 预留码）、architecture.md（3.5、3.8、5.4）、database.md（5.12 原因矩阵、5.19）、message.md 5.5 |
-| 更新日期 | 2026-11-28 |
+| 更新日期 | 2026-12-05 |
 
 > 本册是 api.md 第 4 节 G10 的分册，遵守 api.md 第 1、2 节及 trade.md 1.2「A2 共用约定」。编号段 API-270～API-299，本版使用 API-270～API-282，API-283～API-299 保留。
 
@@ -18,6 +18,7 @@
 | V0.2 | 2026-11-26 | 一致性核对（2026-11-26）：操作日志动作编码与 database.md 5.17 对齐（`AFTERSALE_INSPECTION_FAIL` → `AFTERSALE_INSPECTION_REJECT`，`AFTERSALE_AUTO_CLOSE` → `AFTERSALE_CLOSE`；`AFTERSALE_DEADLINE_REMIND` 已补入 5.17）；A2-Q2（截止时刻后的人工操作按已到期返回 21013 / 21014）用户已确认；退款异常列表 / 详情 / 重新发起（payment.md API-235～237）由 aftersale 模块实现，见 architecture.md 3.3 | 架构师 | — |
 | V0.3 | 2026-11-27 | 处理技术评审意见：(1) 1.1 写明加锁顺序（订单 → 售后单 → 结算记录 → 商品 / SKU，TL-B01）；(2) API-271 改为先无锁校验归属、再锁订单并在锁内读取状态，幂等键前移到参数之后（TL-B09）；API-282 凭证校验移到归属之后（TL-B09）；(3) `apply_seq` 不落库，按 `order_item_id` 计数派生，删除「插入 apply_seq」（TL-B04）；`reason_text` → `reject_reason`（请求与 `rejection`，TL-B04）；(4) API-279 `return_address_id` 改为可选，缺省用店铺默认退货地址，无默认返回 21015（TL-B10）；(5) API-274 售后为 `CLOSED` 时返回 21409（TL-B08）；(6) `return_address_options[].id` → `return_address_id`、`ShopBrief`、JSON 类型名（TL-B15）；依据版本号去除（TL-B20） | 架构师 | design-review-v0.4 |
 | V1.0 | 2026-11-28 | 技术评审通过（用户终审），状态改为「已评审」；评审记录 reviews/design-review-v0.4.md | 项目经理 | — |
+| V1.1 | 2026-12-05 | 设计澄清（RISK-07 ①，tasks.md R-16；接口契约不变）：1.1 新增「自动确认暂停 / 恢复」约定——本册所有暂停 / 恢复均调用 trade 的 `TradeOrderService.pauseAutoConfirm / resumeAutoConfirm`（与 architecture.md V1.4 3.2、trade.md V1.2 第 6 节一致） | 架构师 | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07） |
 
 ---
 
@@ -27,6 +28,7 @@
 - **实现模块**：aftersale。所有改变售后状态的操作先无锁读出订单 ID 并完成归属校验，再按 trade.md 1.2.7 的全局顺序加锁：**订单（`FOR UPDATE`，聚合锁）→ 售后单 → 结算记录 → 商品 / SKU**，在锁内复核状态后用条件更新 `WHERE status = 原状态`；与系统自动处理并发时「先完成者为准」，后到者返回 21409 / 21410 / 21411。
 - **截止时刻**（NFR-018）：截止时刻起（含）相关用户操作按已到期处理：售后申请（`aftersale_deadline`）→ 21008；商家处理（`handle_deadline`）、商家确认收货（`receive_deadline`）→ 21014；买家寄回（`return_deadline`）→ 21013。到期后的自动处理由第 6 节扫描在 30 秒内完成。
 - **进行中售后集合**：`PENDING_MERCHANT`、`PENDING_RETURN`、`PENDING_RECEIPT`、`REFUNDING`、`REFUND_FAILED`（database.md 5.12）。
+- **自动确认暂停 / 恢复**（REQ-033 规则 3；V1.1 设计澄清 RISK-07 ①）：本册各处「暂停自动确认」「恢复自动确认计时（顺延）」一律指在本操作的事务内（订单已锁）调用 trade 的 `TradeOrderService.pauseAutoConfirm(orderId)`（售后单插入后，订单为 `SHIPPED` 时）与 `resumeAutoConfirm(orderId)`（本操作使该订单不再有任何进行中售后时）（trade.md 第 6 节、architecture.md 3.2）；「是否首个 / 最后一个进行中售后」由本模块在锁内按 `idx_as_aftersale_order_id_status` 判定。不经 fulfillment，也不经 `AftersaleLifecycleListener`（后者只由 settlement 实现）。
 - **视图**：买家 `BUYER`；商家一律 `MERCHANT_MASKED`（售后页脱敏，ux-spec 6.7）；退货地址是商家自己的地址，商家端与买家端（待买家退货起）完整显示，运营端只到区县（ux-spec 5.7.8）。
 - **冻结店铺**：商家售后接口照常可用（REQ-042 规则 2d）。
 - **凭证**：买家凭证 `AFTERSALE_EVIDENCE`、商家凭证 `REJECT_EVIDENCE`，经 system.md API-393 上传后只传 `file_id`；服务端校验文件属于当前账号且用途匹配（不符返回 system.md 的 26xxx 码）。返回凭证时用 `FileRef`（system.md 4.1），私有文件 URL 带短期签名（业务接口已完成归属校验）。

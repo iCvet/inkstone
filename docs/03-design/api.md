@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.3 |
+| 版本 | V1.4 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
-| 依据 | PRD V1.4（含 CHG-001～CHG-004）、交互说明 V1.1、概要设计 architecture.md V0.5、数据库设计 database.md V0.5、技术评审记录 reviews/design-review-v0.4.md、用户 2026-11-25 选型决策、用户 2026-11-26 决策、设计澄清 PRE-10（test-cases.md 9.2 B 类） |
-| 更新日期 | 2026-12-03 |
+| 依据 | PRD V1.4（含 CHG-001～CHG-004）、交互说明 V1.1、概要设计 architecture.md V0.5、数据库设计 database.md V0.5、技术评审记录 reviews/design-review-v0.4.md、用户 2026-11-25 选型决策、用户 2026-11-26 决策、设计澄清 PRE-10（test-cases.md 9.2 B 类）、设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07） |
+| 更新日期 | 2026-12-05 |
 
 > 本文是前后端的**唯一契约**的总纲。**第一部分（本次）**定下通用约定、错误码规则与通用错误码、接口分组目录（编号段、路径前缀、分册文件）。**第二部分**由三个接口包按第 4 节分组并行编写分册 `docs/03-design/api/<分组英文名>.md`，并补齐第 3 节接口总清单。分册必须遵守第 1、2 节；分组的编号段只能在本组内使用，未用完的编号保留，不跨组借用。
 
@@ -22,6 +22,7 @@
 | V1.1 | 2026-11-28 | CHG-003 联动（已批准）：第 3 节接口总清单「关联需求」同步分册——API-070 补 REQ-043 规则 1（新增可选参数 `product_id` 按商品定位，product.md V1.1）；API-351 补 REQ-043 异常与边界（新增响应字段 `shop_status`）；API-352 / 353 / 356 / 357 回指 REQ-043（规则 1、异常与边界；AC4～AC7）；API-376 补 AC4、AC6。接口数量不变（201 个），无新错误码 | 架构师 | CHG-003 |
 | V1.2 | 2026-12-03 | 设计澄清 PRE-10（测试工具缺口）：第 3 节新增测试辅助接口 API-404 可推进时钟、API-405 模拟短信行为开关、API-406 通用 IP 限流临时调整（共 204 个，测试辅助 10 个）；API-401 / API-402 关联需求同步分册（`DUPLICATE` 响应取值、`mock_create_mode`）；1.2 登记测试请求头 `X-Test-Client-IP`；1.14 写明通用限流在 test 环境的调整方式；4.1 G15 编号使用情况更新（保留 API-407～409）。无新错误码 | 架构师 | 设计澄清 PRE-10 |
 | V1.3 | 2026-12-03 | CHG-004 联动（已批准，PRD V1.4；**接口数量不变（204 个），无新错误码**，接口契约只做加法）：第 3 节接口总清单「关联需求」回指 PRD V1.4 新增 / 修改的 AC——API-142（REQ-017-AC12、REQ-018-AC9、REQ-019-AC7、REQ-021-AC2 / AC7；guide.md V1.2）、API-190 / 192 / 193 / 195（REQ-025 规则 5、异常与边界、AC5 / AC6；trade.md V1.1：API-192 新增响应字段 `cap_reason`，购物车按条目 SKU 判定售罄、库存为 0 的 SKU 返回 17004）、API-202（REQ-033-AC5、NFR-018；trade.md V1.1：截止后按 `AUTO_CONFIRMED` 完成，18413 `data` 增加 `complete_method`）、API-231（REQ-027-AC6 前置、REQ-046-AC6；payment.md V1.2） | 架构师 | CHG-004 |
+| V1.4 | 2026-12-05 | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07；**接口数量不变（204 个），无新错误码**，不改任何接口的成功响应）：(1) 1.3 `Origin` 校验口径定稿（适用范围、缺失时看 `Referer`、二者都缺放行、按 profile 的允许清单，dev 含 `localhost:5173～5175`）；(2) 1.4 新增「失败响应的 `data`」规则（键 snake_case、文案占位符名 = 键名、40001 不带 `data`）与「字段级错误码」取值集合（`REQUIRED` / `LENGTH` / `INVALID_ENUM` / `INVALID` + 分册专用码），前端不依赖字段码；(3) 1.7 请求金额必须是 JSON 字符串；(4) 2.2 新增框架层错误归类（请求体字段类型错误 → 40001 + 字段；JSON 语法错误 → 40002；405 → 40401 / 404；应用内上传超限 → 41301；网关生成的 41301 / 50301）；(5) 新增 2.5 失败响应 `data` 键目录与示例；account.md 10001 文案占位符改名为 `{retry_after_seconds}`（文案不变） | 架构师 | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07） |
 
 ---
 
@@ -59,7 +60,7 @@
   | 商家 / 运营后台 | 连续 2 小时无操作失效；绝对时长 24 小时 |
 - **后台空闲计时**：只有用户主动发起的请求刷新活跃时间。前端的定时刷新、角标轮询等请求必须带 `X-Background-Request: 1`；WebSocket 心跳不刷新（REQ-002-AC3）。
 - **未登录 / 过期**：返回 40101 / 40102。买家端前端弹出登录弹窗并在成功后继续原操作；后台前端跳转登录页并记录原地址（ux-spec 6.9）。
-- **CSRF**：写操作只接受 `Content-Type: application/json`（上传接口为 `multipart/form-data`），并校验 `Origin` 属于允许来源（`INKSTONE_PUBLIC_BASE_URL` 与本机开发地址）；不一致返回 40301。
+- **CSRF**：写操作只接受 `Content-Type: application/json`（上传接口为 `multipart/form-data`；其他类型返回 40002），并校验 `Origin` 属于允许来源（`INKSTONE_PUBLIC_BASE_URL` 与本机开发地址）；不一致返回 40301。**口径（V1.4 定稿）**：只对 `/api/v1/buyer|merchant|ops/**` 的写方法校验；带 `Origin` 时精确比对允许清单，`Origin: null` 视为不符；不带 `Origin` 时比对 `Referer` 的来源；**二者都没有时放行**（非浏览器客户端，如 Playwright 请求上下文、curl）。允许清单按 profile：dev = `http://localhost:5173`、`:5174`、`:5175`（及 `127.0.0.1` 同端口）、`http://localhost:8080`；test / demo = `INKSTONE_PUBLIC_BASE_URL`、`http://localhost:8088`、`http://127.0.0.1:8088`（architecture.md 6.1）。`/api/v1/callbacks/**` 与 `/api/v1/test-support/**` 不校验 `Origin`。
 - **客户端标识**：Windows 客户端所有请求带 `X-Inkstone-Client: desktop/<版本>`；服务端只用于「保持登录」与统计，不改变业务规则。
 
 ### 1.4 请求与响应格式
@@ -78,10 +79,27 @@
   |---|---|
   | `code` | 0 成功；非 0 为错误码（第 2 节） |
   | `message` | 成功为 `ok`；失败为错误码映射的统一文案（含参数填充，如「库存不足，当前仅剩 3 件」） |
-  | `data` | 成功时的业务数据；失败时可携带结构化参数（如 `{"available": 3}`、`{"current_price": "6900.00"}`），供前端渲染 |
-  | `errors` | 仅 40001 时出现：字段级错误数组 `[{"field": "reason", "code": "REQUIRED", "message": "请选择售后原因"}]`，前端回显到字段下方（ux-spec 6.14） |
+  | `data` | 成功时的业务数据；失败时可携带结构化参数（如 `{"available": 3}`、`{"current_price": "6900.00"}`），供前端渲染。**失败时的规则见下方「失败响应的 `data`」与 2.5（V1.4）**；没有结构化参数的错误码 `data` 为 `null` |
+  | `errors` | 仅 40001 时出现：字段级错误数组 `[{"field": "reason", "code": "REQUIRED", "message": "请选择售后原因"}]`，前端回显到字段下方（ux-spec 6.14）。`code` 取值见下方「字段级错误码」（V1.4） |
   | `request_id` | 请求 ID，与日志关联 |
   | `server_time` | 服务器当前时间；倒计时一律基于它计算，不依赖本地时钟（ux-spec 6.4） |
+- **失败响应的 `data`**（V1.4 定稿，CR-T-001 澄清 5；后端结构见 coding-standards.md 4.1）：
+  - `data` 是一个 JSON 对象，**键为 snake_case**，取值类型只用 1.4「类型写法」中的 JSON 类型（金额为 1.7 的字符串、时刻为 1.6 的字符串、枚举为编码字符串）；数组元素为对象时字段同样 snake_case。
+  - **文案占位符名 = `data` 键名**：错误码文案中的每个 `{变量}` 都必须作为同名键出现在 `data` 里（2.1）；`data` 还可以有文案中没有的键（如 18413 的 `complete_method`、25001 的 `min_value`）。
+  - **哪些码带哪些键以 2.5 为准**（分册错误码表的「`data` 携带」列 / 触发说明是其来源）；不在 2.5 中的码 `data` 一律为 `null`。键只增不减；增加键在分册与 2.5 同时登记（设计澄清），前端对不认识的键忽略。
+  - **40001 不带 `data`**（`data: null`），字段问题只放 `errors`；422 类「按提示修改」的多字段问题（12001、13003、13007、11007）放在 `data.problems`，元素结构与 `errors` 元素相同。
+  - 网关（Nginx）生成的 41301 / 50301 `data` 为 `null`（architecture.md 6.4）。
+- **字段级错误码**（`errors[].code`，V1.4 定稿，CR-T-001 澄清 4）：
+
+  | `code` | 产生方式 | 含义 |
+  |---|---|---|
+  | `REQUIRED` | `@NotNull` / `@NotBlank` / `@NotEmpty`；缺少必填的查询参数 / 请求头 / 请求体字段；service 显式给出 | 缺失或为空（另：售后原因不在 6 项枚举内也按 `REQUIRED`「请选择售后原因」，2.4 预留写法） |
+  | `LENGTH` | `@Size` / `@Length` / `common/text` 的码点长度注解 | 长度（码点）不在范围内 |
+  | `INVALID_ENUM` | 枚举入参白名单转换失败（`XxxEnum.fromCode()`，coding-standards.md 6-2） | 枚举值不在白名单 |
+  | `INVALID` | **缺省**：其余约束（`@Pattern`、`@Min` / `@Max`、`@DecimalMin` / `@DecimalMax` 等）、类型不符、时间 / 金额格式错误（1.6、1.7） | 格式或取值不正确 |
+  | 分册专用码 | 自定义约束注解或 service 显式给出，**必须在分册参数表的「校验规则」列登记** | 已登记：`PHONE_FORMAT`、`PASSWORD_RULE`、`INVALID_REGION`（account.md）、`PATTERN`（fulfillment.md）、`PRICE_RANGE`（catalog.md）、`MIN_COUNT`（`data.problems` 中，product / culture / shop）、`CLOCK_BACKWARD`（system.md API-404） |
+
+  `field` 为请求中的字段名（snake_case；嵌套用 JSON 路径，如 `specs[1].values[2].value`、`items[0].sku_id`）或请求头名（如 `Idempotency-Key`）。`message` 为该字段的中文提示（分册写了文案的用分册文案，否则用通用文案「不能为空」/「长度不符合要求」/「格式不正确」）。**前端只把 `errors[].message` 回显到对应字段下方，不依赖 `errors[].code` 的取值**（T-005 不做字段码 → 文案映射）；`code` 供测试判定与日志使用。
 - 空值：可空字段返回 `null`，不省略；空列表返回 `[]`。
 - **类型写法**（TL-B15）：分册字段表的「类型」列只用 JSON 类型名 `string` / `integer` / `number` / `boolean` / `object` / `array`；对象与数组写作 `object（结构名）`、`array（元素类型）`，如 `object（ShopBrief）`、`array（OrderSummary）`、`array（string）`（与 A2 分册一致，全部分册统一此写法）；时间与金额按 1.6、1.7 为 `string`；可空写 `string \| null`。不写 `long`、`int`、`bool`、`decimal` 等语言类型。
 - **字段命名**（TL-B04）：与数据库列名同义的字段**与列名同名**（以库为准，如 `cs_hours`、`buyer_remark`、`invalid_at`、`failure_reason`、`settle_base_amount`、`completion_refunded_amount`、`made_settleable_at`、`reject_reason`、`is_photo_pledged`、`is_ever_ordered`）；只在接口出现的派生值在分册写明计算方法（如 `apply_seq` = 同一订单商品下按申请时间的序号，不落库）。
@@ -104,7 +122,7 @@
 
 ### 1.7 金额与比例格式
 - 金额：**字符串**，单位元，固定 2 位小数：`"6800.00"`、`"0.00"`；退款等减项在需要时由字段语义表达（如 `refund_amount`），不用负号字符串，展示时由前端加「-¥」。
-- 请求中的金额同样为字符串，校验 `^\d{1,10}(\.\d{1,2})?$` 且在业务范围内（如价格 0.01–999,999.99）；超过 2 位小数返回 40001。
+- 请求中的金额同样为字符串，校验 `^\d{1,10}(\.\d{1,2})?$` 且在业务范围内（如价格 0.01–999,999.99）；超过 2 位小数返回 40001。**必须是 JSON 字符串**：传 JSON 数字（如 `6800`）、科学计数法（`"1e3"`）、负号或空串一律 40001（`code=INVALID`，`field` 为该金额字段）；查询参数中的金额（如 API-043 `min_price` / `max_price`）同样按此正则校验（V1.4，CR-T-001 澄清 6；后端以 `BigDecimal` + `@MoneyInput` 接收，coding-standards.md 6-8）。
 - 比例：字符串百分数，2 位小数：`"5.00"` 表示 5%（展示去掉末尾 0）。
 - 千分位只在展示层添加（ux-spec 6.5）；接口与测试比对不含千分位。
 
@@ -274,6 +292,19 @@
 | 50000 | 500 | 系统繁忙，请稍后重试 | Toast；保留用户已填内容 |
 | 50301 | 503 | 服务暂不可用，请稍后重试 | Toast |
 
+**框架层错误的归类**（V1.4 定稿，CR-T-001 澄清 7 / 问题 8；由 `common/web` 全局异常处理器统一实现）：
+
+| 情形 | 错误码 / HTTP | 说明 |
+|---|---|---|
+| 请求体不是合法 JSON（语法错误）、需要请求体却为空、顶层类型不对（应为对象却是数组等） | 40002 / 400 | 无法定位到字段 |
+| 请求体是合法 JSON，但**某个字段**类型或格式不符（整数字段传字符串、时间不是 1.6 格式、金额不是 1.7 字符串、嵌套对象类型错） | **40001 / 400** + `errors[{field, code: "INVALID"}]` | `field` 取 Jackson 异常中的 JSON 路径（snake_case，含数组下标）；路径为空时退回 40002。未知字段忽略，不报错 |
+| 查询 / 路径参数类型不符；缺少必填查询参数或请求头 | 40001 / 400 + `errors`（`INVALID` / `REQUIRED`） | 已实现 |
+| `Content-Type` 不被接受（415）、`Accept` 无法满足（406）、缺少 Cookie / 路径变量 / multipart 部分等其他 Spring MVC 4xx | 40002 / 400 | 记 WARN，不按 50000 告警 |
+| **HTTP 方法不被支持**（405） | **40401 / 404** | 「方法 + 路径」整体视为不存在的接口，与路由不存在同一口径，不返回 `Allow` 头（不暴露接口存在性；维持 T-001 现状） |
+| 应用内 multipart 超过上传上限（`MaxUploadSizeExceededException`） | 41301 / 413 | 与网关 41301 同码；各用途的具体大小上限仍由 26002 判定（system.md 4.2） |
+| 网关生成（Nginx，应用未参与）：请求体超过 110MB → 41301 / 413；应用不可达或超时 → 50301 / 503 | 同左 | `data: null`；`request_id` 为 Nginx `$request_id`（32 位十六进制，demo / test 中应用也沿用它，architecture.md 6.3 / 6.4） |
+| 客户端断开（SSE / 长响应中途断开，`AsyncRequestNotUsableException` 等） | 不写响应体 | 记 DEBUG，不计 50000（T-052 实现） |
+
 ### 2.3 模块错误码段与归属
 | 段 | 模块 | 典型内容 | 分配方（第二部分接口包） |
 |---|---|---|---|
@@ -304,6 +335,66 @@
 | 21002 | 422 | 该原因不适用于发货前退款 | REQ-034-AC14 / AC15（订单待发货时原因不在可选范围；孤品选「七天无理由」也走此码；CHG-002 要点 1-3） |
 | 19410 | 409 | 支付时间已到 | 支付截止时刻之后（含）点击支付方式或模拟支付「成功 / 失败」，一律按已到期拒绝，与沙箱行为一致（TL-B06 / B07，用户 2026-11-27 决策；码号由 payment.md 分配，本表登记文案） |
 | 40001（`field=reason`，`code=REQUIRED`） | 400 | 请选择售后原因 | 售后原因不是 6 项枚举之一（CHG-002 要点 1-3） |
+
+### 2.5 失败响应 `data` 键目录（V1.4 定稿，CR-T-001 澄清 5）
+本表汇总全部分册中**失败时带 `data` 的错误码**及其键（规则见 1.4「失败响应的 `data`」）。后端 `ErrorCode` 为每个码声明同样的键集合（coding-standards.md 4.1），T-004 单元测试以本表为期望；前端 shared（T-005）据此定义各码的 `data` 类型。**未列出的码 `data` 为 `null`**。分册与本表冲突时提出设计澄清，不自行改键。
+
+| 错误码 | `data` 键（类型） | 文案占位符 | 分册 |
+|---|---|---|---|
+| 10001 | `retry_after_seconds`（integer） | `{retry_after_seconds}` | account.md |
+| 10006 | `locked_until`（string 时刻）、`minutes`（integer） | `{minutes}` | account.md |
+| 10101 | `max`（integer） | — | account.md |
+| 11002 | `field`（string） | — | shop.md |
+| 11005 | `max`（integer） | — | shop.md |
+| 11007 | `problems`（array（object：`field`、`code`、`message`）） | — | shop.md |
+| 11409 | `status`（string）、`reviewed_at`（string 时刻） | — | shop.md |
+| 12001 | `problems`（同 11007） | — | product.md |
+| 12009 | `max`（integer）、`count`（integer） | — | product.md |
+| 12010 | `field`（string，JSON 路径） | — | product.md |
+| 12011 | `spec_values`（array（string））、`sku_ids`（array（integer）） | — | product.md |
+| 12012 | `sku_id`（integer）、`current_stock`（integer） | — | product.md |
+| 12409 | `current_status`（string 枚举） | — | product.md |
+| 13001 | `archive_version_id`（integer）、`version_no`（integer） | — | culture.md |
+| 13003 | `problems`（同 11007） | — | culture.md |
+| 13005 | `status`（string 枚举） | — | culture.md |
+| 13006 | `field`（string） | — | culture.md |
+| 13007 | `problems`（同 11007） | — | culture.md |
+| 13409 | `status`（string 枚举）、`reviewed_at`（string 时刻）、`reviewer_name`（string） | — | culture.md |
+| 13411 | `status`（string 枚举） | — | culture.md |
+| 17003 | `max_quantity`（integer） | — | trade.md |
+| 17004 | `state`（string 枚举）、`invalid_reason`（string 枚举） | — | trade.md 4.6 |
+| 18003 | `available`（integer） | `{available}` | trade.md |
+| 18004 | `current_price`（string 金额） | `{current_price}` | trade.md |
+| 18006 | `pending_count`（integer）、`limit`（integer） | `{pending_count}` | trade.md |
+| 18007 | `unconfirmed_sku_ids`（array（integer）） | — | trade.md |
+| 18011 | `problem_items`（array（object：`sku_id` integer、`problem` string 枚举 `LOCKED` / `OFF_SHELF` / `STOCK_INSUFFICIENT` / `PRICE_CHANGED`、`available` integer \| null、`current_price` string \| null）） | — | trade.md |
+| 18413 | `complete_method`（string：`BUYER_CONFIRMED` / `AUTO_CONFIRMED`） | — | trade.md |
+| 19003 | `items`（array（object：`order_no` string、`status` string 枚举、`problem` string `PAID` / `CANCELLED` / `EXPIRED`）） | — | payment.md |
+| 21004 | `max_amount`（string 金额） | `{max_amount}` | aftersale.md |
+| 21005 | `max_qty`（integer） | `{max_qty}` | aftersale.md |
+| 21009 | `active_aftersale_no`（string） | — | aftersale.md |
+| 22001 | `record_nos`（array（string）） | — | settlement.md |
+| 22002 | `shop_ids`（array（integer）） | — | settlement.md |
+| 22409 | `record_nos`（array（string）） | — | settlement.md |
+| 25001 | `name`、`range_text`、`min_value`、`max_value`、`unit`（均 string） | `{name}`、`{range_text}` | system.md |
+| 26001 | `allowed`（array（string））、`formats`（string）、`kind_name`（string） | `{formats}`、`{kind_name}` | system.md |
+| 26002 | `max_size`（string）、`max_mb`（integer）、`kind_name`（string） | `{kind_name}`、`{max_size}` | system.md |
+| 26003 | `min_px`、`width`、`height`（integer） | `{min_px}` | system.md |
+| 26004 | `min_px`、`width`、`height`（integer） | `{min_px}` | system.md |
+| 26005 | `max_minutes`（integer）、`duration_sec`（integer） | `{max_minutes}` | system.md |
+| 50000 | `failed_step`（string，步骤号与错误摘要）——**仅** API-397（test profile）；其他 50000 一律 `data: null` | — | system.md API-397 |
+
+**示例**（成功外的统一响应，字段顺序与 1.4 相同）：
+
+```json
+{"code":18413,"message":"订单已完成","data":{"complete_method":"AUTO_CONFIRMED"},"request_id":"5f0c3a9e2b7d41c8a1e6d0b4c9f27a13","server_time":"2026-12-01T14:38:07+08:00"}
+```
+```json
+{"code":18011,"message":"部分商品无法下单，本次未生成任何订单","data":{"problem_items":[{"sku_id":5001,"problem":"LOCKED","available":null,"current_price":null},{"sku_id":5203,"problem":"PRICE_CHANGED","available":null,"current_price":"6900.00"}]},"request_id":"c0a8012e-5f1b-4f7a-9c1e-2b7d1f0a9e33","server_time":"2026-11-21T14:35:12+08:00"}
+```
+```json
+{"code":40001,"message":"参数校验失败","data":null,"errors":[{"field":"tracking_no","code":"PATTERN","message":"运单号需为 6–30 位字母或数字"}],"request_id":"…","server_time":"…"}
+```
 
 ---
 

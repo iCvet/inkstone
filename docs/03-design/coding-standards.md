@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.1 |
+| 版本 | V1.2 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
-| 依据 | CHG-004 联动：PRD V1.4、architecture.md V1.3、api/guide.md V1.2、api/trade.md V1.1；原依据：概要设计 architecture.md V0.5、数据库设计 database.md V0.5、接口设计 api.md V0.4、技术评审记录 reviews/design-review-v0.4.md、变更单 CHG-002 第 4.1 节、用户 2026-11-25 选型决策 |
-| 更新日期 | 2026-12-03 |
+| 依据 | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）：architecture.md V1.4、api.md V1.4；CHG-004 联动：PRD V1.4、architecture.md V1.3、api/guide.md V1.2、api/trade.md V1.1；原依据：概要设计 architecture.md V0.5、数据库设计 database.md V0.5、接口设计 api.md V0.4、技术评审记录 reviews/design-review-v0.4.md、变更单 CHG-002 第 4.1 节、用户 2026-11-25 选型决策 |
+| 更新日期 | 2026-12-05 |
 
 ## 修订记录
 | 版本 | 日期 | 修订内容 | 修订人 | 关联变更 |
@@ -18,6 +18,7 @@
 | V0.4 | 2026-11-28 | 处理技术评审意见（design-review-v0.4）：5-3 标准品扣减带商品在售与价格条件（TL-A08、PM-D07）；5-4 全局加锁顺序与支付结果处理顺序（TL-A01 / B01）；5-10 扫描写法改为无锁取 ID + 逐条 SKIP LOCKED（TL-A02）；5-11 / 6-9 Clock 截断到秒（TL-A05）；5-15 outbox 租约投递（TL-A06）；2 节接口字段与列名同名（TL-B04）；3.1 common 鉴权经 `SessionResolver` 端口（TL-A13）；6-1 幂等占位可前置（TL-B09）；8.3 补并发与种子必测场景；第 10 节依赖按 Spring Boot 4 / Testcontainers 2 的实际坐标更正（TL-A10）；TL-A15 过期表述更正 | 架构师 | design-review-v0.4 |
 | V1.0 | 2026-11-28 | 技术评审通过（用户终审），状态改为「已评审」；评审记录 reviews/design-review-v0.4.md | 项目经理 | — |
 | V1.1 | 2026-12-03 | CHG-004 联动（已批准，PRD V1.4）：7.1「导购提示词」行改为按 `manifest.yaml` 标注 private / public、固定表述只在 public 文件 `fixed-statements.yaml`、private 文件用占位键，并要求 `PromptManifestTest`（项 4）；新增「完成订单」行：只能经 `TradeOrderService.completeReceipt`（项 14）；新增「导购计时与长度」行：P-13 整体计时器、正文 500 字目标、`max_tokens` 只作保护、`finish_reason` 留痕（项 5、6）；8.3 第 8 条补 API-202 截止判断的 4 个集成测试（项 14），第 14 条补导购整体计时、追问旧价固定回复、推荐条件硬过滤、FS-42 的单元测试（项 5、8、9） | 架构师 | CHG-004 |
+| V1.2 | 2026-12-05 | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）：(1) 4.1 新增 4.1.1 `BizException` 结构化 `data` 定稿（`of(...).with(key, value)`、`invalidField(s)`、`ErrorCode` 声明 `data` 键、`FieldErrorItem` 移到 `common/error`、序列化与前端读取方式），替代按位置传参；(2) 6-8 请求金额以 `BigDecimal` + `@MoneyInput` 接收（只接受 JSON 字符串）；(3) 第 9 节登记 `*.cmd` / `*.bat` 保留 CRLF 的例外；(4) 第 10 节补入 7 个前端开发依赖与 `.npmrc` 约定，Redis 测试镜像改为锁定标签；(5) 第 11 节登记 dev 缺省口令例外、按 profile 的允许来源与受信转发头 | 架构师 | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07） |
 
 ---
 
@@ -103,12 +104,63 @@
 ## 4. 异常处理与日志
 
 ### 4.1 异常
-- 业务拒绝统一抛 `BizException(ErrorCode code, Object... args)`；`ErrorCode` 枚举持有错误码、HTTP 状态和文案模板，是文案的唯一来源（R3）。
-- 参数格式错误由 Bean Validation 产生，全局处理器转为 40001 + `errors[]`。
+- 业务拒绝统一抛 `BizException`；`ErrorCode` 枚举持有错误码、HTTP 状态、文案模板与 `data` 键集合，是文案与键名的唯一来源（R3）。结构见 4.1.1（V1.2 定稿，替代原 `BizException(ErrorCode, Object... args)` 按位置传参的写法）。
+- 参数格式错误由 Bean Validation 产生，全局处理器转为 40001 + `errors[]`；service 中发现的字段级问题（如售后原因不在 6 项枚举内）用 `BizException.invalidField(...)` 抛出，同样得到 40001 + `errors[]`。框架异常的归类见 api.md 2.2「框架层错误的归类」。
 - 外部能力失败（超时、不可用、验签失败）由适配器抛 `ExternalServiceException`，service 转为本模块 `MM5xx` 码；**不向用户暴露外部报文**。
 - 全局异常处理器（`common/web`）：业务异常 → 对应码；未预期异常 → 50000，记录 ERROR 日志与完整堆栈，响应不含堆栈和内部信息。
 - 禁止：捕获后吞掉（`catch (Exception e) {}`）；用异常做正常流程控制；在 controller 里 try-catch 业务异常。
 - 条件更新影响 0 行时，抛本模块「已被处理 / 状态已变化」码（`MM409` 或 `MM410～499`），不要静默成功。
+
+#### 4.1.1 `BizException` 与结构化 `data`（V1.2 定稿，CR-T-001 澄清 5；T-004 实现）
+**Java 结构**（`common/error`，均不依赖 `common/web`）：
+
+```java
+// 字段级错误（api.md 1.4）。由 common/web 的 ApiResponse.FieldErrorItem 迁移到此处，ApiResponse.errors 改用本类型
+public record FieldErrorItem(String field, String code, String message) {}
+
+public enum ErrorCode {
+    // 构造参数：码、HTTP 状态、文案模板、data 键（文案中的 {占位符} 必须全部列入；无 data 的码不写）
+    TRADE_STOCK_INSUFFICIENT(18003, HttpStatus.UNPROCESSABLE_CONTENT, "库存不足，当前仅剩 {available} 件", "available"),
+    TRADE_ORDER_COMPLETED(18413, HttpStatus.CONFLICT, "订单已完成", "complete_method"),
+    TRADE_ORDER_ITEMS_INVALID(18011, HttpStatus.UNPROCESSABLE_CONTENT, "部分商品无法下单，本次未生成任何订单", "problem_items"),
+    ...;
+    ErrorCode(int code, HttpStatus httpStatus, String messageTemplate, String... dataKeys) { ... }
+    public Set<String> getDataKeys() { ... }      // 不可变，按声明顺序
+}
+
+public class BizException extends RuntimeException {
+    private final ErrorCode errorCode;
+    private final Map<String, Object> data = new LinkedHashMap<>();   // 允许 null 值；保持放入顺序
+    private final List<FieldErrorItem> fieldErrors;                  // 只在 PARAM_INVALID 时非空
+
+    public BizException(ErrorCode errorCode)                        // 无 data
+    public static BizException of(ErrorCode errorCode)              // 同上，便于链式
+    public BizException with(String key, Object value)              // 放入一个 data 键，返回 this
+    public static BizException invalidField(String field, String code, String message)   // 40001，单字段
+    public static BizException invalidFields(List<FieldErrorItem> errors)                // 40001，多字段
+    public ErrorCode getErrorCode()
+    public Map<String, Object> getData()                            // 只读视图；无 data 时为空 Map
+    public List<FieldErrorItem> getFieldErrors()                    // 非 40001 时为空 List
+    @Override public String getMessage()                            // 用 data 中同名键渲染文案模板（每次调用时渲染）
+}
+```
+
+**用法**：
+
+```java
+throw BizException.of(ErrorCode.TRADE_STOCK_INSUFFICIENT).with("available", available);
+throw BizException.of(ErrorCode.TRADE_ORDER_COMPLETED).with("complete_method", order.getCompleteMethod());
+throw BizException.of(ErrorCode.TRADE_ORDER_ITEMS_INVALID).with("problem_items", problems); // List<ProblemItem>（record）
+throw BizException.invalidField("reason", "REQUIRED", "请选择售后原因");                       // api.md 2.4
+```
+
+**规则**：
+1. **键名**：snake_case 字面量，与 api.md 2.5 逐字一致（Map 的键不经过 Jackson 命名策略转换，必须直接写 snake_case）；文案占位符名 = 键名，文案中的变量同时出现在 `data` 中。
+2. **值类型**：`String`、`Integer` / `Long`、`Boolean`、`BigDecimal`（只用于金额，序列化为 2 位小数字符串）、`OffsetDateTime`（序列化为 `+08:00`）、枚举（序列化为编码，即常量名）、以上类型的 `List`、以及字段为上述类型的 `record`（经全局 snake_case 命名策略序列化，如 `ProblemItem(Long skuId, String problem, Integer available, BigDecimal currentPrice)` → `{sku_id, problem, available, current_price}`）。不放实体、`Map` 嵌套、令牌、完整手机号与地址。
+3. **文案渲染**：`BigDecimal` 按 2 位小数（与 JSON 一致，如 `6900.00`），`OffsetDateTime` 按 `yyyy-MM-dd HH:mm:ss`，其余 `String.valueOf`；未提供的占位符原样保留。
+4. **一致性校验**：`ErrorCode` 的单元测试（T-004）断言：码不重复、码段与模块归属一致（api.md 2.3）、每个文案占位符都在 `getDataKeys()` 中、各码的键集合与 api.md 2.5 一致。运行时全局异常处理器发现 `data` 的键不在 `getDataKeys()` 中或缺少占位符键时，**记 ERROR 日志但照常返回该业务码**（不把 422 变成 50000）；业务测试对带 `data` 的码断言键与值（8.3-1）。
+5. **序列化到响应**（`GlobalExceptionHandler`）：`code` / HTTP 状态 / `message` 取自 `ErrorCode` 与 `getMessage()`；`data` = `getData()` 为空时 `null`，否则原样作为 JSON 对象；`errors` = `getFieldErrors()`（仅 40001，否则不输出该字段）。40001 一律 `data: null`。
+6. **前端读取**（T-005，`packages/shared`）：请求封装把失败响应抛成 `ApiError { code, message, data, errors, request_id }`；`errors/` 中按 api.md 2.5 定义 `ErrorDataMap`（码 → `data` 的 TS 类型），提供 `getErrorMessage(code, data)`：用本地同名占位符模板与 `data` 渲染，缺模板或缺键时退回服务端 `message`。页面按码读取字段（如 `err.code === 18413 && err.data?.complete_method === 'AUTO_CONFIRMED'` → 提示「订单已自动确认收货」并刷新）；未列入 2.5 的码不读 `data`；`errors[]` 只按 `field` 回显 `message`，不依赖 `errors[].code`。
 
 ### 4.2 日志
 | 级别 | 用于 |
@@ -167,7 +219,7 @@
 5. **统一响应**：controller 返回业务对象，由统一响应包装器包成 `{code, message, data, request_id, server_time}`；不在 controller 手工拼。
 6. **错误码**（R3）：只抛 `ErrorCode` 中已登记的码；新增码先在对应分册的错误码表登记（api.md 2.3 的模块段）。前端用 shared 包的 `getErrorMessage(code, data)` 显示，服务端 `message` 作为兜底。
 7. **分页**：入参 `page`、`page_size` 用公共 `PageQuery`；越界页返回最后一页（api.md 1.5）。
-8. **金额**：入参字符串转 `BigDecimal` 后校验范围与小数位；出参序列化为两位小数字符串（全局 Jackson 配置）。
+8. **金额**（V1.2 定稿，CR-T-001 澄清 6）：请求 DTO 的金额字段**声明为 `BigDecimal`** 并标注 `@MoneyInput`（`common/money`，T-004）：反序列化只接受 JSON **字符串**且匹配 `^\d{1,10}(\.\d{1,2})?$`，JSON 数字、科学计数法、负号、空串都按字段格式错误返回 40001（`code=INVALID`，api.md 1.7）；查询参数上的 `@MoneyInput BigDecimal` 用同一规则（注解驱动的 MVC 格式化器）。范围用 `@DecimalMin` / `@DecimalMax` 或分册专用码校验。**不使用** `String` 接收后在 service 手工转换，ArchUnit 金额规则（名称以 `Amount` / `Price` 结尾的字段只能是 `BigDecimal`）保持不变；建议另加一条：`..dto..` 中以 `Request` 结尾的类里的 `BigDecimal` 字段必须带 `@MoneyInput`。出参序列化为两位小数字符串（全局 Jackson 配置）。`@MoneyInput` 只作用于标注的字段，不改变全局 `BigDecimal` 反序列化（事件载荷、JSON 列不受影响）。
 9. **时间**：出参 `OffsetDateTime`（+08:00）；截止判定统一调用 `common/time` 的 `Deadlines.isExpired(deadline, now)`（`now >= deadline` 即到期，`now` 取自截断到秒的 `Clock`）。截止时刻之后的人工操作按已到期返回对应码（如 19410「支付时间已到」、21013 / 21014、18409），自动处理以扫描器为准。
 10. **脱敏**：响应字段用脱敏注解（如 `@Masked(PHONE)`）并由组装层按端与订单状态决定是否脱敏（api.md 1.13）；禁止在前端做脱敏。
 11. **幂等**：按 api.md 1.8；创建类接口在分册写明幂等依据。
@@ -273,14 +325,14 @@
 | ESLint 9（flat config）+ eslint-plugin-vue + typescript-eslint | 前端 lint | `frontend/eslint.config.js` | `cd frontend; npm run lint`（修复 `npm run lint -- --fix`） |
 | Prettier 3 | 前端格式化 | `frontend/.prettierrc` | `npm run format:check`（修复 `npm run format`） |
 | vue-tsc | 类型检查 | `frontend/tsconfig.base.json` 与各应用 `tsconfig.json` | `npm run typecheck` |
-| EditorConfig / .gitattributes | UTF-8、LF 换行（Windows 开发机统一 LF）、Java 4 空格、TS / Vue 2 空格 | `.editorconfig`、`.gitattributes`（`* text=auto eol=lf`） | 编辑器自动生效 |
+| EditorConfig / .gitattributes | UTF-8、LF 换行（Windows 开发机统一 LF）、Java 4 空格、TS / Vue 2 空格；**例外：`*.cmd`、`*.bat` 保留 CRLF**（cmd.exe 按 LF 解析标签 / `goto` 可能出错，如 `mvnw.cmd`；V1.2 登记，CR-T-001） | `.editorconfig`（`[*.{cmd,bat}] end_of_line = crlf`）、`.gitattributes`（`* text=auto eol=lf`；`*.cmd text eol=crlf`、`*.bat text eol=crlf`） | 编辑器自动生效 |
 提交前至少运行：后端 `spotless:check` + `test`；前端 `lint` + `typecheck` + `test`。代码评审以这些命令全部通过为前提。
 
 ---
 
 ## 10. 依赖管理
-- 后端版本由 Spring Boot BOM 统一管理；BOM 之外的依赖在 `pom.xml` 的 `<properties>` 中集中声明版本。允许的主要依赖（坐标按 Spring Boot 4 的模块化 starter 写，T-001 以 Boot 4.1 官方 starter 列表核对，TL-A10）：`spring-boot-starter-webmvc`（Boot 4 中原 `starter-web` 的新名）、`spring-boot-starter-websocket`、`spring-boot-starter-validation`、`spring-boot-starter-jdbc`、`spring-boot-starter-actuator`、`spring-boot-starter-data-redis`（Lettuce）、`spring-boot-starter-amqp`、`spring-boot-starter-flyway`（Boot 4 起 Flyway 自动配置需要该 starter）+ `flyway-mysql`、mybatis-plus-spring-boot4-starter、mysql-connector-j、spring-security-crypto、caffeine、springdoc-openapi、alipay-sdk-java（Sprint 4）、thumbnailator、imageio-webp、isoparser、Lombok（只用 `@Getter/@Setter/@RequiredArgsConstructor/@Builder/@Slf4j`）；测试：`spring-boot-starter-test`（另按需 `spring-boot-starter-webmvc-test` 等 Boot 4 测试 starter）、Testcontainers 2.x（坐标为 `org.testcontainers:testcontainers-mysql`、`testcontainers-rabbitmq`、`testcontainers-junit-jupiter`；Redis 用通用容器 `redis:8-alpine`，与 Compose 锁定同一标签）、archunit-junit5。Maven 插件：`flyway-maven-plugin`（插件依赖 `flyway-mysql` 与 `mysql-connector-j`，连接参数从 `dev` profile 的 `INKSTONE_DB_URL` / `INKSTONE_DB_USERNAME` / `INKSTONE_DB_PASSWORD` 读取，缺省 `jdbc:mysql://127.0.0.1:3307/inkstone_dev`）、spotless-maven-plugin、jacoco-maven-plugin、maven-failsafe-plugin。
-- 前端：vue、vue-router、pinia、@vueuse/core、element-plus（仅 merchant / ops）、dayjs（时间格式化，在 shared 中封装）；开发：vite、@vitejs/plugin-vue、typescript、vue-tsc、vitest、@vue/test-utils、eslint、prettier；desktop：electron、electron-builder、electron-store。
+- 后端版本由 Spring Boot BOM 统一管理；BOM 之外的依赖在 `pom.xml` 的 `<properties>` 中集中声明版本。允许的主要依赖（坐标按 Spring Boot 4 的模块化 starter 写，T-001 以 Boot 4.1 官方 starter 列表核对，TL-A10）：`spring-boot-starter-webmvc`（Boot 4 中原 `starter-web` 的新名）、`spring-boot-starter-websocket`、`spring-boot-starter-validation`、`spring-boot-starter-jdbc`、`spring-boot-starter-actuator`、`spring-boot-starter-data-redis`（Lettuce）、`spring-boot-starter-amqp`、`spring-boot-starter-flyway`（Boot 4 起 Flyway 自动配置需要该 starter）+ `flyway-mysql`、mybatis-plus-spring-boot4-starter、mysql-connector-j、spring-security-crypto、caffeine、springdoc-openapi、alipay-sdk-java（Sprint 4）、thumbnailator、imageio-webp、isoparser、Lombok（只用 `@Getter/@Setter/@RequiredArgsConstructor/@Builder/@Slf4j`）；测试：`spring-boot-starter-test`（另按需 `spring-boot-starter-webmvc-test` 等 Boot 4 测试 starter）、Testcontainers 2.x（坐标为 `org.testcontainers:testcontainers-mysql`、`testcontainers-rabbitmq`、`testcontainers-junit-jupiter`；Redis 用通用容器 `redis:8.12.0-alpine`，与 Compose 锁定同一标签，实际锁定值见 architecture.md 2.1.1）、archunit-junit5。Maven 插件：`flyway-maven-plugin`（插件依赖 `flyway-mysql` 与 `mysql-connector-j`，连接参数从 `dev` profile 的 `INKSTONE_DB_URL` / `INKSTONE_DB_USERNAME` / `INKSTONE_DB_PASSWORD` 读取，缺省 `jdbc:mysql://127.0.0.1:3307/inkstone_dev`）、spotless-maven-plugin、jacoco-maven-plugin、maven-failsafe-plugin。
+- 前端：vue、vue-router、pinia、@vueuse/core、element-plus（仅 merchant / ops）、dayjs（时间格式化，在 shared 中封装）；开发：vite、@vitejs/plugin-vue、typescript、vue-tsc、vitest、@vitest/coverage-v8（Vitest v8 覆盖率，8.2）、@vue/test-utils、jsdom（锁 `~28.1.x`，组件测试 DOM 环境，保证与 Node 22.12 兼容）、eslint、@eslint/js（ESLint 9 flat 推荐规则）、typescript-eslint、eslint-plugin-vue、eslint-config-prettier（关闭与 Prettier 冲突的规则）、prettier、@types/node（锁 `~22.x`，与运行时 Node 22 主版本一致，只供 `vite.base.ts` 等 Node 侧配置的类型检查）（V1.2 补登 CR-T-002 的 7 个开发依赖，均为 MIT）；desktop：electron、electron-builder、electron-store。`frontend/.npmrc` 固定官方源（`registry=https://registry.npmjs.org/`）与 `engine-strict=true`；需要镜像时用环境变量 `npm_config_registry` 临时覆盖，锁文件中的 `resolved` 不变；重新生成锁文件需 npm ≥ 11.21（architecture.md 2.1）。
 - **新增依赖**须在任务的开发说明中写明理由（解决什么问题、为什么不用已有依赖、许可证），由代码评审把关；Windows 客户端不引入 GPL 许可证的依赖。
 - 禁止 SNAPSHOT 依赖；`package-lock.json` 必须提交，安装一律 `npm ci`；不在代码中动态下载执行脚本。
 - 大版本升级（Spring Boot、Vue、Vite、Electron）走设计澄清，不在业务任务中顺带升级。
@@ -294,7 +346,7 @@
 - [ ] 使用参数化查询；`${}` 只用于白名单映射的排序字段
 - [ ] 每个接口都有认证与授权检查（含数据归属校验）；越权返回该资源的「不存在」码，不泄露存在性（NFR-007）
 - [ ] 身份只取自登录态，不采信请求体或对话中的用户标识
-- [ ] 密钥只从环境变量 / 挂载文件读取，不写进代码、配置样例与日志；`.env`、`application-local.yml` 不提交
+- [ ] 密钥只从环境变量 / 挂载文件读取，不写进代码、配置样例与日志；`.env`、`application-local.yml` 不提交。**唯一例外**（V1.2，CR-T-001）：本机开发依赖容器的缺省口令可以写在 `application-dev.yml`、`pom.xml` 的 dev profile 与 `deploy/docker-compose.dev.yml` 中，条件是只在 dev 专用文件、对应端口只绑定 `127.0.0.1`、可被环境变量 / `application-local.yml` 覆盖；test / demo 配置不得有任何口令缺省值（缺失即启动失败），种子账号密码与 API Key 在 dev 也不设缺省（architecture.md 6.5）
 - [ ] 密码使用 BCrypt 加盐哈希；会话令牌只存摘要；Cookie 为 `Secure; HttpOnly; SameSite=Lax`
 - [ ] 错误响应不暴露堆栈、SQL 与外部报文
 - [ ] 日志不含密码、令牌、验证码、密钥、完整手机号与地址（第 4.2 节）
@@ -308,7 +360,7 @@
 - [ ] 测试辅助接口只在 `test` profile 注册
 - [ ] Redis、RabbitMQ 启用密码认证，按环境隔离（虚拟主机 / 键前缀）；演示 / 测试环境不把 MySQL、Redis、RabbitMQ 端口映射到本机，RabbitMQ 管理界面只绑定 127.0.0.1
 - [ ] 消息载荷与 Redis 中不存放密码、令牌、完整手机号与地址
-- [ ] 对外只经 cpolar 隧道暴露 Nginx；允许来源（`Origin`）只含 `INKSTONE_PUBLIC_BASE_URL` 与本机开发地址
+- [ ] 对外只经 cpolar 隧道暴露 Nginx；允许来源（`Origin`）按 profile 配置：test / demo 只含 `INKSTONE_PUBLIC_BASE_URL` 与本机 `localhost:8088`，dev 只含 `localhost:5173～5175` 与 `localhost:8080`（architecture.md 6.1、api.md 1.3）；应用只信任 Nginx 设置的 `X-Real-IP`、`X-Forwarded-Proto`、`X-Request-Id`
 - [ ] 可靠副作用只经事务外发表发布；消费者幂等
 
 ---

@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.1 |
+| 版本 | V1.2 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师（接口包 A2） |
 | 依据 | PRD V1.4（CHG-004：REQ-025 规则 5、异常与边界、AC5 / AC6；REQ-033 规则 2、异常与边界、AC5）；PRD V1.2（REQ-010、REQ-025～REQ-030、REQ-033；4.2.1）、CHG-002 第 4.1 节（要点 2-1～2-3）、交互说明 V1.1（buyer-trade.md PG-010～PG-013、PG-020、PG-021）、api.md（总纲）、architecture.md（3.2、3.5、3.8、3.9、5.1、5.3）、database.md（4.31～4.34、5.8、5.9、5.18、5.19、第 6 节）、技术评审记录 design-review-v0.4 |
-| 更新日期 | 2026-12-03 |
+| 更新日期 | 2026-12-05 |
 
 > 本册是 api.md 第 4 节 G07 的分册，遵守 api.md 第 1、2 节。编号段 API-190～API-229，本版使用 API-190～API-202，API-203～API-229 保留。**第 1.2 节是 A2 五个分册（trade / payment / fulfillment / aftersale / settlement）的共用约定**，其他四册直接引用。
 
@@ -20,6 +20,7 @@
 | V0.4 | 2026-11-28 | 一致性小修（架构师，经项目经理授权）：API-196 响应示例中地址对象主键 `id` 改为 `address_id`（TL-B15 主键写 `<资源>_id`） | 架构师 | design-review-v0.4 |
 | V1.0 | 2026-11-28 | 技术评审通过（用户终审），状态改为「已评审」；评审记录 reviews/design-review-v0.4.md | 项目经理 | — |
 | V1.1 | 2026-12-03 | CHG-004 联动（已批准，PRD V1.4；不改表结构，接口只做加法）：(1) 项 16（修正设计缺口）：4.6 购物车项状态改为**按条目 SKU 判定售罄**——商品级状态优先，商品在售时该条目 SKU 可售库存 = 0 即 `INVALID` / `SOLD_OUT`（「已失效 · 已售罄」），不受同商品其他 SKU 影响；API-192 在截断前先判断该 SKU 可售库存 > 0，否则 17004（`data.state = SOLD_OUT`），避免截出数量 0；API-193 同样返回 17004；17004 触发说明同步；(2) 项 13：API-192 响应新增 `cap_reason`（`null` / `STOCK` / `MAX_QUANTITY`），`is_capped` 保留；API-193 契约不变（`quantity` > 99 仍为 40001，17003 只表示超过可售库存），页面按 `max_quantity` / `available_stock` 本地拦截并区分两种提示；(3) 项 14：API-202 在订单锁内判断 `Clock.now() >= auto_confirm_at`，满足时按 `AUTO_CONFIRMED` 完成（`complete_method` 可返回 `AUTO_CONFIRMED`）；18413 的 `data` 增加 `complete_method`；「完成订单」收敛为 `TradeOrderService.completeReceipt(orderId, method)`，API-202 与 fulfillment 自动确认扫描共用同一条件更新；按完成方式发布 `order.confirmed` / `order.auto_confirmed` 并写操作日志（截止后由买家触发的，操作人为系统）；4.5 `can_confirm_receipt` 说明、第 6 节、第 7 节覆盖检查、第 8 节交接同步；(4) API-190 / 192 / 193 / 195 / 202 关联需求回指 PRD V1.4 新增 / 修改的 AC | 架构师 | CHG-004 |
+| V1.2 | 2026-12-05 | 设计澄清（RISK-07 ①，tasks.md R-16；**接口契约不变**）：第 6 节新增内部方法 `TradeOrderService.pauseAutoConfirm / resumeAutoConfirm`（自动确认计时的暂停与顺延恢复由 trade 承担，aftersale 直接调用；与 architecture.md V1.4 3.2、fulfillment.md V1.2 第 6 节、aftersale.md V1.1 1.1 一致） | 架构师 | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07） |
 
 ---
 
@@ -547,6 +548,7 @@
 | 待支付剩余 5 分钟提醒 | 扫描：`PENDING_PAYMENT` 且 `pay_deadline − 5 分钟 ≤ now` 且未提醒 | 置提醒标记 | `order.pay_reminder`（仅桌面通知 `PAY_REMINDER`） |
 | 系统取消（供 supervise 调用） | `TradeOrderService.cancelBySystem(orderId, reason)`，`reason ∈ {SYSTEM_PRODUCT_VIOLATION, SYSTEM_SHOP_FROZEN}`（REQ-042 规则 1、2c） | 同上；孤品释放用 `LOCKED → ON_SALE` 条件更新，商品已被置为违规下架时影响 0 行即保持违规下架；合并支付单整体失效（REQ-042-AC7） | 无通知事件（商家另收 `product.violation_off` / `shop.frozen`）；日志 `ORDER_SYSTEM_CANCEL` |
 | **完成订单（确认收货，CHG-004）** | `TradeOrderService.completeReceipt(orderId, CompleteMethod method)`：API-202（`BUYER_CONFIRMED`，或截止后 `AUTO_CONFIRMED`）与 fulfillment 自动确认扫描（`AUTO_CONFIRMED`，fulfillment.md 第 6 节）**唯一的完成入口**；trade 位于 fulfillment 之下，由 fulfillment 调用本方法（architecture.md 3.2） | 锁订单（API-202 用 `FOR UPDATE`；扫描调用时用 `FOR UPDATE SKIP LOCKED`，取不到即跳过，architecture.md 3.5）→ 条件更新 `UPDATE trd_order SET status='COMPLETED', completed_at=?now, complete_method=?, aftersale_deadline=?now + 当前 P-03 WHERE id=? AND status='SHIPPED' AND auto_confirm_paused_at IS NULL`（`AUTO_CONFIRMED` 时再加 `AND auto_confirm_at <= ?now`）→ 影响 1 行：同步调用 `OrderLifecycleListener.onCompleted`（结算记录）→ 按完成方式发布事件并写操作日志；影响 0 行：返回锁内复核结果（调用方决定报错或跳过）。其他代码不得直接把订单改为 `COMPLETED` | `BUYER_CONFIRMED` → `order.confirmed`、日志 `ORDER_CONFIRM`（买家）；`AUTO_CONFIRMED` → `order.auto_confirmed`（买家 `ORDER_AUTO_CONFIRMED`）、日志 `ORDER_CONFIRM`（系统；由 API-202 触发时说明「截止后由买家操作触发」） |
+| **自动确认暂停 / 恢复（设计澄清 RISK-07 ①）** | `TradeOrderService.pauseAutoConfirm(orderId)` / `resumeAutoConfirm(orderId)`：**只由 aftersale 调用**（aftersale 位于 trade 之上，直接向下调用，architecture.md 3.2）；调用方必须已在本事务内按全局顺序锁住订单（`FOR UPDATE`，1.2.7），并自行判定「是否为首个 / 最后一个进行中售后」 | **暂停**：`UPDATE trd_order SET auto_confirm_paused_at = ?now WHERE id = ? AND status = 'SHIPPED' AND auto_confirm_paused_at IS NULL`；影响 0 行（订单不是已发货，如发货前退款、已完成后的售后，或已暂停）即无操作，不报错。**恢复**：锁内读 `auto_confirm_at`、`auto_confirm_paused_at`；后者为空即无操作；否则 `UPDATE trd_order SET auto_confirm_at = ?(auto_confirm_at + (now − auto_confirm_paused_at)), auto_confirm_paused_at = NULL WHERE id = ? AND auto_confirm_paused_at = ?读到的值`（顺延量在 Java 中按整秒计算，`now` 取注入的 `Clock`）；不限订单状态（订单已因全额退款关闭时也清空暂停标记）。两个方法都不改订单状态；恢复后若新的 `auto_confirm_at ≤ now`，由自动确认扫描按常规处理（REQ-033 规则 3、AC3 / AC4） | 无事件；不写操作日志（暂停 / 恢复体现在售后操作自身的日志与订单详情 `is_auto_confirm_paused`、`auto_confirm_at` 上） |
 | 订单查询（供 guide / cs，service 层） | `OrderQueryService`：按买家取最近 N 笔、按买家 + 订单号取单笔（不存在与非本人同一结果）、按买家 + 店铺分页 | 返回 `OrderSummary`（4.2）或 `OrderDetail`（4.4，`GUIDE` / `MERCHANT_MASKED` 视图）；物流最新节点由 fulfillment 的 `LogisticsQueryService.latestNode` 提供 | — |
 
 ---

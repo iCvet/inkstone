@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.3 |
+| 版本 | V1.4 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
-| 依据 | PRD V1.4（含 CHG-001～CHG-004）、交互说明 V1.1（ux-spec.md 总册）、需求访谈记录、变更单 CHG-002 第 4 节、用户 2026-11-25 选型决策、用户 2026-11-26 对 Q-10～Q-13 的决策、P3 第二部分各包（database.md、api/ 15 个分册）与用户 2026-11-26 决策、技术评审记录 reviews/design-review-v0.4.md 与用户 2026-11-27 决策、设计澄清 PRE-10（test-cases.md 9.2 B 类、tasks.md R-11） |
-| 更新日期 | 2026-12-03 |
+| 依据 | PRD V1.4（含 CHG-001～CHG-004）、交互说明 V1.1（ux-spec.md 总册）、需求访谈记录、变更单 CHG-002 第 4 节、用户 2026-11-25 选型决策、用户 2026-11-26 对 Q-10～Q-13 的决策、P3 第二部分各包（database.md、api/ 15 个分册）与用户 2026-11-26 决策、技术评审记录 reviews/design-review-v0.4.md 与用户 2026-11-27 决策、设计澄清 PRE-10（test-cases.md 9.2 B 类、tasks.md R-11）、设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07） |
+| 更新日期 | 2026-12-05 |
 
 > 本文是 P3 第一部分（总体设计）的产出：技术选型、概要设计、外部能力适配、Redis 与消息队列职责、定时任务、非功能设计、部署、本地开发约定、ADR、需求覆盖和第二部分分包方案。数据库物理表结构见 `database.md`（第二部分补充），接口详情见 `api.md` 及 `api/*.md`（第二部分补充）。三份文档中的表名、枚举编码、事件类型、错误码段和接口编号段以本次定下的框架为准。
 
@@ -23,6 +23,7 @@
 | V1.1 | 2026-11-28 | CHG-003 联动（已批准，不改模块划分与依赖方向）：13.8 PM-D05 行改为「CHG-003 已批准，PRD V1.3」并登记 Q2（`shop_frozen` 生产方快照）、D5（API-070 `product_id` 定位）、D6（API-351 `shop_status`）；第 10 节需求覆盖 REQ-042、REQ-043 行补监管类消息落点（supervise 发布 4 个监管事件，PG-110 定位、PG-104）；6.7 NFR-014 落点补操作日志动作 `PRODUCT_VIOLATION_LIFT` / `SHOP_UNFREEZE` | 架构师 | CHG-003 |
 | V1.2 | 2026-12-03 | 设计澄清 PRE-10（测试工具缺口，不改模块划分与依赖方向）：6.1 真实 IP 验证归属改为 T-003，补「本机请求可携带 `X-Forwarded-For`」的说明与 `X-Test-Client-IP`；6.3 新增 Nginx JSON 访问日志（`upstream_response_time`）作为 NFR-002「服务端处理时间」的数据来源；6.6 新增 test profile 可推进时钟 `TestSupportClock`、模拟短信失败、测试辅助接口增至 10 个（API-404～406）；6.7 NFR-002 行补测量口径；7.2 nginx 行补访问日志；8.1 新增「性能统计（NFR-002）」命令；第 10 节接口数 204；风险表补 2 条并把「隧道验证」归属改为 T-003；13.5 GQ-04、13.6 D-Q2 / D-Q3 的任务归属与可推进时钟同步（tasks.md R-11） | 架构师 | 设计澄清 PRE-10 |
 | V1.3 | 2026-12-03 | CHG-004 联动（已批准，PRD V1.4；**不改模块划分、依赖方向与技术栈**，不新增表与接口）：(1) 项 14：3.2 新增「完成订单的唯一入口」`TradeOrderService.completeReceipt`（fulfillment 扫描向下调用），3.3 trade / fulfillment 职责、3.5 自动确认收货行、3.8 并发行同步；(2) 项 4：3.6「版本锁定与评测」写明 `manifest.yaml` private / public 标注与 REQ-021-AC2 比对基线，第 4 节目录注释同步；(3) 项 5、6：3.6 第 4 步补 P-13 整体截止计时器、正文 500 字目标与 `max_tokens` / `finish_reason`；(4) 项 8、9：3.6 第 3 步推荐改为条件硬过滤 + 只放宽预算、追问旧价服务端固定回复；(5) 项 7：评测目录 `judge.ts` 注释补金额与字数口径；(6) 第 10 节 REQ-019、REQ-025、REQ-033 行，风险表补 2 条，新增 13.10 登记 CHG-004 设计口径 | 架构师 | CHG-004 |
+| V1.4 | 2026-12-05 | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07；**不改模块划分、依赖方向、表与接口数量**）：(1) 2.1 Flyway 版本列更正为随 Boot（12.4.0），RabbitMQ / Redis 行改为已锁定标签，新增 2.1.1 已锁定版本表；运行时行备注重新生成锁文件需 npm ≥ 11.21；反向代理行去掉 `/ws`；(2) 3.1、第 4 节、8.1 统一 WebSocket 只在 `/api/v1/{端}/ws`，Vite 不再代理 `/ws`，登记 `INKSTONE_DEV_PROXY_TARGET`；(3) 3.2 / 3.3 / 3.5 自动确认暂停 / 恢复由 trade 的 `TradeOrderService.pauseAutoConfirm / resumeAutoConfirm` 承担、aftersale 直接调用（RISK-07 ①，tasks.md R-16）；(4) 3.4 文件存储根目录定名 `inkstone.storage.root` ← `INKSTONE_FILE_ROOT`，dev 由应用输出 `/files/pub/**`；(5) 6.1 Cookie Path 表述更正、`Origin` 校验口径与按 profile 的允许清单（含 dev 5173～5175）、`/healthz` 与转发头、GQ-04 验证结论（取得真实 IP，兜底不需要）；(6) 6.3 访问日志附加字段与 `request_id` 贯通（`X-Request-Id`）；(7) 6.4 网关生成的 41301 / 50301 与结构化 data 引用；(8) 6.5 环境变量全量清单与 dev 缺省口令约定；(9) 7.2 / 7.3 / 8.1 演示环境启动前先构建、健康检查与镜像标签；(10) 13.5 GQ-04 行、新增 13.11 登记 | 架构师 | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07） |
 
 ---
 
@@ -58,10 +59,10 @@
 | 后端语言 | Java（Eclipse Temurin） | 21 LTS | 本机 JAVA_HOME 即 21；LTS、虚拟线程适合导购流式长连接 | Java 25 LTS |
 | 后端框架 | Spring Boot（Spring MVC + 虚拟线程） | 4.1.x | 当前主流稳定线（4.0 将于 2026-12-31 停止开源支持，3.5 已于 2026-06-30 停止） | Spring Boot 4.0.x |
 | 数据访问 | MyBatis-Plus（`mybatis-plus-spring-boot4-starter`） | 3.5.18.x | 状态机条件更新、行锁 SQL 直观可控 | Spring Data JPA、jOOQ |
-| 数据库迁移 | Flyway | 11.x（随 Boot 管理） | 版本化 SQL 迁移 | Liquibase |
+| 数据库迁移 | Flyway | 随 Boot 管理（Boot 4.1.3 管理的是 12.4.0；V1.4 更正，原写「11.x」） | 版本化 SQL 迁移 | Liquibase |
 | 数据库 | MySQL | 8.4 LTS | 业务状态唯一来源；CHECK 强制执行；utf8mb4 支持扩展区汉字 | PostgreSQL 17 |
-| 缓存 / 限流 / 会话缓存 / 在线状态 / 跨实例推送 | Redis（Spring Data Redis + Lettuce） | 8.x 当前稳定版（`redis:8-alpine`，T-001 锁定到具体次版本与补丁标签，如 `redis:8.y.z-alpine`） | 用户决定引入并指定 8.x（Q-10）；只放可丢失、可重建的数据（3.9） | Redis 7.4（已临近维护期末，不选）、Valkey 8 |
-| 消息队列 | RabbitMQ（Spring AMQP，`spring-boot-starter-amqp`） | 4.x 当前社区支持的次版本（预计 4.3.x，`rabbitmq:4-management`）；Spring AMQP 4.1.x（随 Boot 管理） | 用户决定引入；单容器轻量、Boot 官方自动配置、仲裁队列 + 发布确认 + 死信开箱即用（2.2（9）） | Apache RocketMQ 5.3、Apache Kafka 4.x |
+| 缓存 / 限流 / 会话缓存 / 在线状态 / 跨实例推送 | Redis（Spring Data Redis + Lettuce） | 8.x 当前稳定版（T-001 锁定 `redis:8.12.0-alpine`，见 2.1.1） | 用户决定引入并指定 8.x（Q-10）；只放可丢失、可重建的数据（3.9） | Redis 7.4（已临近维护期末，不选）、Valkey 8 |
+| 消息队列 | RabbitMQ（Spring AMQP，`spring-boot-starter-amqp`） | 4.x 当前社区支持的次版本（T-001 锁定 `rabbitmq:4.4.1-management`，见 2.1.1）；Spring AMQP 4.1.x（随 Boot 管理） | 用户决定引入；单容器轻量、Boot 官方自动配置、仲裁队列 + 发布确认 + 死信开箱即用（2.2（9）） | Apache RocketMQ 5.3、Apache Kafka 4.x |
 | 可靠投递 | 事务外发表（Outbox）+ 至少一次投递 + 消费幂等 | — | 业务事务与事件同库同事务提交，MQ 不可用时不丢事件（ADR-015） | 直接发送、RabbitMQ 事务 |
 | 定时处理 | 截止时刻字段 + 5 秒轮询扫描 + 条件更新（`SKIP LOCKED`，多实例安全） | 随 Boot | 截止时刻以数据库为准、重启不丢；不使用延迟消息（ADR-004） | RabbitMQ 延迟消息、Quartz、XXL-Job |
 | 实时通道 | WebSocket（推送，跨实例经 Redis Pub/Sub）+ SSE（导购流式） | 随 Boot | 命令走 REST、推送走 WS、流式回答走 SSE（ADR-007） | STOMP、轮询 |
@@ -82,9 +83,24 @@
 | 前端测试 | Vitest + @vue/test-utils | 4.x / 2.4.x | 与 Vite 同源 | Jest |
 | 接口 / E2E / 导购评测 | Playwright（TypeScript） | 1.5x 最新 | `tests/` 统一一种语言 | pytest |
 | 代码规范 | Spotless（palantir-java-format）；ESLint 9 + eslint-plugin-vue + Prettier 3 + vue-tsc | 最新稳定 | 格式与静态检查自动化 | Checkstyle |
-| 运行时 | Node.js 22 LTS（≥ 22.12）+ npm workspaces | 本机 22.14 / npm 11.3 | 本机已有 | Node 24 LTS |
-| 反向代理 | Nginx | 1.28.x stable | 静态资源、`/api` `/ws` 代理、SSE 关闭缓冲 | Caddy |
+| 运行时 | Node.js 22 LTS（≥ 22.12）+ npm workspaces | 本机 22.14 / npm 11.3（日常 `npm ci` 可用；**重新生成 `package-lock.json` 需 npm ≥ 11.21**，如 `npx npm@11.21.3 install --package-lock-only`，npm 11.3 解析 Vitest 4.1 有缺陷，CR-T-002） | 本机已有 | Node 24 LTS |
+| 反向代理 | Nginx | 1.28.x stable | 静态资源、`/api/v1/` 代理（含 SSE 与 WebSocket 升级，WebSocket 在 `/api/v1/{端}/ws`，不另设 `/ws`）、SSE 关闭缓冲 | Caddy |
 | 演示 / 测试环境 | 本机 Windows 11 + Docker Desktop（WSL2）+ Docker Compose v2 + cpolar 内网穿透（Q-03 选 C） | Docker Desktop 最新稳定版 | 零费用；cpolar 已安装并作为 Windows 服务运行（ADR-013） | 香港地域云主机（原方案 A）、内地云主机 + ICP 备案（原方案 B） |
+
+### 2.1.1 已锁定的具体版本（T-001～T-003 实测，V1.4 登记）
+> 上表为系列约束，本表为当前实际锁定值；补丁升级随依赖维护进行并同步本表，跨次版本 / 大版本按 2.1 引言走设计澄清。镜像标签在 `deploy/docker-compose.dev.yml`、`deploy/docker-compose.yml` 与 Testcontainers 中保持一致（`ContainerImagesTest` 校验）。
+
+| 对象 | 锁定值 | 位置 |
+|---|---|---|
+| Spring Boot（父 POM） | 4.1.3 | `backend/pom.xml` |
+| Flyway | 12.4.0（随 Boot 4.1.3） | 同上（不单独声明版本） |
+| MyBatis-Plus / springdoc-openapi / ArchUnit | 3.5.18.1 / 3.1.1 / 1.4.2 | `backend/pom.xml` `<properties>` |
+| MySQL 镜像 | `mysql:8.4.13` | Compose（dev、demo / test）、Testcontainers |
+| Redis 镜像 | `redis:8.12.0-alpine` | 同上 |
+| RabbitMQ 镜像 | `rabbitmq:4.4.1-management` | 同上 |
+| Nginx 基础镜像 | `nginx:1.28.3-alpine` | `deploy/nginx/Dockerfile` |
+| 应用基础镜像 | `eclipse-temurin:21.0.13.1_2-jre-alpine` | `deploy/app/Dockerfile` |
+| 前端主要依赖 | vue 3.5.47、vue-router 4.6.5、pinia 3.0.4、element-plus 2.14.9、vite 8.4.1、typescript 5.9.3、vitest 4.1.12、@vue/test-utils 2.4.11、eslint 9.39.5、prettier 3.10.2 | `frontend/package-lock.json` |
 
 ### 2.2 候选方案对比
 评分：高 / 中 / 低（学习成本一列「低」为好）。（1）～（8）为 V0.1 的对比，用户已确认结论；（9）（10）为 V0.2 按用户决策补充。
@@ -194,7 +210,7 @@ flowchart LR
     App --> AliGw["支付宝沙箱网关"]
     App --- Mock["进程内模拟适配器<br/>模拟支付 · 模拟物流 · 模拟短信"]
 ```
-- 买家端网页、商家后台、运营后台是三个独立构建的前端应用，同域不同路径：`/`、`/merchant/`、`/ops/`；接口在 `/api/v1/`，实时通道在 `/ws/`。
+- 买家端网页、商家后台、运营后台是三个独立构建的前端应用，同域不同路径：`/`、`/merchant/`、`/ops/`；接口在 `/api/v1/`，实时通道（WebSocket）在各端前缀下的 `/api/v1/buyer/ws`、`/api/v1/merchant/ws`（3.7、api.md 1.2；V1.4 更正，原写 `/ws/`）。
 - 对外只暴露 Nginx（经 cpolar）；MySQL、Redis、RabbitMQ 只在 Docker 内部网络可达（RabbitMQ 管理界面只绑定本机 127.0.0.1）。
 - Windows 客户端只是壳，加载穿透地址上的买家端（C-04）。
 
@@ -244,7 +260,7 @@ guide → cs → supervise → settlement → aftersale → fulfillment → paym
   - `trade.OrderPaymentGuard`（取消前向通道确认、取消后使支付单失效）由 payment 实现；
   - `trade.OrderLifecycleListener`（订单完成、关闭）由 settlement 实现：完成时同步生成结算记录、关闭时结算记录转「已取消」（ux-spec 4.2 准备 2）；
   - `payment.RefundResultListener`（退款成功 / 失败）由 aftersale 与 payment 内的异常退回实现；
-  - `aftersale.AftersaleLifecycleListener`（售后进入 / 离开进行中、退款成功）**只由 settlement 实现**（冲减、重新判断可结算）；暂停 / 恢复自动确认计时属于 trade / fulfillment 的能力，由 aftersale 在同一事务内**直接调用下层 service**（`FulfillmentAutoConfirmService.pause / resume`），不经监听端口（TL-A03）；
+  - `aftersale.AftersaleLifecycleListener`（售后进入 / 离开进行中、退款成功）**只由 settlement 实现**（冲减、重新判断可结算）；暂停 / 恢复自动确认计时属于 **trade** 的能力（字段 `auto_confirm_paused_at` / `auto_confirm_at` 在 trade 所有的 `trd_order` 上，与完成订单的条件更新同处一个模块），由 aftersale 在同一事务内**直接调用下层 service** `TradeOrderService.pauseAutoConfirm(orderId)` / `resumeAutoConfirm(orderId)`，不经监听端口、不经 fulfillment（TL-A03；V1.4 设计澄清 RISK-07 ①：原写 `FulfillmentAutoConfirmService.pause / resume`，与 api/fulfillment.md 第 6 节、5.4 时序图不一致，统一为 trade，见 api/trade.md 第 6 节）；
   - `product.ProductLifecycleListener`（商品删除、上下架、状态变化）由 culture（删除时档案版本转已作废 / 已失效）与 knowledge（刷新可见来源快照）实现；`shop.ShopLifecycleListener`（冻结 / 解冻）由 knowledge 实现；
   - `culture.CultureContentListener`（档案审核通过 / 下线 / 失效、条目发布 / 修订稿发布 / 下线 / 重新发布）由 knowledge 实现：同一事务为新可见版本写待生成片段与 `kb.chunks.created` 事件，提交后经 Redis Pub/Sub 广播刷新（api/culture.md 1）；
   - **完成订单的唯一入口**（CHG-004 项 14）：「已发货 → 已完成」只经 trade 的 `TradeOrderService.completeReceipt(orderId, method)`（一个条件更新 + 同步 `OrderLifecycleListener.onCompleted` + 按完成方式发布事件与写日志）；买家确认收货（API-202，含截止后按「系统自动确认」完成）在 trade 内调用，fulfillment 的自动确认扫描只取到期 ID 后**向下调用**该方法（符合依赖方向，不需要新端口）。
@@ -273,7 +289,7 @@ guide → cs → supervise → settlement → aftersale → fulfillment → paym
 | knowledge | 知识库可见性规则、切片与向量生成（消费向量事件）、内存索引、混合检索、来源解析（含历史来源的「已更新 / 已下线」判断） | REQ-014、REQ-018 | culture |
 | catalog | 买家端只读浏览：首页模块、类目列表、商品详情（含文化故事，只取可见的生效档案）、搜索与筛选、店铺主页、知识条目详情与文化知识浏览 | REQ-004、REQ-005、REQ-006、REQ-007、REQ-013（规则 3）、REQ-014（规则 4）、REQ-015 | knowledge、culture、product、shop |
 | cart | 购物车项、实时状态与价格变化 | REQ-025 | catalog、product |
-| trade | 确认订单会话（防重令牌）、提交订单与拆单、订单状态机、取消（买家 / 系统）、买家订单查询、确认收货与**完成订单统一方法** `completeReceipt`（含截止后按系统自动确认完成，CHG-004） | REQ-010、REQ-026、REQ-027、REQ-029、REQ-030、REQ-033 | cart、product、account |
+| trade | 确认订单会话（防重令牌）、提交订单与拆单、订单状态机、取消（买家 / 系统）、买家订单查询、确认收货与**完成订单统一方法** `completeReceipt`（含截止后按系统自动确认完成，CHG-004）；自动确认计时的暂停 / 恢复 `pauseAutoConfirm` / `resumeAutoConfirm`（供 aftersale 调用，V1.4） | REQ-010、REQ-026、REQ-027、REQ-029、REQ-030、REQ-033 | cart、product、account |
 | payment | 支付单与有效性、发起支付、支付结果处理（通知 / 主动查询）、取消前确认、异常款项退回单、原路退款执行（消费退款事件）与重试；模拟支付通道的通道侧状态（Redis） | REQ-028、REQ-046、REQ-027（合并支付）、REQ-035（规则 6） | trade |
 | fulfillment | 商家订单列表与详情、发货、修改物流、物流轨迹、自动确认收货（到期扫描，调用 trade 的 `completeReceipt` 完成，CHG-004） | REQ-031、REQ-032、REQ-033（自动确认） | payment、trade |
 | aftersale | 售后申请（原因矩阵、金额与件数校验、P-17）、撤销、商家处理、退货物流、超时自动处理、退款联动（订单、库存）；**运营「退款异常」列表、详情与重新发起**（编号属 G08 API-235～237，因需同时读售后与异常款项退回而由位于 payment 之上的 aftersale 实现，退回单经 payment service 读写） | REQ-034、REQ-035 | fulfillment、payment、trade、product |
@@ -297,7 +313,7 @@ guide → cs → supervise → settlement → aftersale → fulfillment → paym
 | 物流轨迹 | `LogisticsTrackingPort`：`register`、`query` | `MockLogisticsTracker`：发货时按节点间隔预生成 5 个节点（计划时刻），查询只返回计划时刻 ≤ 当前时刻的节点；改单号时重新生成 | 真实物流查询服务，结果写入同一张轨迹表作缓存 | `inkstone.logistics.provider=mock`、`inkstone.logistics.mock.node-interval=PT2M`（演示环境 ≤ 5 秒，ux-spec 4.2 准备 1） | 查询失败：「物流信息暂时无法获取」，快递公司和运单号照常显示 |
 | 短信 | `SmsPort`：`sendVerifyCode` | `MockSmsSender`：响应中返回 `demo_code` 供页面显示「演示验证码：XXXXXX」 | 真实短信服务 | `inkstone.sms.provider=mock`；为 mock 时商家后台禁用验证码登录（REQ-002 规则 1、AC5） | 发送失败：提示重试，不计当日次数 |
 | 大模型 | `ChatModelPort`：`complete`（JSON）、`stream`；`EmbeddingPort`：`embed` | `OpenAiCompatibleChatModel`、`OpenAiCompatibleEmbedding`（指向百炼）；测试用 `FakeChatModel` | 换供应商只改 base-url、model、api-key | `inkstone.llm.*`（模型、单价、超时） | 不可用 / 超时 / 达预算：「导购暂时繁忙，请稍后重试」 |
-| 文件存储 | `StoragePort`：`put`、`openStream`、`delete`、`publicUrl` | `LocalDiskStorage`：公开文件 → Nginx `/files/`；私有文件 → 应用鉴权接口 | 对象存储 | `inkstone.storage.provider=local`、`inkstone.storage.root` | 上传失败：单张提示原因 |
+| 文件存储 | `StoragePort`：`put`、`openStream`、`delete`、`publicUrl` | `LocalDiskStorage`：根目录下分 `public/`（公开文件，URL `/files/pub/<相对路径>`，demo / test 由 Nginx 直出；**dev 无 Nginx，由应用在 dev profile 下把 `/files/pub/**` 映射到 `public/` 只读输出**，经 Vite `/files` 代理访问）与 `private/`（私有文件，只经应用鉴权接口）（V1.4） | 对象存储 | `inkstone.storage.provider=local`；`inkstone.storage.root` ← 环境变量 `INKSTONE_FILE_ROOT`（demo / test 由 Compose 固定为 `/data/files`，即 files 卷；dev 缺省 `./data/files`，相对 `backend/`，不入库）（V1.4 定名） | 上传失败：单张提示原因 |
 
 - 资金模式（持牌分账）切换不在替换范围（NFR-010、C-06）。
 - 支付宝沙箱的应用私钥、支付宝公钥只从环境变量 / 挂载文件读取（REQ-046 规则 7）。
@@ -330,7 +346,7 @@ guide → cs → supervise → settlement → aftersale → fulfillment → paym
 
 - **不需要任务的到期**：物流节点按计划时刻读时过滤；客服会话 P-16「进行中」按最后消息时间读时计算；售后申请截止、支付按钮可用性在请求时按截止时刻判定。
 - **在线状态清理**不再由扫描器做：Redis 中的连接记录带 60 秒过期时间，心跳续期，自然过期即离线（3.7）。
-- **自动确认暂停**：订单出现进行中售后时记 `auto_confirm_paused_at`；最后一个进行中售后结束时 `auto_confirm_at += now − paused_at` 并清空（REQ-033 规则 3）。
+- **自动确认暂停**：订单出现进行中售后时记 `auto_confirm_paused_at`；最后一个进行中售后结束时 `auto_confirm_at += now − paused_at` 并清空（REQ-033 规则 3）。两者都由 aftersale 在其事务内（已锁订单）调用 trade 的 `TradeOrderService.pauseAutoConfirm / resumeAutoConfirm` 完成（3.2，V1.4）；本扫描任务只读这两个字段。
 - 数据库备份由 Windows 任务计划程序执行（第 7 节），不由应用调度。
 
 ### 3.6 AI 导购设计（REQ-014、REQ-016～REQ-023）
@@ -535,7 +551,7 @@ inkstone-mall/
 ├── deploy/                                 # 部署（运维工程师在 P7 完善）
 │   ├── docker-compose.dev.yml              # 本地开发依赖：MySQL 3307、Redis 6380、RabbitMQ 5673 / 管理 15673
 │   ├── docker-compose.yml                  # 演示 / 测试环境：nginx（本机 8088）+ app + mysql + redis + rabbitmq
-│   ├── nginx/                              # 站点配置（/api、/ws、SSE 关闭缓冲、/files、X-Forwarded-Proto）
+│   ├── nginx/                              # 站点配置（/api/v1/ 含 SSE 与 /api/v1/{端}/ws 升级、/files/pub/、网关统一错误 JSON、/healthz、X-Forwarded-Proto）
 │   ├── mysql/                              # my.cnf（utf8mb4、+08:00 时区）
 │   ├── redis/                              # redis.conf（无持久化、maxmemory、密码）
 │   ├── rabbitmq/                           # rabbitmq.conf、enabled_plugins、虚拟主机与账号初始化
@@ -747,7 +763,7 @@ sequenceDiagram
 
 ### 6.1 安全
 **认证与会话**（NFR-006、REQ-001/002/044，ADR-006；Q-08 已确认）：
-- 服务端会话 + HttpOnly Cookie。三端 Cookie 分开：`INK_B_SID`（买家）、`INK_M_SID`（商家）、`INK_O_SID`（运营），另有游客键 `INK_GUEST`（会话 Cookie）。均为 `Secure; HttpOnly; SameSite=Lax; Path=/`。
+- 服务端会话 + HttpOnly Cookie。三端 Cookie 分开：`INK_B_SID`（买家）、`INK_M_SID`（商家）、`INK_O_SID`（运营），另有游客键 `INK_GUEST`（会话 Cookie）。均为 `Secure; HttpOnly; SameSite=Lax`，Path 收窄到各端接口前缀（见下文「同源三端的缓解」与 api.md 1.2；V1.4 更正此处原写的 `Path=/`）。
 - 会话以数据库 `acc_session` 为准，只存令牌 SHA-256 摘要；Redis 缓存会话行 ≤ 60 秒，退出登录同时删库与删缓存。
 
   | 端 | 空闲超时 | 绝对时长 | Cookie |
@@ -771,13 +787,26 @@ sequenceDiagram
 
 **传输与 Web 安全**：对外 HTTPS 由 cpolar 隧道边缘终止，经隧道到本机 Nginx（HTTP，本机回环）；Nginx 向应用传 `X-Forwarded-Proto: https`，应用按此生成回调地址与安全 Cookie。**演示与验收一律通过穿透地址访问**（同一来源，满足 NFR-006）；`http://localhost:8088` 只供本机排障。CSRF：`SameSite=Lax` + 写操作只接受 JSON（或 multipart）+ 校验 `Origin` 属于允许来源（穿透地址、本机地址）。支付通知只接受验签通过的请求。MySQL、Redis、RabbitMQ 不映射到本机端口（演示 / 测试环境），RabbitMQ 管理界面只绑定 `127.0.0.1:15672`。
 
+**`Origin` 校验口径**（V1.4 定稿，CR-T-002 问题 7 / RISK-10 ③；实现见 T-011 / T-012 的 `common/security`）：
+- **适用范围**：`/api/v1/buyer/**`、`/api/v1/merchant/**`、`/api/v1/ops/**` 下的写方法（POST / PUT / PATCH / DELETE），含文件上传；`/api/v1/callbacks/**`（无 Cookie，靠验签）与 `/api/v1/test-support/**`（靠令牌，仅 test）不校验。
+- **判定**：请求带 `Origin` 时，按「协议 + 主机 + 端口」精确比对允许清单，不在清单内 → 40301；不带 `Origin` 时改看 `Referer` 的来源，同样比对；**二者都没有时放行**（浏览器对写请求总会带 `Origin`，缺失的只有 curl / Playwright 请求上下文等非浏览器客户端，此时没有可被冒用的浏览器 Cookie 场景，`SameSite=Lax` 仍是主防线）。`Origin: null` 视为不在清单内。
+- **允许清单**（技术配置 `inkstone.security.allowed-origins`，按 profile 组成，不经环境变量逐项配置）：
+
+  | profile | 允许来源 |
+  |---|---|
+  | `dev` | `http://localhost:5173`、`http://localhost:5174`、`http://localhost:5175`（Vite 三端；代理不改写 `Origin`）及对应 `http://127.0.0.1:<端口>`；`http://localhost:8080`（直连后端调试） |
+  | `test` / `demo` | `INKSTONE_PUBLIC_BASE_URL`（穿透地址）；`http://localhost:8088`、`http://127.0.0.1:8088`（本机排障，端口固定取 8088，与 `INKSTONE_HTTP_PORT` 缺省一致） |
+- 被拒请求记 WARN（含 `Origin`、路径，不含 Cookie）。
+
 **同源三端的缓解**（TL-A11，用户 2026-11-27 决策「接受并缓解」，风险 RISK-04）：三端同域不同路径，任一端的 XSS 都可能以同源身份调用其他端接口。缓解措施：
 - **CSP**（Nginx 统一下发）：`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self' https://openapi-sandbox.dl.alipaydev.com`（支付宝沙箱页面支付以表单提交到沙箱网关），另加 `X-Content-Type-Options: nosniff`、`Referrer-Policy: same-origin`。
 - **Cookie Path 收窄**：`INK_B_SID` / `INK_GUEST` → `/api/v1/buyer`，`INK_M_SID` → `/api/v1/merchant`，`INK_O_SID` → `/api/v1/ops`；WebSocket 端点随之放在各端前缀下（api.md 1.2）。
 - **Nginx 只代理必要路径**：静态 `/`、`/merchant/`、`/ops/`、`/downloads/`、公开文件 `/files/pub/`；反向代理 `/api/v1/`（含 SSE 与 WebSocket 升级）；其余（`/actuator`、`/swagger-ui`、`/v3/api-docs`、`/files/` 下的私有目录）一律 404。**springdoc 只在 dev profile 开启**。
+- **`/healthz`**（V1.4 登记，T-003）：Nginx 自身的存活探针，**仅供 nginx 容器内健康检查**，按原始 TCP 对端（`$realip_remote_addr`）只接受 `127.0.0.1`，不受 `X-Forwarded-For` 影响；外部访问一律 404、不记访问日志。它不代理到应用，不改变上面的对外路径白名单。
+- **转发头**：Nginx 向应用只传 `X-Real-IP`、`X-Forwarded-Proto: https`、`X-Request-Id`（6.3），并把客户端自带的 `X-Forwarded-For`、`Forwarded`、`X-Forwarded-Host`、`X-Forwarded-Port`、`X-Forwarded-Prefix` 置空（CR-T-003 问题 3）；应用只信任这几个由 Nginx 设置的头。
 - 迁移云主机或购买固定域名时，再把三端拆成子域名（`www.` / `merchant.` / `ops.`），届时 Cookie 按子域名隔离。
 
-**客户端真实 IP**（TL-A12）：Nginx 配置 `set_real_ip_from`（cpolar 本地客户端与 Docker 网关地址）+ `real_ip_header X-Forwarded-For` + `real_ip_recursive on`，向应用只传 `X-Real-IP $remote_addr`；应用**只信任来自 Nginx 的 `X-Real-IP`**，忽略客户端自带的 `X-Forwarded-For`，防止伪造绕过限流。**T-003**（演示 / 测试环境容器化与 cpolar，运维）用两台设备验证（V1.2 起归属更正，原写 T-001）；取不到真实 IP 时按 GQ-04 把每 IP 上限配置为与全站一致。
+**客户端真实 IP**（TL-A12）：Nginx 配置 `set_real_ip_from`（cpolar 本地客户端与 Docker 网关地址）+ `real_ip_header X-Forwarded-For` + `real_ip_recursive on`，向应用只传 `X-Real-IP $remote_addr`；应用**只信任来自 Nginx 的 `X-Real-IP`**，忽略客户端自带的 `X-Forwarded-For`，防止伪造绕过限流。**T-003**（演示 / 测试环境容器化与 cpolar，运维）用两台设备验证（V1.2 起归属更正，原写 T-001）。**验证结论（2026-12-05，CR-T-003 补录，V1.4 收敛）**：cpolar 把真实来源 IP **追加在 `X-Forwarded-For` 最右侧**，客户端伪造的 `X-Forwarded-For` / `X-Real-IP` 不被采信，两台设备（宽带、手机移动数据）均取到真实公网 IP。因此每 IP 限流（通用 42901、导购 15001）按真实 IP 生效，**不需要**「每 IP 上限 = 全站上限」的兜底配置，REQ-016-AC9 可经穿透地址验收。若日后更换隧道服务或 cpolar 改变行为，须重做 deployment.md 第 10 节验证；验证不通过时按该节第 9 步处置并走设计澄清。
 - **注意**（PRE-10）：cpolar 本地客户端与本机其他进程到 `localhost:8088` 的连接来源相同（Docker 网关），都在 `set_real_ip_from` 内，因此**从演示机本机发出的请求**所带的 `X-Forwarded-For` 会被 Nginx 采信；经穿透地址的公网请求由 cpolar 追加真实来源，`real_ip_recursive` 取最右侧不受信地址，不受客户端伪造影响（T-003 同时验证 cpolar 对 `X-Forwarded-For` 的追加行为）。本机即受信环境，可以接受；但「伪造 `X-Forwarded-For` 不能绕过限流」类用例（TC-235）必须经穿透地址执行。
 - **测试环境构造多来源 IP**（PRE-10）：不依赖上述 Nginx 行为，使用测试请求头 `X-Test-Client-IP`——仅 `test` profile、且同一请求带有效 `X-Test-Support-Token` 时，`common/web` 的客户端 IP 解析器以它为客户端 IP（api/system.md 第 1 节）；`dev` / `demo` 一律忽略。
 
@@ -798,7 +827,9 @@ sequenceDiagram
 - 后端日志（Logback）：控制台 + 滚动文件（按天，保留 30 天）；每行带 `request_id`、端、账号 ID；消费者日志带 `event_id`。
 - 级别：ERROR 未预期异常、外部调用最终失败、消息进入死信；WARN 越权尝试、验签失败、限流触发、Redis / MQ 连接失败并切换降级；INFO 关键状态变更、外部调用摘要、扫描批次结果、事件投递积压摘要；DEBUG 仅开发环境。
 - 审计：关键操作写 `sys_operation_log`（NFR-014），在对象详情页展示。
-- **Nginx 访问日志**（PRE-10，NFR-002 数据来源）：`log_format` 使用 JSON 行（`escape=json`），字段 `time`（`$time_iso8601`）、`method`、`uri`（`$uri`，不含查询串）、`status`、`request_time`、`upstream_response_time`、`body_bytes_sent`、`client_ip`（`$remote_addr`，即经 real_ip 处理后的地址）；输出到容器标准输出（`docker compose logs nginx` 查看，Docker 日志按 `max-size: 20m`、`max-file: 5` 轮转）。**NFR-002「服务端处理时间」= `upstream_response_time`**（Nginx 向应用发出请求到收完响应，含应用全部处理、不含客户端网络与穿透隧道）；按「方法 + 路径模板」统计 P95，统计对象：提交订单 API-197、支付结果处理 API-232（模拟支付成功，内含支付结果统一处理）、发货 API-253、确认收货 API-202、申请售后 API-271。应用自身不再另记请求耗时（避免两个口径）。
+- **Nginx 访问日志**（PRE-10，NFR-002 数据来源）：`log_format` 使用 JSON 行（`escape=json`），字段 `time`（`$time_iso8601`）、`method`、`uri`（`$uri`，不含查询串）、`status`、`request_time`、`upstream_response_time`、`body_bytes_sent`、`client_ip`（`$remote_addr`，即经 real_ip 处理后的地址）；输出到容器标准输出（`docker compose logs nginx` 查看，Docker 日志按 `max-size: 20m`、`max-file: 5` 轮转）。
+  - **附加字段**（V1.4 登记，T-003 已实现前 4 个；只增不减，前 8 个字段名与取值不变，`tests/perf` 解析不受影响）：`peer_ip`（`$realip_remote_addr`，实际 TCP 对端：cpolar 本地客户端或 Docker 网关）、`xff`（收到的原始 `X-Forwarded-For`）、`host`（`$host`）、`user_agent`（`$http_user_agent`）——用于真实 IP 与伪造验证排障（GQ-04、TC-235）；**`request_id`（`$request_id`，32 位十六进制，V1.4 新增）**。`xff`、`user_agent` 属个人信息范畴：只存在于 Docker 日志（随 20MB × 5 轮转自然淘汰），不导出、不入库、不随备份保存；测试报告引用时按 CR-T-003 补录的方式只保留 IP 前两段。
+  - **请求 ID 贯通**（V1.4）：Nginx 对 `/api/v1/` 代理请求以 `proxy_set_header X-Request-Id $request_id` 覆盖客户端同名头；应用 `RequestIdFilter` 收到**格式为 32 位小写十六进制**的 `X-Request-Id` 时沿用它作为本次请求 ID（写入 MDC 与响应 `request_id`），否则（dev 直连、格式不符）自行生成 UUID。于是 demo / test 环境中同一请求在 Nginx 访问日志、应用日志与响应体中的 `request_id` 相同；网关自己生成的 41301 / 50301 响应（6.4）也用同一 `$request_id`，可在访问日志中检索。`request_id` 对前端是不透明字符串（dev 为 UUID、demo / test 为 32 位十六进制），不得解析其格式。**NFR-002「服务端处理时间」= `upstream_response_time`**（Nginx 向应用发出请求到收完响应，含应用全部处理、不含客户端网络与穿透隧道）；按「方法 + 路径模板」统计 P95，统计对象：提交订单 API-197、支付结果处理 API-232（模拟支付成功，内含支付结果统一处理）、发货 API-253、确认收货 API-202、申请售后 API-271。应用自身不再另记请求耗时（避免两个口径）。
 - 监控：Spring Boot Actuator `health`（数据库为必需项；Redis、RabbitMQ 作为信息项，不可用时整体仍为可用）；事务外发表「待投递」积压数与最早事件时间纳入健康详情；RabbitMQ 管理界面查看队列与死信。
 
 ### 6.4 异常处理与错误码策略
@@ -806,6 +837,12 @@ sequenceDiagram
 - 业务异常 `BizException(ErrorCode, 参数)`；**用户看到的文案由错误码映射**；测试按错误码判定（CHG-002 要点 0-1）。
 - 未预期异常：50000，不暴露堆栈。
 - 外部依赖失败：返回该模块的「外部服务不可用」类错误码，只影响相关功能（NFR-013）。Redis / RabbitMQ 失败**不向用户报错**，按 3.9.1 降级。
+- **结构化 `data`、字段级 `errors`、框架异常的映射**（40001 / 40002 / 405 等）以 api.md 1.4、2.2、2.5 为准（V1.4 定稿）；`BizException` 的 Java 结构见 coding-standards.md 4.1。
+- **网关生成的错误响应**（V1.4 登记，T-003 已实现）：对 `/api/v1/` 路径，应用收不到请求或无法响应时由 Nginx 直接返回统一结构（api.md 1.4 字段齐全，`data: null`，`request_id` = Nginx `$request_id`，`server_time` = `$time_iso8601`，带安全头）：
+  - 请求体超过 110MB（`client_max_body_size`）→ **HTTP 413 + 41301**「文件过大」；
+  - 应用不可达（502）或响应超时（504）→ **HTTP 503 + 50301**「服务暂不可用，请稍后重试」（如穿透地址变化后重建 app 的约 30 秒）。
+  
+  Nginx 不开启 `proxy_intercept_errors`：应用自己返回的 4xx / 5xx（含应用的 50301）原样透传。非 `/api/v1/` 路径（静态页面）保持 Nginx 默认页面，不需要统一结构。前端对这两种码的处理与应用返回的同码完全相同。
 
 ### 6.5 配置管理
 - Spring Profile：`dev`（本地开发）、`test`（测试环境）、`demo`（演示环境）。
@@ -813,6 +850,35 @@ sequenceDiagram
 - **公网地址**：`INKSTONE_PUBLIC_BASE_URL`（穿透地址，如 `https://xxxx.cpolar.top`）唯一一处配置，用于支付宝 `notify_url` / `return_url`、允许来源、下载页链接、客户端版本信息中的下载地址（第 7.4 节）。
 - 测试和演示环境允许把时长参数调到分钟级（C-07）；物流节点间隔演示环境 ≤ 5 秒。
 - P-18：演示环境 ¥200 / 月、测试环境 ¥100 / 月（Q-01 已确认）。
+- **环境变量清单**（V1.4 补登，CR-T-001 / CR-T-002 / CR-T-003；命名统一 `INKSTONE_` 前缀。新增变量须同时登记到本表与 `deploy/.env.example`（demo / test 用）或 `backend/config/application-local.example.yml`（dev 用），走设计澄清）。「demo / test」列：**填** = 在 `deploy/.env.<环境>` 中填写；**固定** = 由 `deploy/docker-compose.yml` 写死，不在 env 文件填写；**—** = 不使用。「dev」列给出缺省值，缺省口令的约定见本节末。
+
+  | 变量 | 用途 | dev | demo / test |
+  |---|---|---|---|
+  | `COMPOSE_PROJECT_NAME` | Compose 项目名（`inkstone-demo` / `inkstone-test`），决定卷与网络前缀；须与命令行 `-p` 一致 | — | 填 |
+  | `INKSTONE_PROFILE` | 应用 Spring profile（`demo` / `test`） | —（dev 用 `-Dspring-boot.run.profiles=dev`） | 填（必填） |
+  | `INKSTONE_VERSION` | app / nginx 镜像标签 = 版本号（与 `backend/pom.xml` `<version>` 一致；回滚时改回上一版本） | — | 填（必填） |
+  | `INKSTONE_PUBLIC_BASE_URL` | 穿透地址：回调地址、允许来源、下载链接（7.4） | 不需要（dev 允许来源见 6.1） | 填（必填） |
+  | `INKSTONE_HTTP_BIND` / `INKSTONE_HTTP_PORT` | Nginx 发布地址与端口，缺省 `127.0.0.1` / `8088`；局域网测量时临时改 `0.0.0.0`（6.2，deployment.md 3.2） | — | 填（可用缺省） |
+  | `INKSTONE_RABBITMQ_MANAGEMENT_PORT` | RabbitMQ 管理界面本机端口（只绑 127.0.0.1），缺省 15672 | —（dev 固定 15673） | 填（可用缺省） |
+  | `INKSTONE_DB_NAME` | 数据库名（`inkstone_demo` / `inkstone_test`），Compose 据此拼 `INKSTONE_DB_URL` | — | 填（必填） |
+  | `INKSTONE_DB_URL` | JDBC 地址 | `jdbc:mysql://127.0.0.1:3307/inkstone_dev?…` | 固定（`mysql:3306/${INKSTONE_DB_NAME}`） |
+  | `INKSTONE_DB_USERNAME` / `INKSTONE_DB_PASSWORD` | 应用数据库账号 | `inkstone` / dev 缺省口令 | 填（必填） |
+  | `INKSTONE_MYSQL_ROOT_PASSWORD` | MySQL 容器 root 口令（只用于容器初始化与备份） | — | 填（必填） |
+  | `INKSTONE_DEV_MYSQL_ROOT_PASSWORD` | dev 依赖容器的 MySQL root 口令（`docker-compose.dev.yml`） | dev 缺省口令 | — |
+  | `INKSTONE_REDIS_HOST` / `INKSTONE_REDIS_PORT` | Redis 地址 | `127.0.0.1` / `6380` | 固定（`redis` / `6379`） |
+  | `INKSTONE_REDIS_PASSWORD` | Redis 口令 | dev 缺省口令 | 填（必填） |
+  | `INKSTONE_RABBITMQ_HOST` / `INKSTONE_RABBITMQ_PORT` | RabbitMQ 地址 | `127.0.0.1` / `5673` | 固定（`rabbitmq` / `5672`） |
+  | `INKSTONE_RABBITMQ_USERNAME` / `INKSTONE_RABBITMQ_PASSWORD` | RabbitMQ 账号 | `inkstone` / dev 缺省口令 | 填（必填） |
+  | `INKSTONE_RABBITMQ_VHOST` | 虚拟主机（3.9.3） | `/inkstone-dev` | 填（`/inkstone-demo` / `/inkstone-test`） |
+  | `INKSTONE_BOOTSTRAP_OPS_PASSWORD` / `INKSTONE_BOOTSTRAP_MERCHANT_PASSWORD` | 种子账号初始密码（只写 `password_hash` 为空的种子账号，database.md 8.1） | 开发者在 `application-local.yml` 填写，无缺省 | 填 |
+  | `INKSTONE_LLM_API_KEY` | 阿里云百炼 API Key | 开发者在 `application-local.yml` 填写，无缺省 | 填（未填时导购按「模型不可用」降级） |
+  | `INKSTONE_TEST_SUPPORT_TOKEN` | 测试辅助令牌（6.6） | — | test 填；demo 留空 |
+  | `INKSTONE_LOG_DIR` | 应用滚动日志目录 | `logs`（相对 `backend/`） | 固定（`/app/logs`，app-logs 卷） |
+  | `INKSTONE_FILE_ROOT` | 文件存储根目录，对应配置 `inkstone.storage.root`（3.4）；其下 `public/`、`private/` | `./data/files`（相对 `backend/`，`.gitignore`） | 固定（`/data/files`，files 卷） |
+  | `INKSTONE_IT_DB_URL` | 集成测试改用本机库时的 JDBC 地址（8.2，配合 `-Dinkstone.it.db=local`） | 缺省本机 3306 `inkstone_test` | — |
+  | `INKSTONE_DEV_PROXY_TARGET` | 前端 Vite 开发代理目标（只在 Node 侧读取，不进入构建产物） | `http://localhost:8080` | — |
+
+- **dev 缺省口令的约定**（V1.4 定稿，CR-T-001）：`application-dev.yml`、`backend/pom.xml` 的 dev profile（Flyway 插件）、`deploy/docker-compose.dev.yml` **允许**为本机开发依赖容器写缺省口令（当前为 `inkstone_dev` / `inkstone_dev_root`），条件同时满足：① 只出现在 dev 专用文件；② 对应容器端口只绑定 `127.0.0.1`；③ 可被同名环境变量或 `application-local.yml` 覆盖；④ test / demo 配置**不得**有任何口令缺省值（缺失即启动失败，Compose 用 `:?`）。种子账号密码与 API Key 不属于此例外，dev 也不设缺省。coding-standards.md 第 11 节据此登记例外。
 
 ### 6.6 可测试性
 - **测试分层**：domain 单元测试 → service 单元测试（Mockito 替身，Redis / 事件发布用内存替身）→ 集成测试（Spring Boot Test + Testcontainers：MySQL 8.4、Redis 8、RabbitMQ 4）→ ArchUnit → 前端组件测试（Vitest）→ 接口 / E2E / 性能 / 导购评测（`tests/`）。
@@ -881,15 +947,15 @@ flowchart LR
 ```
 | 组件 | 端口 | 资源（建议上限） | 说明 |
 |---|---|---|---|
-| nginx | 本机 8088 → 容器 80 | 128MB | `/api/v1/buyer/guide/` 关闭代理缓冲（SSE）、读超时 60 秒；`/api/v1/buyer/ws`、`/api/v1/merchant/ws` 升级连接；上传上限 110MB；向应用传 `X-Forwarded-Proto`；JSON 行访问日志输出到标准输出（含 `upstream_response_time`，6.3） |
-| app | 仅容器网络 8080 | 1.5GB（JVM 堆 1GB） | 健康检查 `/actuator/health` |
+| nginx | 本机 8088 → 容器 80 | 128MB | `/api/v1/buyer/guide/` 关闭代理缓冲（SSE）、读超时 60 秒；`/api/v1/buyer/ws`、`/api/v1/merchant/ws` 升级连接；上传上限 110MB（超过时 `/api/v1/` 返回 413 + 41301 JSON；应用不可达 / 超时返回 503 + 50301 JSON，6.4）；向应用传 `X-Real-IP`、`X-Forwarded-Proto`、`X-Request-Id`；JSON 行访问日志输出到标准输出（含 `upstream_response_time`、`request_id`，6.3）；容器健康检查用 `/healthz`（仅容器内回环可访问，外部 404，6.1） |
+| app | 仅容器网络 8080 | 1.5GB（JVM 堆 1GB） | 健康检查 `/actuator/health`（容器网络内，Nginx 不对外代理 `/actuator`）；`TZ=Asia/Shanghai` + `-Duser.timezone=Asia/Shanghai`；非 root 用户运行 |
 | mysql | 仅容器网络 3306 | 1GB | utf8mb4、`+08:00`；数据卷持久化 |
-| redis | 仅容器网络 6379 | 300MB | 镜像 `redis:8-alpine`（T-001 锁定具体标签）；密码认证；无持久化；`maxmemory 256mb`、`allkeys-lru` |
+| redis | 仅容器网络 6379 | 300MB | 镜像 `redis:8.12.0-alpine`（2.1.1）；密码认证；无持久化；`maxmemory 256mb`、`allkeys-lru` |
 | rabbitmq | 仅容器网络 5672；管理 `127.0.0.1:15672` | 512MB | 仲裁队列；数据卷持久化；按环境建虚拟主机 |
 - 合计约 3.5GB；Docker Desktop（WSL2）分配 ≥ 6GB 内存。所有容器 `restart: unless-stopped`；Docker Desktop 设为开机自启，cpolar 已是 Windows 服务，开机后环境自动恢复。
 
 ### 7.3 运行与备份
-- **启动**：`docker compose -p inkstone-demo --env-file deploy/.env.demo -f deploy/docker-compose.yml up -d`（test 换 `inkstone-test` 与 `.env.test`）。
+- **启动**：先在本机构建后端 JAR 与前端静态包（8.1「构建」行的后端、前端两条命令；镜像只复制产物，不在镜像内联网构建），再执行 `docker compose -p inkstone-demo --env-file deploy/.env.demo -f deploy/docker-compose.yml up -d --build`（test 换 `inkstone-test` 与 `.env.test`）。步骤细节以 docs/07-release/deployment.md 为准。
 - **发布**：本地构建后端 JAR 与前端静态包 → 构建 app / nginx 镜像（标签 = 版本号）→ `up -d`；回滚为上一版本标签。CI 由运维工程师在 P7 设计。
 - **备份**（NFR-014）：任务计划程序每日 02:00 执行 `deploy/scripts/backup.ps1`：`mysqldump`（经 `docker exec`）+ 打包 files 卷，写到仓库之外的目录（如 `D:\inkstone-backup\<环境>\yyyyMMdd\`），删除 7 天前的备份；任务设置「错过计划时间后尽快运行」。恢复用 `restore.ps1`。
 - Windows 客户端安装包放在 Nginx `/downloads/`，下载页 PG-060。
@@ -927,7 +993,7 @@ flowchart LR
 | 本地私有配置 | T-001 提交 `backend/config/application-local.example.yml`（只含键名与占位值）；开发者复制为 `application-local.yml` 填写各服务密码、`INKSTONE_LLM_API_KEY`（`.gitignore`）。`application.yml` 中写 `spring.config.import: optional:file:./config/application-local.yml`，因此**所有后端命令都在 `backend/` 目录下执行**（TL-A10） |
 | 数据库迁移与种子 | `cd backend; .\mvnw.cmd -Pdev flyway:migrate`（应用启动时也会自动执行）。`spring.flyway.locations` 默认 = `classpath:db/migration,classpath:db/seed/base`（**base 种子在全部环境加载**：业务参数、行政区划、运营账号）；dev / test / demo profile 追加 `classpath:db/seed/demo`（演示商家、商品、档案、知识条目占位）。种子账号密码只在启动时由环境变量 `INKSTONE_BOOTSTRAP_OPS_PASSWORD`、`INKSTONE_BOOTSTRAP_MERCHANT_PASSWORD` 写入（只填 `password_hash` 为空的种子账号，database.md 8.1）；一次性建库验证可用 `docs/03-design/schema.sql` + `seed.sql` |
 | 启动后端 | `cd backend; .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev"`（http://localhost:8080，接口文档 /swagger-ui.html 只在 dev 开启；启动时自动声明 RabbitMQ 交换机与队列）。`flyway:migrate` 插件命令的连接参数取 `pom.xml` 中 `dev` profile（读取 `INKSTONE_DB_URL` 等环境变量，缺省 `jdbc:mysql://127.0.0.1:3307/inkstone_dev`，插件依赖 `flyway-mysql` 与 `mysql-connector-j`）；依赖坐标按 Spring Boot 4 starter 名（如 `spring-boot-starter-webmvc`、`spring-boot-starter-flyway`），见 coding-standards.md 第 10 节 |
-| 启动前端 | `cd frontend; npm run dev:buyer`（http://localhost:5173）、`npm run dev:merchant`（5174）、`npm run dev:ops`（5175）；Vite 代理 `/api`、`/ws`、`/files` 到 8080 |
+| 启动前端 | `cd frontend; npm run dev:buyer`（http://localhost:5173）、`npm run dev:merchant`（5174）、`npm run dev:ops`（5175）；Vite 代理 `/api`（含 WebSocket 升级，WebSocket 在 `/api/v1/{端}/ws`）与 `/files` 到后端，目标缺省 `http://localhost:8080`，可用环境变量 `INKSTONE_DEV_PROXY_TARGET` 覆盖（6.5）。**不代理 `/ws` 与 `/actuator`**（V1.4：`/ws` 已无用途；健康检查直连 `http://localhost:8080/actuator/health`）。dev 写操作的 `Origin` 为 `http://localhost:5173～5175`，已在 dev 允许来源内（6.1） |
 | 启动 Windows 客户端（开发） | `cd frontend; npm run dev:desktop`（`server_url` = http://localhost:5173） |
 | 运行后端测试 | 单元 + 架构测试：`cd backend; .\mvnw.cmd test`；含集成测试（Testcontainers：MySQL、Redis、RabbitMQ）与覆盖率：`.\mvnw.cmd verify`；报告 `backend/target/site/jacoco/index.html` |
 | 运行前端测试 | `cd frontend; npm run test` |
@@ -935,7 +1001,7 @@ flowchart LR
 | 代码检查（lint / 格式化） | 后端：`cd backend; .\mvnw.cmd spotless:check`（修复 `spotless:apply`）；前端：`cd frontend; npm run lint; npm run format:check; npm run typecheck` |
 | 构建 | 后端：`cd backend; .\mvnw.cmd -DskipTests package`；前端：`cd frontend; npm run build`；客户端安装包：`npm run dist:desktop`（输出 `apps/desktop/release/*.exe`） |
 | 性能统计（NFR-002，PRE-10） | 压测前：`PUT /api/v1/test-support/access-limits`（API-406）放宽通用限流；压测后：`docker compose -p inkstone-test logs nginx --no-log-prefix --since <压测开始时刻> > tests/perf/out/nginx-access.jsonl`，由 `tests/perf` 脚本按「方法 + 路径模板」计算 `upstream_response_time` P95（脚本由测试工程师维护） |
-| 启动演示 / 测试环境 | `copy deploy\.env.example deploy\.env.demo`（填写密码、`INKSTONE_PUBLIC_BASE_URL`）→ `docker compose -p inkstone-demo --env-file deploy/.env.demo -f deploy/docker-compose.yml up -d --build`；查看：`docker compose -p inkstone-demo ps`；本机访问 http://localhost:8088，公网访问穿透地址 |
+| 启动演示 / 测试环境 | **先执行上面「构建」行的后端与前端两条命令**（`cd backend; .\mvnw.cmd -DskipTests clean package`、`cd frontend; npm run build`；镜像只复制本机产物）→ `copy deploy\.env.example deploy\.env.demo`（填写密码、`INKSTONE_PUBLIC_BASE_URL` 等，变量见 6.5）→ `docker compose -p inkstone-demo --env-file deploy/.env.demo -f deploy/docker-compose.yml up -d --build`；查看：`docker compose -p inkstone-demo ps`；本机访问 http://localhost:8088，公网访问穿透地址 |
 
 ### 8.2 附录：数据库改用本机 MySQL 9.1（备选）
 只在 Docker 中的 MySQL 不可用时使用；Redis 与 RabbitMQ 仍用 Docker。
@@ -1209,7 +1275,7 @@ flowchart LR
 | GQ-01 | 游客会话归入账号（API-144）的上线迭代 | **提前到 Sprint 1B**（只做归入；历史对话列表 API-145 仍为 S2） | 第 10 节 REQ-016 行；guide.md；P4 排期依据 |
 | GQ-02 | 无上下文转人工的候选店铺 | 采纳推荐：买家最近订单涉及的店铺（≤ 5 个） | guide.md API-148 |
 | GQ-03 / CQ-01 / MQ-01 | 数据库字段需求 | 采纳推荐（数据库包 V0.3 已实现） | database.md 第 4 节 |
-| GQ-04 | 穿透后能否取得真实客户端 IP | 采纳推荐：T-003 用两台设备验证 `X-Forwarded-For`（V1.2 归属更正，原写 T-001，tasks.md R-11）；取不到时演示 / 测试环境把每 IP 上限配置为与全站一致（技术配置），REQ-016-AC9 在本机 / 局域网地址验收并在测试报告注明 | guide.md 1.6；T-003 验收项 |
+| GQ-04 | 穿透后能否取得真实客户端 IP | 采纳推荐：T-003 用两台设备验证 `X-Forwarded-For`（V1.2 归属更正，原写 T-001，tasks.md R-11）；取不到时演示 / 测试环境把每 IP 上限配置为与全站一致（技术配置），REQ-016-AC9 在本机 / 局域网地址验收并在测试报告注明。**2026-12-05 验证结论：取得真实 IP**（cpolar 追加 XFF 于最右侧、伪造无效），兜底配置不需要（6.1，V1.4） | guide.md 1.6；T-003 验收项（已完成） |
 | CQ-02 | 商家回复后的买家站内消息频率 | 采纳推荐：只在买家消息之后的第一条回复生成；桌面通知逐条推送并合并显示 | database.md 5.14 / 5.19；cs.md |
 | MQ-02 | 入驻驳回是否发站内消息 | 采纳推荐：只在审核通过时生成 | database.md 5.14 / 5.19；message.md |
 | MQ-03 | 桌面通知合并方式 | 采纳推荐：每条推送、合并显示条数 | 3.7 |
@@ -1259,3 +1325,19 @@ flowchart LR
 | 14 截止后手动确认 | API-202 锁内判断 `now >= auto_confirm_at` → `AUTO_CONFIRMED`；18413 带 `complete_method`；`completeReceipt` 统一完成；截止后由买家触发的发 `order.auto_confirmed`、日志操作人为系统 | api/trade.md API-202、第 6 节；api/fulfillment.md 第 6 节；api/message.md 5.5；database.md 5.17 / 5.19 |
 | 16 购物车 SKU 售罄 | 购物车按条目 SKU 判定售罄；API-192 / 193 对库存为 0 的 SKU 返回 17004 | api/trade.md 4.6；catalog.md 3.1；database.md 5.18 |
 | 1、2、3、7、10、11、15 | 设计已一致，不改（7 只影响 `tests/guide-eval` 判定脚本） | CHG-004 第 4.2 节 |
+
+### 13.11 设计澄清登记（2026-12-05，CR-T-001 / CR-T-002 / CR-T-003、RISK-07 / 09 / 10 / 11）
+| 事项 | 结论 | 落实 |
+|---|---|---|
+| 版本号（CR-T-001 澄清 1） | Flyway 随 Boot（4.1.3 → 12.4.0）；镜像与依赖实际锁定值登记 2.1.1 | 2.1、2.1.1、7.2 |
+| dev 缺省口令（CR-T-001 澄清 2） | 允许，限 dev 专用文件 + 端口只绑 127.0.0.1 + 可覆盖；test / demo 无缺省 | 6.5；coding-standards.md 第 11 节 |
+| 环境变量（CR-T-001 澄清 3、CR-T-002、CR-T-003 偏差 ②） | 全量登记；`INKSTONE_FILE_ROOT` ↔ `inkstone.storage.root`，其下 `public/`、`private/`；dev 由应用输出 `/files/pub/**` | 3.4、6.5 |
+| 字段级错误码、`BizException` 结构化 `data`、请求金额、40001 / 40002 / 405（CR-T-001 澄清 4～7） | 见 api.md 1.4、1.7、2.2、2.5 与 coding-standards.md 4.1、6-8 | api.md V1.4；coding-standards.md V1.2 |
+| CRLF 例外（CR-T-001 澄清 8） | `*.cmd`、`*.bat` 保留 CRLF | coding-standards.md 第 9 节 |
+| `/ws` 代理（CR-T-002 澄清 3） | 删除；WebSocket 只在 `/api/v1/{端}/ws`，经 `/api` 代理 | 2.1、3.1、第 4 节、8.1 |
+| dev 允许来源（CR-T-002 问题 7、RISK-10 ③） | dev 允许 `localhost:5173～5175`；缺 `Origin` 时看 `Referer`，二者都缺放行 | 6.1；api.md 1.3 |
+| 演示环境启动前构建（CR-T-003 偏差 ①） | 8.1 / 7.3 写明先构建 | 7.3、8.1 |
+| `/healthz`、访问日志附加字段、`request_id`、网关错误响应（CR-T-003 偏差 ⑥、问题 2 / 5 / 10） | 登记；`request_id` 由 Nginx 经 `X-Request-Id` 传给应用并贯通 | 6.1、6.3、6.4、7.2；api.md 2.2 |
+| GQ-04（2026-12-05 验证） | 取得真实 IP，兜底不需要 | 6.1、13.5 |
+| 自动确认暂停 / 恢复承担方（RISK-07 ①，tasks.md R-16） | trade：`TradeOrderService.pauseAutoConfirm / resumeAutoConfirm`，aftersale 直接调用 | 3.2、3.3、3.5；api/trade.md、fulfillment.md、aftersale.md |
+| API-397 `clock_at` 下限（RISK-07 ②，RQ-14） | 下限改为 `2026-10-01T00:00:00+08:00`，绝对时刻类 AC 按原日期执行 | api/system.md API-397 / API-404；database.md 8.1 |

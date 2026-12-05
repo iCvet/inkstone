@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.0 |
+| 版本 | V1.1 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师（接口包 A1） |
 | 依据 | api.md V0.4（通用约定、错误码规则、G01 编号段 API-001～039）、architecture.md V0.4（6.1 认证与会话、ADR-006）、database.md V0.4（4.1～4.7 acc_*、4.50 sys_region、acc_* 表清单、5.1 枚举、6 编号）、PRD V1.2（REQ-001、REQ-002、REQ-003、REQ-039 规则 2 / 4、REQ-044 规则 4、第 3 章权限矩阵、P-10 / P-11）、交互说明 V1.1（PG-050～PG-054、PG-011-L1 / L2、PG-101、PG-201、ux-spec 6.7 / 6.9 / 6.14） |
-| 更新日期 | 2026-11-28 |
+| 更新日期 | 2026-12-05 |
 
 ## 修订记录
 | 版本 | 日期 | 修订内容 | 修订人 | 关联变更 |
@@ -16,6 +16,7 @@
 | V0.2 | 2026-11-28 | 处理技术评审 design-review-v0.4：TL-B18（API-001 忘记密码对未注册手机号直接返回 10012、不发短信）；TL-B04（字段与列名同名：`is_remember`（原 `keep_login` / `is_keep_login`）、`username`（原运营 `account`）、`region_level`、`cs_hours`（原 `service_hours_text`））；TL-B15（主键写 `<资源>_id`：`buyer_id`、`address_id`、`application_id`；店铺对象用 `ShopBrief`；类型只用 JSON 类型名）；TL-B19 / TL-B13 核对（无改号）；TL-B20（依据版本） | 架构师 | design-review-v0.4 |
 | V0.3 | 2026-11-28 | 框架定稿后的跟进（design-review-v0.4）：三端会话 Cookie 与 `INK_GUEST` 的 Path 收窄为本端接口前缀（买家 `/api/v1/buyer`、商家 `/api/v1/merchant`、运营 `/api/v1/ops`，api.md V0.4 1.2 / 1.3，TL-A11）；类型写法按 api.md V0.4 1.4 统一为 `object（结构名）` / `array（元素类型）`（TL-B15 跟进） | 架构师 | design-review-v0.4 |
 | V1.0 | 2026-11-28 | 技术评审通过（用户终审），状态改为「已评审」；评审记录 reviews/design-review-v0.4.md | 项目经理 | — |
+| V1.1 | 2026-12-05 | 设计澄清（CR-T-001 澄清 5；接口契约与用户可见文案不变）：10001 文案占位符由 `{seconds}` 改名为 `{retry_after_seconds}`，与 `data` 键同名（api.md V1.4 1.4「文案占位符名 = `data` 键名」、2.5） | 架构师 | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07） |
 
 ---
 
@@ -41,7 +42,7 @@
 ## 2. 本组错误码（10xxx）
 | 错误码 | HTTP | 文案（统一文案，`{}` 为变量） | `data` 携带 | 使用接口 | 关联 |
 |---|---|---|---|---|---|
-| 10001 | 422 | 获取验证码太频繁，请 {seconds} 秒后再试 | `{"retry_after_seconds": 42}` | API-001、API-018 | P-10 |
+| 10001 | 422 | 获取验证码太频繁，请 {retry_after_seconds} 秒后再试 | `{"retry_after_seconds": 42}` | API-001、API-018 | P-10 |
 | 10002 | 422 | 今日获取次数已达上限 | — | API-001、API-018 | REQ-001-AC5 |
 | 10003 | 422 | 验证码错误 | — | API-002、API-004、API-005、API-009、API-019 | REQ-001 异常 |
 | 10004 | 422 | 验证码已过期，请重新获取 | — | 同上 | REQ-001-AC3 |

@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.3 |
+| 版本 | V1.4 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
 | 依据 | PRD V1.4（含 CHG-001～CHG-004）、交互说明 V1.1、概要设计 architecture.md V0.4、接口设计 api.md V0.3、用户 2026-11-25 选型决策、用户 2026-11-26 决策、技术评审记录 reviews/design-review-v0.4.md、设计澄清 PRE-10 |
-| 更新日期 | 2026-12-03 |
+| 更新日期 | 2026-12-05 |
 
 > 本文分两部分编写。**第一部分（V0.1～V0.2）**定下：数据库与命名规范、公共字段与类型约定、概念模型、全量表清单、统一枚举与状态字典（含事件类型）、业务编号规则。**第二部分（V0.3，数据库包）**补充第 4 节物理表结构与索引、5.17 操作日志动作、第 7～9 节，并同步编写 `schema.sql`（建表）与 `seed.sql`（种子）；第二部分没有改动第一部分定下的表名、枚举编码和编号格式，需要调整框架的事项另行提出。
 
@@ -23,6 +23,7 @@
 | V1.1 | 2026-11-28 | CHG-003 联动（已批准，**不改表结构、CHECK 与种子数据**，schema.sql 不变）：5.14 `PRODUCT_VIOLATION_LIFTED` / `SHOP_UNFROZEN` 与 5.19 `product.violation_lifted` / `shop.unfrozen` 备注改为「CHG-003 已批准，PRD V1.3」，`product.violation_lifted` 注明载荷新增 `shop_frozen`（`sys_outbox_event.payload` JSON 字段，不落独立列）；5.17 注明 NFR-014 关键操作「解除违规、解除冻结」对应 `PRODUCT_VIOLATION_LIFT` / `SHOP_UNFREEZE`（已有）；第 7 节 REQ-042 行补两个解除事件、REQ-043 行补监管类消息来源、NFR-014 落点补操作日志动作 | 架构师 | CHG-003 |
 | V1.2 | 2026-12-03 | 设计澄清 PRE-10（**不改表结构、CHECK 与种子数据**；schema.sql / seed.sql 只改注释中的任务归属）：(1) 第 8、9 节任务归属与任务计划一致（tasks.md R-11）：种子拆分与 Flyway 基线为 T-001（原写「T-001 / T-002」）、完整行政区划为 T-013（seed.sql 原写 T-002）、演示图片为 T-003（原写 T-001）；(2) 8.1 新增 test 专用夹具层 `db/seed/test-fixtures/`（只由 API-397 `fixtures` 在 test profile 执行，首个 `REQ014_SHOP_STORY`），测试环境重置补时钟与 `clock_at`；8.2 / 8.3 D-Q2 写明可推进时钟即 API-404；(3) 5.10 注明 API-401 响应中的 `DUPLICATE` 不是库表枚举 | 架构师 | 设计澄清 PRE-10 |
 | V1.3 | 2026-12-03 | CHG-004 联动（已批准，PRD V1.4；**不改表结构、CHECK 与种子数据**，schema.sql / seed.sql 不变）：(1) 项 6：4.25 `gd_message.gen_params` 写明 JSON 内容含 `temperature`、`max_tokens` 与 `finish_reason`（`length` 时回答仍为 `COMPLETED`、评测按不通过）；(2) 项 16（修正设计缺口）：5.18 购物车「已失效」增加「条目 SKU 可售库存 = 0」（按条目 SKU 判定，新增派生状态行），商品级「已售罄」口径不变；(3) 项 14：5.19 `order.auto_confirmed` 生产模块改为 trade（`TradeOrderService.completeReceipt`，由自动确认扫描或截止后买家点击触发），`order.confirmed` 触发限定为截止时刻之前；5.17 `ORDER_CONFIRM` 注明截止后由买家触发时操作人为系统 | 架构师 | CHG-004 |
+| V1.4 | 2026-12-05 | 设计澄清（RISK-07 ②、CR-T-003 偏差 ⑧；**不改表结构、CHECK 与种子数据**，schema.sql / seed.sql 不变）：8.1「测试环境重置」——`clock_at` 下限改为 `2026-10-01T00:00:00+08:00`（允许早于种子最晚时刻），`DEMO` 重置后按实际文件回填 `sys_file` 演示图片的 `sha256` / `size_bytes`；与 api/system.md V1.3 API-397 一致 | 架构师 | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07） |
 
 ---
 
@@ -2177,7 +2178,7 @@ architecture.md 3.5 的每个扫描任务都有「状态 + 截止列」复合索
 
 - **Flyway 可重复迁移（`R__`）**：在全部版本迁移之后执行，文件内容变化才重新执行；脚本一律幂等（`INSERT … ON DUPLICATE KEY UPDATE id = id` + 固定主键 / 唯一键；不用 `INSERT IGNORE`，因为它会把 CHECK 违规也静默跳过，TL-A09），**重复执行不覆盖运营已修改的数据**（如参数值、店铺简介）。
 - **种子集成测试**（TL-A09）：集成测试在空库执行全部迁移与 base + demo 种子，断言每张种子表的行数与关键行（G1 在售、¥6,800.00、生效档案 V1），保证种子与 CHECK 一致。
-- **测试环境重置**（system.md API-397，仅 test）：① 清空除 `flyway_schema_history`、`sys_region` 之外的全部业务表（`TRUNCATE`，按表清单逆序）；② 重新执行 base + demo 种子（参数恢复默认值）；③ 按种子账号重写 bootstrap 密码哈希；④ 删除本环境前缀的 Redis 键（`ink:test:*`，含模拟通道开关）；⑤ 清空 `/inkstone-test` 虚拟主机的队列；⑥ 重建知识片段（architecture.md 3.5 补建切片）。重置期间拒绝其他请求（返回 50301）。另（PRE-10）：时钟偏移随 ④ 的 Redis 键（`ink:test:clock`）与进程内状态一并清除；请求带 `fixtures` 时在种子之后执行夹具，带 `clock_at` 时把时钟设为该时刻（不得早于种子中的最晚时刻，避免库中出现「未来」数据）。完整步骤以 api/system.md API-397 为准。
+- **测试环境重置**（system.md API-397，仅 test）：① 清空除 `flyway_schema_history`、`sys_region` 之外的全部业务表（`TRUNCATE`，按表清单逆序）；② 重新执行 base + demo 种子（参数恢复默认值）；③ 按种子账号重写 bootstrap 密码哈希；④ 删除本环境前缀的 Redis 键（`ink:test:*`，含模拟通道开关）；⑤ 清空 `/inkstone-test` 虚拟主机的队列；⑥ 重建知识片段（architecture.md 3.5 补建切片）。重置期间拒绝其他请求（返回 50301）。另（PRE-10）：时钟偏移随 ④ 的 Redis 键（`ink:test:clock`）与进程内状态一并清除；请求带 `fixtures` 时在种子之后执行夹具，带 `clock_at` 时把时钟设为该时刻（V1.4 设计澄清 RISK-07 ②：下限改为 `2026-10-01T00:00:00+08:00`，允许早于种子最晚时刻，以便绝对时刻类 AC 按原日期执行；此时少量种子行的时刻晚于时钟，种子不含截止时刻与交易数据，不影响业务判定）。`DEMO` 重置在种子之后按实际文件重新回填 `sys_file` 演示图片行的 `sha256` / `size_bytes`（种子中为占位值，V1.4，CR-T-003 偏差 ⑧）。完整步骤以 api/system.md API-397 为准。
 - **base 必须在所有环境加载**：应用启动依赖 `sys_param`（`spring.flyway.locations` 默认包含 `classpath:db/migration,classpath:db/seed/base`，dev / test / demo profile 再追加 `classpath:db/seed/demo`；已落实到 architecture.md 8.1）。
 - **密码不入库、不入文档**：运营与预置商家的 `password_hash` 种子为 NULL；应用在 demo / test / dev 启动时，若环境变量 `INKSTONE_BOOTSTRAP_OPS_PASSWORD`、`INKSTONE_BOOTSTRAP_MERCHANT_PASSWORD` 存在，则只对 `password_hash IS NULL` 的种子账号写入 BCrypt 哈希（已有密码不覆盖）。
 - **不预置买家**：演示前由演示者用手机号验证码注册（演示验证码直接显示，不计步），既满足 G-1「买家已登录、有默认地址」，也不与 REQ-001-AC1「13800000001 未注册」冲突。
