@@ -11,6 +11,7 @@
   - 启动依赖服务（仓库根目录，需先启动 Docker Desktop）：`docker compose -f deploy/docker-compose.dev.yml up -d`
   - 数据库迁移与种子：`cd backend; .\mvnw.cmd -Pdev flyway:migrate`（启动应用时也会自动执行）
   - 启动后端：`cd backend; .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev"`；前端：`cd frontend; npm run dev:buyer` / `dev:merchant` / `dev:ops`
+  - 演示 / 测试环境（详见 docs/07-release/deployment.md）：先构建 `cd backend; .\mvnw.cmd -DskipTests clean package`、`cd frontend; npm run build`；再在仓库根目录 `docker compose -p inkstone-demo --env-file deploy/.env.demo -f deploy/docker-compose.yml up -d --build`（test 换 `inkstone-test` / `.env.test`，同一时刻只运行一套；`.env.*` 由 `deploy/.env.example` 复制，不提交）；本机访问 http://localhost:8088；停止用同一命令的 `down`（不加 `-v` 保留数据）
   - 测试：`cd backend; .\mvnw.cmd test`（单元 + 架构）、`.\mvnw.cmd verify`（含 Testcontainers 集成测试与覆盖率）；`cd frontend; npm run test`；`cd tests; npx playwright test`
   - 代码检查：`cd backend; .\mvnw.cmd spotless:check`；`cd frontend; npm run lint; npm run format:check; npm run typecheck`
 
