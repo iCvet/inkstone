@@ -1,0 +1,174 @@
+# 演示 / 测试环境（architecture.md 第 7 节，T-003）：nginx（本机 8088）+ app + mysql + redis + rabbitmq。
+# test 与 demo 共用本文件，以项目名与 env 文件区分（独立数据卷、RabbitMQ 虚拟主机、数据库），同一时刻只运行其中一套：
+#   docker compose -p inkstone-demo --env-file deploy/.env.demo -f deploy/docker-compose.yml up -d --build
+#   docker compose -p inkstone-test --env-file deploy/.env.test -f deploy/docker-compose.yml up -d --build
+# 构建前先在本机生成后端 JAR 与前端静态包（deploy/app/Dockerfile、deploy/nginx/Dockerfile 只复制构建产物）。
+# 部署、切换、穿透地址变化等操作见 docs/07-release/deployment.md。
+# MySQL、Redis、RabbitMQ AMQP 端口不映射到本机；RabbitMQ 管理界面只绑定 127.0.0.1:15672（6.1）。
+# 镜像标签锁定到具体补丁版本；mysql / redis / rabbitmq 与 docker-compose.dev.yml、Testcontainers 使用同一标签。
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+services:
+  nginx:
+    image: inkstone-nginx:${INKSTONE_VERSION:?请在 env 文件中设置 INKSTONE_VERSION}
+    build:
+      context: ..
+      dockerfile: deploy/nginx/Dockerfile
+      args:
+        INKSTONE_VERSION: ${INKSTONE_VERSION}
+    environment:
+      # 访问日志 time 字段按北京时间输出（NFR-018）
+      TZ: Asia/Shanghai
+    ports:
+      - "${INKSTONE_HTTP_BIND:-127.0.0.1}:${INKSTONE_HTTP_PORT:-8088}:80"
+    volumes:
+      - files:/data/files:ro
+      - downloads:/srv/downloads:ro
+    depends_on:
+      app:
+        condition: service_healthy
+    mem_limit: 128m
+    restart: unless-stopped
+    logging: *default-logging
+
+  app:
+    image: inkstone-app:${INKSTONE_VERSION:?请在 env 文件中设置 INKSTONE_VERSION}
+    build:
+      context: ..
+      dockerfile: deploy/app/Dockerfile
+      args:
+        INKSTONE_VERSION: ${INKSTONE_VERSION}
+    environment:
+      SPRING_PROFILES_ACTIVE: ${INKSTONE_PROFILE:?请在 env 文件中设置 INKSTONE_PROFILE（demo / test）}
+      INKSTONE_PUBLIC_BASE_URL: ${INKSTONE_PUBLIC_BASE_URL:?请在 env 文件中设置 INKSTONE_PUBLIC_BASE_URL（穿透地址；仅本机排障时可填 http://localhost:8088）}
+      INKSTONE_DB_URL: "jdbc:mysql://mysql:3306/${INKSTONE_DB_NAME:?}?connectionTimeZone=Asia/Shanghai&forceConnectionTimeZoneToSession=true&characterEncoding=UTF-8"
+      INKSTONE_DB_USERNAME: ${INKSTONE_DB_USERNAME:?}
+      INKSTONE_DB_PASSWORD: ${INKSTONE_DB_PASSWORD:?}
+      INKSTONE_REDIS_HOST: redis
+      INKSTONE_REDIS_PORT: "6379"
+      INKSTONE_REDIS_PASSWORD: ${INKSTONE_REDIS_PASSWORD:?}
+      INKSTONE_RABBITMQ_HOST: rabbitmq
+      INKSTONE_RABBITMQ_PORT: "5672"
+      INKSTONE_RABBITMQ_USERNAME: ${INKSTONE_RABBITMQ_USERNAME:?}
+      INKSTONE_RABBITMQ_PASSWORD: ${INKSTONE_RABBITMQ_PASSWORD:?}
+      INKSTONE_RABBITMQ_VHOST: ${INKSTONE_RABBITMQ_VHOST:?}
+      INKSTONE_BOOTSTRAP_OPS_PASSWORD: ${INKSTONE_BOOTSTRAP_OPS_PASSWORD:-}
+      INKSTONE_BOOTSTRAP_MERCHANT_PASSWORD: ${INKSTONE_BOOTSTRAP_MERCHANT_PASSWORD:-}
+      INKSTONE_LLM_API_KEY: ${INKSTONE_LLM_API_KEY:-}
+      INKSTONE_TEST_SUPPORT_TOKEN: ${INKSTONE_TEST_SUPPORT_TOKEN:-}
+      INKSTONE_LOG_DIR: /app/logs
+      # files 卷挂载点（公开 public/、私有 private/，ADR-011）；文件上传任务落地时由后端读取
+      INKSTONE_FILE_ROOT: /data/files
+      TZ: Asia/Shanghai
+    volumes:
+      - files:/data/files
+      - app-logs:/app/logs
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    mem_limit: 1536m
+    restart: unless-stopped
+    logging: *default-logging
+
+  # 一次性任务：app 健康（Flyway 迁移与种子已执行）后，把演示图片复制到 files 卷并回填 sys_file.sha256（D-Q3）
+  demo-assets:
+    image: mysql:8.4.13
+    entrypoint: ["sh", "/demo-assets/install.sh"]
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_DATABASE: ${INKSTONE_DB_NAME:?}
+      MYSQL_USER: ${INKSTONE_DB_USERNAME:?}
+      MYSQL_PWD: ${INKSTONE_DB_PASSWORD:?}
+    volumes:
+      - files:/data/files
+      - ./demo-assets:/demo-assets:ro
+    depends_on:
+      app:
+        condition: service_healthy
+    mem_limit: 256m
+    restart: "no"
+    logging: *default-logging
+
+  mysql:
+    image: mysql:8.4.13
+    environment:
+      MYSQL_ROOT_PASSWORD: ${INKSTONE_MYSQL_ROOT_PASSWORD:?}
+      MYSQL_DATABASE: ${INKSTONE_DB_NAME:?}
+      MYSQL_USER: ${INKSTONE_DB_USERNAME:?}
+      MYSQL_PASSWORD: ${INKSTONE_DB_PASSWORD:?}
+      TZ: Asia/Shanghai
+    # 与 docker-compose.dev.yml 相同：Windows 绑定挂载的文件在容器内为 0777，mysqld 会忽略全局可写的配置文件，
+    # 因此先复制到 conf.d 并改为 0644 再启动（CR-T-001）
+    entrypoint:
+      - sh
+      - -c
+      - cp /etc/inkstone/my.cnf /etc/mysql/conf.d/inkstone.cnf && chmod 0644 /etc/mysql/conf.d/inkstone.cnf && exec docker-entrypoint.sh mysqld
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./mysql/my.cnf:/etc/inkstone/my.cnf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    mem_limit: 1g
+    restart: unless-stopped
+    logging: *default-logging
+
+  redis:
+    image: redis:8.12.0-alpine
+    command: ["sh", "-c", "exec redis-server /etc/inkstone/redis.conf --requirepass \"$$REDIS_PASSWORD\""]
+    environment:
+      REDIS_PASSWORD: ${INKSTONE_REDIS_PASSWORD:?}
+    volumes:
+      - ./redis/redis.conf:/etc/inkstone/redis.conf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: 300m
+    restart: unless-stopped
+    logging: *default-logging
+
+  rabbitmq:
+    image: rabbitmq:4.4.1-management
+    # 固定节点主机名：RabbitMQ 数据目录按节点名存放，容器重建后仍能读到原有数据
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${INKSTONE_RABBITMQ_USERNAME:?}
+      RABBITMQ_DEFAULT_PASS: ${INKSTONE_RABBITMQ_PASSWORD:?}
+      RABBITMQ_DEFAULT_VHOST: ${INKSTONE_RABBITMQ_VHOST:?}
+    ports:
+      - "127.0.0.1:${INKSTONE_RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+      - ./rabbitmq/rabbitmq.conf:/etc/rabbitmq/conf.d/20-inkstone.conf:ro
+      - ./rabbitmq/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 30s
+    mem_limit: 512m
+    restart: unless-stopped
+    logging: *default-logging
+
+# 卷名自动带项目名前缀（inkstone-demo_mysql-data / inkstone-test_mysql-data …），test 与 demo 互不影响
+volumes:
+  mysql-data:
+  rabbitmq-data:
+  files:
+  app-logs:
+  downloads:
