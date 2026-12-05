@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.1 |
+| 版本 | V1.2 |
 | 状态 | 已评审 |
 | 负责角色 | 技术负责人 |
-| 依据 | PRD V1.4（经 CHG-001～004）；交互说明 ux-spec.md V1.3；技术设计 architecture.md V1.3、api.md V1.3（含 api/ 分册：system.md V1.2、payment.md V1.2、trade.md V1.1、guide.md V1.2 等）、database.md V1.3、schema.sql、seed.sql、coding-standards.md V1.1；已批准变更 CHG-002、CHG-003、CHG-004；设计澄清 PRE-10（system.md 第 7 节、payment.md 7.1）；技术评审记录 design-review-v0.4 |
-| 更新日期 | 2026-12-03 |
+| 依据 | PRD V1.4（经 CHG-001～004）；交互说明 ux-spec.md V1.3；技术设计 architecture.md V1.4、api.md V1.4（含 api/ 分册：system.md V1.3、payment.md V1.2、trade.md V1.2、fulfillment.md V1.2、aftersale.md V1.1、account.md V1.1、guide.md V1.3 等）、database.md V1.4、schema.sql、seed.sql、coding-standards.md V1.2；已批准变更 CHG-002、CHG-003、CHG-004；设计澄清 PRE-10（system.md 第 7 节、payment.md 7.1）；设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07，2026-12-05，architecture.md 13.11）；技术评审记录 design-review-v0.4 |
+| 更新日期 | 2026-12-05 |
 
 ## 修订记录
 | 版本 | 日期 | 修订内容 | 修订人 | 关联变更 |
@@ -15,6 +15,7 @@
 | V0.1 | 2026-12-03 | 初稿：按 PRD 的 Sprint 1A / 1B / 2 / 3 / 4 划分迭代，共 130 个任务（1A 45 个、1B 15 个、S2 34 个、S3 16 个、S4 20 个）；Sprint 1A 写全任务详情，1B～4 给出简写要点；依赖图与关键路径；需求覆盖检查；前置事项与风险。已纳入：GQ-01（API-144 提前到 1B）、CHG-002（取消原因随 1A，售后原因与 REQ-019-AC6 随 S2）、CHG-003（随 S4）、A-34 导购技术验证与 1A 并行。同日落实用户对 P4 计划的确认：版本号定稿；1A 不压缩；T-001 / T-002 验收排除 `tests/` 与客户端命令；T-046 只出验证报告；人力 2 后端 + 1 前端；新增前置事项 PRE-09（CHG-004）、PRE-10（测试工具缺口设计澄清）与任务 T-131（测试辅助扩展，1A-1）；T-034 增加模拟支付不可用开关；REQ-007-AC2 改 S4 验收、REQ-017-AC9 改 S2 验收、REQ-014-AC7 预置数据落到 T-055；风险表补设计文档说法不一致、CHG-004、测试工具缺口、Windows 10 不验收；第 7.2 节由待确认问题改为已确认决定。合计 131 个任务、203 人天 | 技术负责人 | CHG-002、CHG-003 |
 | V1.0 | 2026-12-03 | 用户确认 P4 迭代计划，状态改为「已评审」 | 项目经理 | — |
 | V1.1 | 2026-12-03 | 变更任务调整：(1) **CHG-004**（PRD V1.4，第 4.4 节估算）：T-038 1 → 1.5（项 14：完成订单统一到 `TradeOrderService.completeReceipt`，4 个并发集成测试写入 DoD）、T-042 +0.1、T-053 +0.25（项 9 追问旧价改服务端固定回复，第 5 节已批准）、T-054 +0.35（项 4、6）、T-069 +0.3、T-072 +0.25、T-088 2 → 2.5（项 8）；T-057 DoD 补超时提示时延断言（项 5）；各任务关联需求补 REQ-005-AC9、REQ-033-AC5（1A）、REQ-017-AC12（1B）、REQ-019-AC7、REQ-025-AC5 / AC6、REQ-043-AC8（S2）、REQ-038-AC5（S3）；PRE-09 完成。(2) **设计澄清 PRE-10**：T-131 1.5 → 1.75 并按结论重写（API-404、API-397 `clock_at` 与夹具、API-405、API-406 + `X-Test-Client-IP`；后台空闲超时不新增配置），依赖补 T-006、T-011；通用 IP 限流（42901）与 `ClientIpResolver` 归入 T-006；T-003 +0.1（Nginx JSON 访问日志、cpolar X-Forwarded-For 验证）；T-034 补 `mock_create_mode` 与 API-401 `DUPLICATE`；T-055 +0.1（夹具 `REQ014_SHOP_STORY`）；T-127 +0.5（沙箱通知自签 RSA 签名集成测试、`time_expire` 换算）；PRE-10 完成；R-11 关闭（设计已更正）、R-12～R-14 更新。(3) 登记设计不一致：自动确认暂停 / 恢复的承担方（architecture 3.2 与 fulfillment.md 第 6 节），R-16。不新增、不取消任务；合计 131 个任务、206.2 人天（+3.2） | 技术负责人 | CHG-004；设计澄清 PRE-10 |
+| V1.2 | 2026-12-05 | 按设计澄清（architecture.md V1.4、api.md V1.4、coding-standards.md V1.2、database.md V1.4 及分册 trade V1.2 / fulfillment V1.2 / aftersale V1.1 / system V1.3 / account V1.1 / guide V1.3；用户已确认，RQ-14 选方案 B）调整任务：(1) T-002（已完成）DoD 第 2 条措辞更正为「经 Vite 代理访问任一 `/api/v1/` 接口」；(2) T-004 补 `BizException` 按键传值、`ErrorCode` dataKeys、`FieldErrorItem` 迁移、文案渲染、fieldErrors 输出与键一致性检查、框架层错误归类（40001 JSON 路径 / INVALID_ENUM / LENGTH / 41301）、`@MoneyInput`，DoD 补「键集合与 api.md 2.5 逐码一致」，1.5 → 2；(3) T-005 按 api.md 2.5 定义 `ErrorDataMap` 与 `getErrorMessage`、不做字段码 → 文案映射、删除 Vite `/ws` 代理（估算不变）；(4) T-006 补 `RequestIdFilter` 沿用 32 位十六进制 `X-Request-Id`、Redis 键前缀按 3.9.4、修复 RISK-09 ①，并入 Nginx `X-Request-Id` / 访问日志 `request_id` 运维小修（角色注明「含运维小修」），2 → 2.2；(5) T-010 补 `inkstone.storage.root` ← `INKSTONE_FILE_ROOT`、dev 只读输出 `/files/pub/**`，1.5 → 1.6；(6) T-011 / T-012 补 `Origin` 校验口径与按 profile 的允许来源（T-011 实现过滤器并覆盖买家端，T-012 覆盖商家 / 运营端），T-011 2 → 2.2、T-012 1.5 → 1.6；(7) T-055 删除 GQ-04 兜底（已取到真实 IP），REQ-016-AC9 经穿透地址验收；(8) T-077 / T-038 暂停 / 恢复统一为 `TradeOrderService.pauseAutoConfirm / resumeAutoConfirm`；(9) T-131 `clock_at` 下限改 `CLOCK_AT_MIN`、API-397 第 3a 步回填 `sys_file` 摘要、API-404 回拨改 40001 `CLOCK_BACKWARD`，依赖补 T-010，1.75 → 1.85；(10) T-052 注明客户端断开归类（RISK-09 ②）；(11) R-8、R-16 关闭，R-1、R-14、R-17 更新，7.2 登记 RQ-14 方案 B，6.2 登记本次设计澄清落点；关键路径重算。不新增、不取消任务；合计 131 个任务、207.4 人天（+1.2，全部在 1A） | 技术负责人 | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07） |
 
 ---
 
@@ -61,18 +62,19 @@
 ## 1. 迭代计划
 | 迭代 | 目标 | 包含需求 | 任务数 | 估算（人天） | 计划版本 | 状态 |
 |---|---|---|---|---|---|---|
-| Sprint 1A | 交易链路 + 内容后台：买家验证码登录、后台登录、地址、首页 / 类目 / 详情、孤品发布与锁定、文化档案录入与审核、通用知识库维护、立即购买、模拟支付（含异常款项退回）、取消与超时、发货、确认收货、结算记录。验收 G-3、G-4 | REQ-001（验证码登录）、002、003、004、005（含 AC9，CHG-004）、008、010（孤品）、011、012（差异高亮除外）、013、026、028、029（含 CHG-002 取消原因）、030、031、033（AC1、2、5，AC5 为 CHG-004）、036 | 46（1A-1：31；1A-2：15） | 73.95（后端 44.75、前端 27.1、运维 2.1；含后补的 T-131 1.75 人天） | v0.1.0（内部集成版） | 未开始 |
+| Sprint 1A | 交易链路 + 内容后台：买家验证码登录、后台登录、地址、首页 / 类目 / 详情、孤品发布与锁定、文化档案录入与审核、通用知识库维护、立即购买、模拟支付（含异常款项退回）、取消与超时、发货、确认收货、结算记录。验收 G-3、G-4 | REQ-001（验证码登录）、002、003、004、005（含 AC9，CHG-004）、008、010（孤品）、011、012（差异高亮除外）、013、026、028、029（含 CHG-002 取消原因）、030、031、033（AC1、2、5，AC5 为 CHG-004）、036 | 46（1A-1：31；1A-2：15） | 75.15（后端 45.95、前端 27.1、运维 2.1；含后补的 T-131 1.85 人天；T-006 的运维小修计入后端） | v0.1.0（内部集成版） | 未开始 |
 | Sprint 1B | AI 导购 + 物流：知识库可见性与检索、导购会话与上下文（含 API-144 游客会话归入，GQ-01 提前）、商品咨询、文化讲解（含评测集）、能力边界、模拟物流轨迹。验收 G-1（16 步演示）、G-2、G-5 (1) | REQ-014、016、017（商品对比除外；含 AC12，CHG-004）、018、021、032 | 15 | 24.2（后端 18.7、前端 4.5、运维 1；含 1A 期间并行的 T-046 2 人天） | v0.2.0（G-1 演示版） | 未开始 |
 | Sprint 2 | 交易与导购补全：标准品多规格、搜索、购物车与拆单、合并支付、售后与退款（含 CHG-002 售后原因矩阵）、结算流转与执行、导购推荐（含 REQ-019-AC6 新判定）与订单查询、站内消息；后移项：密码登录、档案差异高亮、导购历史对话、商品对比 | REQ-001（密码）、006、009、010（标准品）、012-AC3、014-AC9、016-AC4、017-AC7、019（含 AC7，CHG-004）、020、025（含 AC5、AC6，CHG-004）、027、031-AC3 / AC6、033-AC3 / AC4、034、035、037、043（AC1～3、AC8，AC8 为 CHG-004） | 34（2-1：13；2-2：21） | 55.05（后端 33.8、前端 21.25） | v0.3.0 | 未开始 |
 | Sprint 3 | 商家生态：入驻申请与审核、店铺信息与店铺主页、在线客服与留言、导购转人工、佣金与参数配置。验收 G-6 | REQ-007（AC2 随 S4 验收）、022、024、038（含 AC5，CHG-004）、039、040、041 | 16 | 24.5（后端 12、前端 12.5） | v0.4.0 | 未开始 |
 | Sprint 4 | 多端与运营：平台监管（含 CHG-003 监管类商家消息）、Windows 客户端与桌面通知、导购反馈抽检、文化知识浏览页、支付宝沙箱 | REQ-015、023、042、043（AC4～7）、044、045、046 | 20 | 28.5（后端 14.5、前端 13、运维 1） | v1.0.0（首期发布） | 未开始 |
-| **合计** | | 46 条 REQ（REQ-044-AC5 已废弃） | **131** | **206.2** | | |
+| **合计** | | 46 条 REQ（REQ-044-AC5 已废弃） | **131** | **207.4** | | |
 
 说明：
 - 估算为单人开发人天（含单元 / 集成测试与自测），不含测试工程师的用例与执行、项目经理组织的评审。
-- Sprint 1A 是整个首期最重的迭代（后端 44 人天）：它承载了全部横切框架（T-001～T-010、T-131）和最复杂的资金链路（支付结果统一处理、异常款项退回）。**用户 2026-12-03 确认 1A 不压缩（原 71.5 人天范围保持不变；T-131 为测试工具缺口后补的 1.75 人天；V1.1 起 CHG-004 与 PRE-10 合计 +0.7 人天）**。按确认的人力，两条后端线并行（「账号 / 内容」线与「交易 / 支付」线，1A-1 后半段即可分叉），前端一条线全程跟进，详见第 3 节关键路径。
+- Sprint 1A 是整个首期最重的迭代（后端约 46 人天）：它承载了全部横切框架（T-001～T-010、T-131）和最复杂的资金链路（支付结果统一处理、异常款项退回）。**用户 2026-12-03 确认 1A 不压缩（原 71.5 人天范围保持不变；T-131 为测试工具缺口后补，原 1.5 人天、现 1.85 人天；V1.1 起 CHG-004 与 PRE-10 合计 +0.7 人天；V1.2 设计澄清 +1.2 人天）**。按确认的人力，两条后端线并行（「账号 / 内容」线与「交易 / 支付」线，1A-1 后半段即可分叉），前端一条线全程跟进，详见第 3 节关键路径。
 - 计划版本号已由用户 2026-12-03 确认。
 - V1.1（CHG-004、PRE-10）估算变化：1A +0.95（T-003 +0.1、T-038 +0.5、T-042 +0.1、T-131 +0.25）；1B +0.7（T-053 +0.25、T-054 +0.35、T-055 +0.1）；S2 +1.05（T-069 +0.3、T-072 +0.25、T-088 +0.5）；S3 0；S4 +0.5（T-127）。T-054（2.35）、T-088（2.5）、T-127（2.5）、T-003 / T-042（2.1）略超单任务 2 人天的粒度上限：1A 的两个按原任务执行；T-054、T-088、T-127 在「规划下一迭代」细化时评估是否拆分（R-17）。
+- V1.2（设计澄清 CR-T-001 / CR-T-002 / CR-T-003、RISK-07）估算变化：全部在 1A，+1.2（T-004 +0.5、T-006 +0.2、T-010 +0.1、T-011 +0.2、T-012 +0.1、T-131 +0.1）；1B / S2 / S3 / S4 不变（T-055 删除兜底、T-077 / T-038 只是承担方统一，工作量不变）。T-006、T-011（2.2）略超粒度上限，按原任务执行（R-17）；1A 关键路径 26 → 27 人天（T-004、T-006、T-011、T-012 均在瓶颈前段）。
 - 验收迭代调整（用户 2026-12-03 确认，测试工程师提出）：**REQ-007-AC2**（冻结店铺的主页显示「店铺暂停营业」）依赖 S4 的店铺冻结，随 S4 验收；**REQ-017-AC9**（标准品问「支持七天无理由吗」）依赖 S2 的标准品，随 S2 验收；**REQ-014-AC7**（店铺简介中的虚构说法不被复述）所需的店铺简介在 S3 前无法通过页面编辑，由 T-055 在 test 环境预置数据，仍随 1B 验收。
 
 ---
@@ -85,15 +87,15 @@
 | T-001 | 后端工程初始化 | 1A-1 | 后端 | —（框架件：NFR-006 / 015 / 018） | 全部 51 张表（Flyway 基线）；种子 base / demo 拆分 | — | 2 | 已完成 | feature/T-001-backend-scaffold | [CR-T-001](../05-dev/reviews/CR-T-001.md) |
 | T-002 | 前端工程初始化（三个应用 + shared 包） | 1A-1 | 前端 | — | frontend/apps/buyer、merchant、ops；packages/shared | — | 2 | 已完成 | feature/T-002-frontend-scaffold | [CR-T-002](../05-dev/reviews/CR-T-002.md) |
 | T-003 | 演示 / 测试环境容器化、Nginx 与 cpolar 穿透 | 1A-1 | 运维 | NFR-006、NFR-011；GQ-04 | deploy/docker-compose.yml、nginx、mysql、redis、rabbitmq、cpolar、demo-assets；Nginx JSON 访问日志（`upstream_response_time`，NFR-002 数据来源，PRE-10） | T-001、T-002 | 2.1 | 已完成 | feature/T-003-deploy-nginx-cpolar | [CR-T-003](../05-dev/reviews/CR-T-003.md) |
-| T-004 | 后端共享 DTO、枚举字典与错误码目录 | 1A-1 | 后端 | 横切（NFR-007、NFR-015） | ShopBrief、FileRef、OperationRecord、ProductCard、ProductLiveState、OrderSummary、OrderDetail 等；database.md 第 5 节；api.md 第 2 节 | T-001 | 1.5 | 待开发 | | |
-| T-005 | 前端 shared：类型、枚举中文名、错误码映射与格式化 | 1A-1 | 前端 | 横切（NFR-008、NFR-015、NFR-017、NFR-018） | packages/shared；API-395 | T-002 | 1.5 | 待开发 | | |
-| T-006 | common 基础件：编号、金额、脱敏、码点、Redis 封装与降级、幂等键 | 1A-1 | 后端 | NFR-008、NFR-013、NFR-015、NFR-017；api.md 1.14（通用 IP 限流 42901，PRE-10） | common/id、money、mask、text、redis；api.md 1.8；通用 IP 限流（600 次 / 分）、`ClientIpResolver` | T-004 | 2 | 待开发 |  |  |
+| T-004 | 后端共享 DTO、枚举字典与错误码目录 | 1A-1 | 后端 | 横切（NFR-007、NFR-015） | ShopBrief、FileRef、OperationRecord、ProductCard、ProductLiveState、OrderSummary、OrderDetail 等；database.md 第 5 节；api.md 第 2 节（含 2.5 失败响应 `data` 键目录）；`BizException` 结构化 `data`、`@MoneyInput`（coding-standards 4.1.1、6-8，设计澄清 V1.2） | T-001 | 2 | 待开发 | | |
+| T-005 | 前端 shared：类型、枚举中文名、错误码映射与格式化 | 1A-1 | 前端 | 横切（NFR-008、NFR-015、NFR-017、NFR-018） | packages/shared；API-395；api.md 2.5 `ErrorDataMap`；删除 Vite `/ws` 代理（设计澄清 V1.2） | T-002 | 1.5 | 待开发 | | |
+| T-006 | common 基础件：编号、金额、脱敏、码点、Redis 封装与降级、幂等键 | 1A-1 | 后端（含运维小修） | NFR-008、NFR-013、NFR-015、NFR-017；api.md 1.14（通用 IP 限流 42901，PRE-10）；RISK-09 ① | common/id、money、mask、text、redis；api.md 1.8；通用 IP 限流（600 次 / 分）、`ClientIpResolver`；`RequestIdFilter` 沿用 `X-Request-Id`、Redis 键前缀（architecture 3.9.4）；deploy/nginx `X-Request-Id` 与访问日志 `request_id`（architecture 6.3，设计澄清 V1.2） | T-004 | 2.2 | 待开发 |  |  |
 | T-007 | 事务外发表、RabbitMQ 拓扑与投递器 | 1A-1 | 后端 | NFR-013（ADR-015） | sys_outbox_event；common/event | T-001 | 1.5 | 待开发 | | |
 | T-008 | 截止时刻扫描器框架与可推进时钟 | 1A-1 | 后端 | NFR-018 | scheduler；support/MutableClock | T-001 | 1 | 待开发 | | |
 | T-009 | system 基础：业务参数、操作日志、公共字典与测试辅助 | 1A-1 | 后端 | NFR-014；REQ-038（只读部分） | sys_param、sys_operation_log；API-395、API-397、API-398 | T-006、T-007 | 1.5 | 待开发 | | |
-| T-010 | 文件上传与下载（本地存储端口） | 1A-1 | 后端 | REQ-008、REQ-011、REQ-013（上传） | sys_file；API-393、API-394；StoragePort | T-009 | 1.5 | 待开发 | | |
-| T-011 | 买家验证码登录与会话 | 1A-1 | 后端 | REQ-001（AC1～3、5、6、8）、NFR-006 | acc_buyer、acc_session、acc_sms_code、acc_login_guard；API-001、002、006、007、008；SmsPort | T-006、T-009 | 2 | 待开发 | | |
-| T-012 | 商家 / 运营登录与三端会话隔离 | 1A-1 | 后端 | REQ-002（AC1～5）、NFR-006 | acc_merchant、acc_ops；API-017～024 | T-011 | 1.5 | 待开发 | | |
+| T-010 | 文件上传与下载（本地存储端口） | 1A-1 | 后端 | REQ-008、REQ-011、REQ-013（上传） | sys_file；API-393、API-394；StoragePort；`inkstone.storage.root` ← `INKSTONE_FILE_ROOT`、dev 输出 `/files/pub/**`（architecture 3.4，设计澄清 V1.2） | T-009 | 1.6 | 待开发 | | |
+| T-011 | 买家验证码登录与会话 | 1A-1 | 后端 | REQ-001（AC1～3、5、6、8）、NFR-006 | acc_buyer、acc_session、acc_sms_code、acc_login_guard；API-001、002、006、007、008；SmsPort；`Origin` 校验（买家端，architecture 6.1 / api.md 1.3，设计澄清 V1.2） | T-006、T-009 | 2.2 | 待开发 | | |
+| T-012 | 商家 / 运营登录与三端会话隔离 | 1A-1 | 后端 | REQ-002（AC1～5）、NFR-006 | acc_merchant、acc_ops；API-017～024；`Origin` 校验（商家 / 运营端，设计澄清 V1.2） | T-011 | 1.6 | 待开发 | | |
 | T-013 | 收货地址与行政区划 | 1A-1 | 后端 | REQ-003（AC1～4） | acc_address、sys_region；API-010～016 | T-011 | 1.5 | 待开发 | | |
 | T-014 | 孤品发布与管理（商家） | 1A-1 | 后端 | REQ-008（AC1～6） | prd_product、prd_media、prd_sku；API-070～077 | T-010、T-012 | 2 | 待开发 | | |
 | T-015 | 商品实时状态与孤品锁定 / 释放 / 售出服务 | 1A-1 | 后端 | REQ-010（规则 2、5）、NFR-004 | prd_product；ProductLiveState | T-014 | 1 | 待开发 | | |
@@ -136,7 +138,7 @@
 | T-052 | 导购编排管线与流式回答（SSE） | 1B | 后端 | REQ-016、REQ-021（单流、超时）、NFR-003、NFR-009 | API-142；gd_message_source；回答超时清理扫描 | T-049、T-050 | 2 | 待开发 | | |
 | T-053 | 导购：商品咨询 | 1B | 后端 | REQ-017（AC1～6、8、10、11；AC9 实现于本任务、随 S2 标准品验收）、REQ-017-AC12（CHG-004） | API-142 商品咨询意图；ProductCard | T-052 | 1.75 | 待开发 |  |  |
 | T-054 | 导购：文化讲解（提示词 v1、冲突、来源兜底、来源打开） | 1B | 后端 | REQ-018（AC1～11）、G-2 | prompts/guide/v1；API-147（当前版本）；提示词 `manifest.yaml` 与 `fixed-statements.yaml`（CHG-004 项 4、6） | T-052 | 2.35 | 待开发 |  |  |
-| T-055 | 导购能力边界：限流、预算、超时、注入防护与故障注入 | 1B | 后端 | REQ-021（AC1～12）、REQ-016（AC6、9、10）、REQ-014-AC7（预置数据）、NFR-013、NFR-020 | API-399、API-400；REQ-014-AC7 店铺简介预置数据（test 环境）；API-397 夹具 `REQ014_SHOP_STORY`（PRE-10） | T-052 | 1.6 | 待开发 |  |  |
+| T-055 | 导购能力边界：限流、预算、超时、注入防护与故障注入 | 1B | 后端 | REQ-021（AC1～12）、REQ-016（AC6、9、10）、REQ-014-AC7（预置数据）、NFR-013、NFR-020 | API-399、API-400；REQ-014-AC7 店铺简介预置数据（test 环境）；API-397 夹具 `REQ014_SHOP_STORY`（PRE-10）；REQ-016-AC9 经穿透地址验收（GQ-04 已取到真实 IP） | T-052 | 1.6 | 待开发 |  |  |
 | T-056 | 模拟物流轨迹 | 1B | 后端 | REQ-032（AC1～3） | ful_trace；API-255、256、403；LogisticsTrackingPort | T-037 | 1.5 | 待开发 | | |
 | T-057 | AI 导购面板与流式客户端 | 1B | 前端 | REQ-016、REQ-017、REQ-018、REQ-021（界面）、NFR-009、REQ-021-AC7（超时提示时延，CHG-004 项 5） | PG-040 | T-021、T-052 | 2 | 待开发 |  |  |
 | T-058 | 导购入口、上下文与快捷问题接入（含登录后归入） | 1B | 前端 | REQ-016（AC1～3、8）、G-1 第 1～2 步 | PG-001、PG-004、PG-045 导购入口 | T-057、T-051、T-024 | 1.5 | 待开发 | | |
@@ -158,7 +160,7 @@
 | T-074 | 售后申请：原因矩阵、校验与提交（CHG-002 变更项 1） | 2-2 | 后端 | REQ-034（AC1～15） | as_aftersale；API-270、271 | T-038、T-064 | 2 | 待开发 | | |
 | T-075 | 售后撤销、退货物流与买家售后查询 | 2-2 | 后端 | REQ-034（规则 7、8、10） | API-272～275 | T-074 | 1.5 | 待开发 | | |
 | T-076 | 商家售后处理与超时自动处理 | 2-2 | 后端 | REQ-035（AC1～3、5、8～10）、REQ-031-AC3 | API-276～282、API-342；自动同意 / 退货超时 / 收货超时扫描 | T-075、T-008 | 2 | 待开发 | | |
-| T-077 | 售后退款联动：订单、库存、自动确认暂停与退款执行 | 2-2 | 后端 | REQ-035（AC4、6、7）、REQ-033（AC3、4）、REQ-031-AC6 | AftersaleLifecycleListener；pay_refund；API-235～237（售后退款）；暂停 / 恢复承担方以设计最新版本为准（R-16） | T-076、T-034 | 2 | 待开发 |  |  |
+| T-077 | 售后退款联动：订单、库存、自动确认暂停与退款执行 | 2-2 | 后端 | REQ-035（AC4、6、7）、REQ-033（AC3、4）、REQ-031-AC6 | AftersaleLifecycleListener；pay_refund；API-235～237（售后退款）；调用 `TradeOrderService.pauseAutoConfirm / resumeAutoConfirm`（trade.md V1.2 第 6 节） | T-076、T-034 | 2 | 待开发 |  |  |
 | T-078 | 申请售后与售后详情页（买家） | 2-2 | 前端 | REQ-034（AC1～15） | PG-022、PG-023、PG-020 售后页签 | T-074、T-075、T-042 | 2 | 待开发 | | |
 | T-079 | 售后管理与处理页（商家） | 2-2 | 前端 | REQ-035（AC1～10） | PG-122、PG-123、PG-121 售后记录 | T-076、T-043 | 2 | 待开发 | | |
 | T-080 | 结算流转：转可结算、冲减、执行结算与批次 | 2-2 | 后端 | REQ-037（AC1～4、6～8） | stl_adjustment、stl_batch；API-300～304、306、307 | T-077、T-039 | 2 | 待开发 | | |
@@ -212,7 +214,7 @@
 | T-128 | 支付宝沙箱退款与异常款项退回 | 4 | 后端 | REQ-046（AC5） | pay_refund（沙箱）；API-235～237（沙箱） | T-127、T-077 | 1.5 | 待开发 | | |
 | T-129 | 沙箱收银台与「确认中」结果页 | 4 | 前端 | REQ-046（AC1～3） | PG-012、PG-013、PG-014 | T-127、T-073 | 1 | 待开发 | | |
 | T-130 | 客户端安装包发布与沙箱密钥挂载 | 4 | 运维 | REQ-044（下载）、REQ-046（规则 7） | Nginx /downloads/、密钥挂载、固定子域名评估（Q-12） | T-118、T-127、T-003 | 1 | 待开发 | | |
-| T-131 | 测试辅助扩展（测试工具缺口，PRE-10） | 1A-1 | 后端 | 横切（NFR-013、NFR-018；REQ-001 异常与边界、REQ-002-AC3、定时 / 绝对时刻 / 保留期类 AC、REQ-014-AC7 的可测性） | API-404 可推进时钟、API-397 `clock_at` 与夹具机制、API-405 模拟短信开关、API-406 通用限流临时调整、请求头 `X-Test-Client-IP`（system.md 第 7 节） | T-008、T-009、T-012、T-006、T-011 | 1.75 | 待开发 |  |  |
+| T-131 | 测试辅助扩展（测试工具缺口，PRE-10） | 1A-1 | 后端 | 横切（NFR-013、NFR-018；REQ-001 异常与边界、REQ-002-AC3、定时 / 绝对时刻 / 保留期类 AC、REQ-014-AC7 的可测性） | API-404 可推进时钟、API-397 `clock_at`（下限 `CLOCK_AT_MIN`）、第 3a 步回填 `sys_file` 摘要与夹具机制、API-405 模拟短信开关、API-406 通用限流临时调整、请求头 `X-Test-Client-IP`（system.md V1.3 第 7 节） | T-008、T-009、T-012、T-006、T-011、T-010 | 1.85 | 待开发 |  |  |
 
 ---
 
@@ -346,6 +348,7 @@ flowchart LR
     T011 --> T131
     T009 --> T131
     T012 --> T131
+    T010 --> T131
     class T001,T004,T006,T009,T011,T012,T014,T015,T031,T033,T034,T037,T038,T039,T044 crit;
 ```
 
@@ -496,16 +499,16 @@ flowchart LR
 
 | 范围 | 关键路径 | 累计 |
 |---|---|---|
-| **Sprint 1A**（终点 T-044，G-1 第 16 步的结算台账） | **T-001 → T-004 → T-006 → T-009 → T-011 → T-012 → T-014 → T-015 → T-031 → T-033 → T-034 → T-037 → T-038 → T-039 → T-044** | 26（V1.0 为 25.5；T-038 +0.5） |
-| 1A 次关键（终点 T-042，买家确认收货） | T-001 → … → T-034 → T-037 → T-038 → T-042 | 25.1（V1.0 为 24.5） |
-| **Sprint 1B**（终点 T-059，G-1 第 13 步物流轨迹） | 1A 交易链至 T-038 → T-042 → **T-059** | 26.1（V1.1 起成为 1B 最长链：T-038、T-042 估算增加所致；V1.0 为 T-058 25.5） |
-| Sprint 1B 导购链（终点 T-058，G-1 第 1～2 步） | T-001 → … → T-014 → T-016 → T-017 → **T-048 → T-049 → T-052 → T-057 → T-058** | 25.5（不变；1B 迭代内：T-048 起 9.5） |
-| Sprint 2（终点 T-082） | 1A 关键路径至 T-038 → T-074 → T-075 → T-076 → T-077 → T-080 → T-081 → T-082 | 35.5（V1.0 为 35） |
-| Sprint 3（终点 T-108） | 1B 关键路径至 T-052 → T-105 → T-108（另一条：T-092 → T-103 → T-104 → T-105） | 24.5 |
-| Sprint 4（终点 T-116） | S2 售后链至 T-077 → T-113 → T-116 | 33（V1.0 为 32.5） |
+| **Sprint 1A**（终点 T-044，G-1 第 16 步的结算台账） | **T-001 → T-004 → T-006 → T-009 → T-011 → T-012 → T-014 → T-015 → T-031 → T-033 → T-034 → T-037 → T-038 → T-039 → T-044** | 27（V1.0 为 25.5；V1.1 为 26；V1.2 T-004 +0.5、T-006 +0.2、T-011 +0.2、T-012 +0.1） |
+| 1A 次关键（终点 T-042，买家确认收货） | T-001 → … → T-034 → T-037 → T-038 → T-042 | 26.1（V1.0 为 24.5；V1.1 为 25.1） |
+| **Sprint 1B**（终点 T-059，G-1 第 13 步物流轨迹） | 1A 交易链至 T-038 → T-042 → **T-059** | 27.1（V1.1 起成为 1B 最长链：T-038、T-042 估算增加所致；V1.0 为 T-058 25.5；V1.1 为 26.1） |
+| Sprint 1B 导购链（终点 T-058，G-1 第 1～2 步） | T-001 → … → T-014 → T-016 → T-017 → **T-048 → T-049 → T-052 → T-057 → T-058** | 26.5（V1.1 为 25.5；1B 迭代内：T-048 起 9.5，不变） |
+| Sprint 2（终点 T-082） | 1A 关键路径至 T-038 → T-074 → T-075 → T-076 → T-077 → T-080 → T-081 → T-082 | 36.5（V1.0 为 35；V1.1 为 35.5） |
+| Sprint 3（终点 T-108） | 1B 关键路径至 T-052 → T-105 → T-108（另一条：T-092 → T-103 → T-104 → T-105） | 25.5（V1.1 为 24.5） |
+| Sprint 4（终点 T-116） | S2 售后链至 T-077 → T-113 → T-116 | 34（V1.0 为 32.5；V1.1 为 33） |
 
 **关键路径上的管理要点**：
-1. **T-001 → T-004 → T-006 → T-009 → T-011 → T-012** 是全项目的「瓶颈前段」（10 人天，串行，单人完成）：账号、内容、交易都在它之后才能开工。这一段只安排最熟悉框架的后端开发，评审优先排期；T-007、T-008 与之并行（另一位后端）。
+1. **T-001 → T-004 → T-006 → T-009 → T-011 → T-012** 是全项目的「瓶颈前段」（11.5 人天，V1.1 为 10；串行，单人完成）：账号、内容、交易都在它之后才能开工。这一段只安排最熟悉框架的后端开发，评审优先排期；T-007、T-008 与之并行（另一位后端）。
 2. **T-012 之后分叉为两条后端线**：内容线（T-016 → T-017 → T-018 → T-020 → 导购 T-048…）与交易线（T-014 → T-015 → T-031 → T-033 → T-034 → T-035 / T-037 → T-038 → T-039）。T-014、T-015 是两条线的共同前置，务必优先。
 3. **T-033 → T-034** 是资金链路核心（支付结果统一处理、加锁顺序、异常款项退回），评审要求最严，预留返工时间。
 4. **1B 的 T-046（技术验证）与 T-047（适配器）建议在 1A 期间完成**，这样 1B 迭代内的关键路径只剩 T-048 → T-049 → T-052 → T-057 → T-058（9.5 人天）。
@@ -545,7 +548,7 @@ flowchart LR
 - **关联**：需求 — / 接口 — / 页面 —（只建空壳与路由占位）
 - **实现要点**：
   - `frontend/package.json`（workspaces）、`package-lock.json`、`tsconfig.base.json`、`eslint.config.js`（ESLint 9 flat + eslint-plugin-vue + typescript-eslint，规则含禁用 `v-html`，coding-standards 第 11 节、RISK-04）、`.prettierrc`；脚本 `dev:buyer`（5173）、`dev:merchant`（5174）、`dev:ops`（5175）、`test`、`lint`、`format`、`format:check`、`typecheck`、`build`。
-  - 三个应用：Vue 3 + TS + Vite + vue-router + pinia；merchant / ops 按需引入 Element Plus，buyer 不引入（自建响应式组件）；merchant 部署基路径 `/merchant/`、ops `/ops/`；Vite 代理 `/api`、`/ws`、`/files` → 8080；路由级代码分割。
+  - 三个应用：Vue 3 + TS + Vite + vue-router + pinia；merchant / ops 按需引入 Element Plus，buyer 不引入（自建响应式组件）；merchant 部署基路径 `/merchant/`、ops `/ops/`；Vite 代理 `/api`、`/ws`、`/files` → 8080（设计澄清 V1.4 起不再代理 `/ws`，WebSocket 在 `/api/v1/{端}/ws` 经 `/api` 代理，由 T-005 删除）；路由级代码分割。
   - `packages/shared/src/{api,types,errors,enums,format,realtime}` 空目录 + 导出入口（内容在 T-005）。
   - Vitest + @vue/test-utils，每个应用一个示例组件测试；shared 覆盖率阈值 80% 配置（coding-standards 8.2）。
   - `apps/desktop` **不在本任务**（Sprint 4 T-118），`dev:desktop` / `dist:desktop` 脚本此时不建。
@@ -553,7 +556,7 @@ flowchart LR
 - **涉及模块 / 文件**：`frontend/` 全部骨架、README 前端段落。
 - **完成定义（DoD）补充**：
   - [ ] architecture 8.1 中前端各行命令（`npm ci`、`dev:buyer` / `dev:merchant` / `dev:ops`、`test`、`lint`、`format:check`、`typecheck`、`build`）逐条执行成功，开发说明附记录；`dev:desktop` / `dist:desktop`（T-118）与 `tests/` 相关命令（PRE-05）不在本任务验收范围（用户 2026-12-03 确认）
-  - [ ] 三个应用经 Vite 代理能访问后端 `/actuator/health`（或任一 dev 接口）
+  - [ ] 三个应用经 Vite 代理访问任一 `/api/v1/` 接口得到统一响应（设计澄清 2026-12-05 更正措辞：architecture.md V1.4 8.1 规定 Vite 不代理 `/actuator`，原写「经代理访问 `/actuator/health`」与设计冲突；CR-T-002 已按本口径验收）
 
 ### T-003 演示 / 测试环境容器化、Nginx 与 cpolar 穿透
 - **目标**：按 architecture 第 7 节提供 test / demo 两套 Compose 环境与 Nginx，经 cpolar 穿透地址可访问，满足同源三端缓解措施与真实 IP 取值（从 T-001 拆出，技术评审意见）。
@@ -565,7 +568,7 @@ flowchart LR
   - `deploy/nginx/`：静态 `/`、`/merchant/`、`/ops/`、`/downloads/`、`/files/pub/`；反向代理 `/api/v1/`（`/api/v1/buyer/guide/` 关闭代理缓冲、读超时 60 秒；`/api/v1/buyer/ws`、`/api/v1/merchant/ws` 升级连接）；其余路径（`/actuator`、`/swagger-ui`、`/v3/api-docs`、私有文件目录）404；上传上限 110MB；**CSP 与安全头**按 architecture 6.1 原文；`X-Forwarded-Proto: https`；**真实 IP**：`set_real_ip_from`（cpolar 本地客户端与 Docker 网关）+ `real_ip_header X-Forwarded-For` + `real_ip_recursive on`，只向应用传 `X-Real-IP`。
   - `deploy/.env.example`（全部环境变量键名与占位值，含 `INKSTONE_PUBLIC_BASE_URL`、各服务密码、`INKSTONE_BOOTSTRAP_*_PASSWORD`、`INKSTONE_LLM_API_KEY`）；`deploy/redis/`、`deploy/rabbitmq/` 配置；`deploy/cpolar/` 隧道配置说明（指向 `localhost:8088`、地址变化时的处理步骤，architecture 7.4）。
   - **演示图片**（D-Q3）：准备占位示例图（虚构 / 自有版权，C-05）放入 `deploy/demo-assets/`，部署时复制到 files 卷 `public/demo/`，并按实际内容回填种子中的 sha256（脚本）。
-  - **GQ-04 验证**：两台不同网络的设备经穿透地址访问，确认应用日志中的 `X-Real-IP` 为各自公网 IP；取不到时在 test / demo 配置中把每 IP 导购上限设为与全站一致，并在部署文档注明（REQ-016-AC9 改在本机 / 局域网验收）。
+  - **GQ-04 验证**（2026-12-05 已验证：取得真实 IP，CR-T-003 补录）：两台不同网络的设备经穿透地址访问，确认应用日志中的 `X-Real-IP` 为各自公网 IP；取不到时在 test / demo 配置中把每 IP 导购上限设为与全站一致，并在部署文档注明（REQ-016-AC9 改在本机 / 局域网验收）。
   - **NFR-002 数据来源（PRE-10）**：Nginx 访问日志以 JSON 行格式输出到容器标准输出，含方法、路径、状态码、`upstream_response_time` 等字段（architecture 6.3、system.md 第 7 节第 6 项），测试用 `docker compose -p inkstone-test logs nginx` 提取后按接口计算 P95。
   - `docs/07-release/deployment.md` 初稿（启动、切换 test / demo、穿透地址变化处理）。
 - **涉及模块 / 文件**：`deploy/` 下除 `docker-compose.dev.yml`、`scripts/` 之外的全部；Dockerfile；`docs/07-release/deployment.md`。
@@ -584,43 +587,62 @@ flowchart LR
   - `OrderDetail` 中由上层模块提供的字段（`payment`、`shipment`、`settlement`、`aftersales`、`return_backs`）经 `trade.OrderViewContributor` 端口填充（architecture 3.2），DTO 本身不反向依赖上层模块。
   - 分页结构（api.md 1.5，含 `summary`、游标分页）；金额序列化为 2 位小数字符串、时间 `+08:00`（api.md 1.6 / 1.7）的 Jackson 模块。
   - **枚举字典**：database.md 第 5 节全部枚举建为 Java 枚举（编码 + 中文名），按所属模块放置；提供公共字典的数据源（API-395 在 T-009 暴露）。
-  - **错误码目录**：`ErrorCode` 补齐 api.md 2.2 / 2.4 与 15 个分册登记的全部错误码（码、HTTP 状态、文案模板），预留码（18001、21001、21002、40902 等）不改号；单元测试断言无重号、码段与模块归属一致（api.md 2.3）。
-- **涉及模块 / 文件**：各模块 `dto/`、`domain/` 枚举；`common/error/ErrorCode`、`common/web` 分页与序列化。
+  - **错误码目录**：`ErrorCode` 补齐 api.md 2.2 / 2.4 与 15 个分册登记的全部错误码（码、HTTP 状态、文案模板、**`data` 键集合**），预留码（18001、21001、21002、40902 等）不改号；单元测试断言无重号、码段与模块归属一致（api.md 2.3）。
+  - **`BizException` 结构化 `data`**（coding-standards.md V1.2 4.1.1，替代 T-001 的 `BizException(ErrorCode, Object... args)` 按位置传参）：`of(ErrorCode)` / `new BizException(ErrorCode)` + `with(key, value)` 按键传值（键为 snake_case 字面量，与 api.md 2.5 逐字一致，`LinkedHashMap` 保序、允许 null 值）；`invalidField(field, code, message)` / `invalidFields(List)` 产生 40001；`getData()` 只读、`getFieldErrors()` 非 40001 为空。`ErrorCode` 构造参数增加 `String... dataKeys`，`getDataKeys()` 不可变、按声明顺序。已有调用点（T-001 中的通用码用法）一并迁移。
+  - **`FieldErrorItem` 迁移**：由 `common/web` 的 `ApiResponse.FieldErrorItem` 移到 `common/error`（`record FieldErrorItem(field, code, message)`），`ApiResponse.errors` 改用该类型，`common/error` 不依赖 `common/web`。
+  - **`MessageTemplate` 渲染规则**（4.1.1 规则 3）：用 `data` 中同名键替换 `{占位符}`；`BigDecimal` 按 2 位小数、`OffsetDateTime` 按 `yyyy-MM-dd HH:mm:ss`、其余 `String.valueOf`；未提供的占位符原样保留；`getMessage()` 每次调用时渲染。
+  - **`GlobalExceptionHandler`**（4.1.1 规则 4、5）：`code` / HTTP 状态 / `message` 取自 `ErrorCode` 与渲染结果；`data` 为空时输出 `null`，否则原样输出 JSON 对象（值按全局 Jackson 规则序列化，`record` 走 snake_case）；`errors` 只在 40001 输出 `getFieldErrors()`，40001 一律 `data: null`；**键一致性检查**：`data` 中出现未声明的键或缺少占位符键时记 ERROR 日志，但照常返回该业务码（不变成 50000）。
+  - **框架层错误归类**（api.md V1.4 2.2「框架层错误的归类」）：`HttpMessageNotReadableException` 中可定位到字段的类型 / 格式错误（Jackson `MismatchedInputException` / `InvalidFormatException` 等）取 **JSON 路径**（snake_case，含数组下标，如 `items[0].sku_id`）转 40001 + `errors[{field, code: "INVALID"}]`，路径为空或 JSON 语法错误 / 空体 / 顶层类型不对时 40002；Bean Validation 约束到字段级错误码的映射：`@NotNull` / `@NotBlank` / `@NotEmpty` 与缺少必填查询参数 / 请求头 → `REQUIRED`，`@Size` / `@Length` / 码点长度注解 → `LENGTH`，枚举白名单转换失败（`XxxEnum.fromCode()`）→ `INVALID_ENUM`，其余 → `INVALID`，自定义约束注解取注解声明的分册专用码（api.md 1.4「字段级错误码」）；`MaxUploadSizeExceededException` → 41301 / 413；405 维持 40401 / 404（T-001 现状）；415 / 406 / 其他 MVC 4xx → 40002 并记 WARN。
+  - **`@MoneyInput`**（`common/money`，coding-standards.md V1.2 6-8、api.md 1.7）：请求体反序列化器只接受 JSON 字符串且匹配 `^\d{1,10}(\.\d{1,2})?$`，JSON 数字 / 科学计数法 / 负号 / 空串 → 40001（`code=INVALID`，`field` 为该金额字段）；查询参数上的 `@MoneyInput BigDecimal` 用注解驱动的 MVC 格式化器，同一规则；**可选**：ArchUnit 规则「`..dto..` 中以 `Request` 结尾的类里的 `BigDecimal` 字段必须带 `@MoneyInput`」（实现则写入开发说明）。
+- **涉及模块 / 文件**：各模块 `dto/`、`domain/` 枚举；`common/error/{ErrorCode,BizException,FieldErrorItem,MessageTemplate}`、`common/web`（`ApiResponse`、`GlobalExceptionHandler`、分页与序列化）、`common/money`（`@MoneyInput`）。
 - **完成定义（DoD）补充**：
   - [ ] 每个共享结构有序列化测试，JSON 字段名与 api.md 分册逐字段一致（测试中以分册字段表为期望）
   - [ ] ArchUnit 通过（无反向依赖）
   - [ ] 错误码表与 api.md 的差异为 0（如发现分册之间冲突，列入开发说明的待确认，由架构师裁定，不自行改号）
+  - [ ] **`ErrorCode` 的 `data` 键集合与 api.md 2.5 逐码一致**（单元测试以 2.5 为期望：列出的码键集合相同、未列出的码无键）；每个文案占位符都在 `getDataKeys()` 中（设计澄清 V1.2）
+  - [ ] 全局异常处理器测试：带 `data` 的业务码响应（如 18413 `complete_method`、18011 `problem_items` 中 record 的 snake_case）、40001 只带 `errors` 且 `data: null`、未声明键记 ERROR 但仍返回原业务码、请求体字段类型错误 → 40001 + JSON 路径、JSON 语法错误 → 40002、`MaxUploadSizeExceeded` → 41301
+  - [ ] `@MoneyInput` 测试：`"6800"` / `"6800.5"` 通过；`6800`（JSON 数字）、`"1e3"`、`"-1"`、`""`、`"1.234"` 返回 40001；查询参数同规则
 
 ### T-005 前端 shared：类型、枚举中文名、错误码映射与格式化
 - **目标**：三端共用的接口客户端、类型与格式化工具一次做好，页面任务只引用。
 - **关联**：需求 横切（NFR-008、NFR-015、NFR-017、NFR-018）/ 接口 API-395、api.md 1.3～1.8、2 / 页面 全部
 - **实现要点**：
   - `types/`：与 T-004 同名的 TS 类型（以 api.md 分册为准，两边各自对照文档实现）。
-  - `api/`：请求封装（统一响应解包、`errors[]` 字段级错误回显、按端处理未登录 / 会话过期、写操作自动带 `Idempotency-Key`、后台轮询带 `X-Background-Request: 1`、`server_time` 校准）。
-  - `errors/`：错误码 → 文案映射（与后端文案一致，按错误码判定，CHG-002 要点 0-1）。
+  - `api/`：请求封装（统一响应解包，失败响应抛 `ApiError { code, message, data, errors, request_id }`；`errors[]` 只按 `field` 回显 `message`、**不依赖 `errors[].code`**；`request_id` 视为不透明字符串，不解析格式；按端处理未登录 / 会话过期、写操作自动带 `Idempotency-Key`、后台轮询带 `X-Background-Request: 1`、`server_time` 校准）。
+  - `errors/`：错误码 → 文案映射（与后端文案一致，按错误码判定，CHG-002 要点 0-1）；**按 api.md V1.4 2.5 定义 `ErrorDataMap`**（错误码 → 该码 `data` 的 TS 类型，键 snake_case，未列入 2.5 的码不读 `data`）与 **`getErrorMessage(code, data)`**（用本地同名占位符模板与 `data` 渲染，缺模板或缺键时退回服务端 `message`），coding-standards.md V1.2 4.1.1 规则 6；**不做字段级错误码（`REQUIRED` / `LENGTH` 等）→ 文案的映射**，字段提示一律回显服务端 `errors[].message`（api.md 1.4，设计澄清 V1.2）。
+  - **删除 `vite.base.ts` 的 `/ws` 代理**并更正相关注释（WebSocket 在 `/api/v1/{端}/ws`，经 `/api` 代理并含升级；Vite 只代理 `/api` 与 `/files`，目标缺省 `http://localhost:8080`、可由 `INKSTONE_DEV_PROXY_TARGET` 覆盖，architecture.md V1.4 8.1，CR-T-002 澄清 3）。
   - `enums/`：枚举中文名（来自 API-395，带本地兜底）。
   - `format/`：金额字符串展示、北京时间格式化（dayjs 封装）、基于 `server_time` 的倒计时、手机号 / 地址脱敏展示辅助、**Unicode 码点计数**与输入组件（NFR-017，architecture 风险表）。
-- **涉及模块 / 文件**：`frontend/packages/shared/src/*`。
+- **涉及模块 / 文件**：`frontend/packages/shared/src/*`；`frontend/vite.base.ts`（只删 `/ws` 代理与注释）。
 - **完成定义（DoD）补充**：
   - [ ] shared 行覆盖率 ≥ 80%（格式化、错误码映射、码点计数、倒计时为必测）
   - [ ] 扩展区汉字（如 𠮷）码点计数为 1 的测试
+  - [ ] `ErrorDataMap` 覆盖 api.md 2.5 全部码（类型测试或表驱动测试以 2.5 为期望）；`getErrorMessage` 对有模板 / 缺模板 / 缺键三种情况各有测试
 
 ### T-006 common 基础件：编号、金额、脱敏、码点、Redis 封装与降级、幂等键
 - **目标**：提供业务模块共用的基础能力，每项 Redis 能力都有进程内降级实现。
-- **关联**：需求 NFR-008、NFR-013、NFR-015、NFR-017；ADR-012、ADR-014 / 接口 api.md 1.8（幂等）/ 表 — / 页面 —
+- **关联**：需求 NFR-008、NFR-013、NFR-015、NFR-017；ADR-012、ADR-014；RISK-09 ①（CR-T-001 问题 13）/ 接口 api.md 1.8（幂等）/ 表 — / 页面 —
+- **角色**：后端（**含运维小修**：deploy/nginx 两行配置与 deployment.md 同步由运维工程师在本任务分支上提交，随本任务一并评审，见下文「请求 ID 贯通」）。
 - **实现要点**：
   - `common/id`：业务编号（ADR-014：14 位时刻 + 2 位序号，Redis 发号，降级为进程内序号 + 唯一约束冲突重试）；前缀 ZF / SH / JS / PC / TH / TK 与订单号格式按 database.md 第 6 节。
   - `common/money`：`BigDecimal` 金额工具，佣金按比例四舍五入到分（333.33 × 5% = 16.67，应得 316.66）。
   - `common/mask`：手机号「前 3 + **** + 后 4」、地址脱敏；日志脱敏工具（令牌、验证码、密码、密钥不入日志）。
   - `common/text`：按 Unicode 码点计长的 Bean Validation 注解。
   - `common/redis`：限流（滑动窗口）、幂等键（10 分钟）、缓存、会话缓存、在线登记、Pub/Sub 的接口与 Redis 实现 + 进程内降级实现；连接失败时 WARN 日志并自动切换（architecture 3.9.4）。
+  - **Redis 键前缀**（architecture 3.9.4，CR-T-003 / RISK-11 ③）：键名统一 `ink:{env}:{模块}:{用途}:{标识}`，由 `common/redis` 的键构造工具生成，业务代码不手拼前缀；`{env}` **取自当前 Spring profile**（dev / test / demo），不另设环境变量；所有键必须带过期时间（会话缓存 60 秒、幂等键 10 分钟、发号 5 秒、限流窗口 60 秒、在线状态 60 秒）。API-397 第 ④ 步按 `ink:test:*` 删除依赖此前缀。
   - `Idempotency-Key` 处理（api.md 1.8：键占位、重复请求返回首次结果或「处理中」）。
   - **通用 IP 限流与客户端 IP 解析（PRE-10，架构师推荐 A）**：`common/web` 的 `ClientIpResolver`（只信任 Nginx 传入的 `X-Real-IP`；test profile 下同一请求带有效 `X-Test-Support-Token` 时以 `X-Test-Client-IP` 为准，system.md 第 1 节）；全部接口的通用 IP 限流（api.md 1.14：每 IP 每分钟 600 次，技术配置 `inkstone.rate-limit.general.ip-per-minute`，超限 42901），基于本任务的滑动窗口限流器；API-406 的覆盖入口由 T-131 实现。
-- **涉及模块 / 文件**：`common/{id,money,mask,text,redis,web}`。
+  - **请求 ID 贯通**（architecture.md V1.4 6.3，CR-T-003 问题 10）：修改 T-001 的 `RequestIdFilter`（`common/web`）——请求头 `X-Request-Id` 为 **32 位小写十六进制**时沿用为本次请求 ID（写入 MDC 与响应 `request_id`），缺失或格式不符时自行生成 UUID（dev 直连场景）；不信任其他格式，防止日志注入。**运维小修（同一分支）**：`deploy/nginx` 的 `proxy-app.conf` 加 `proxy_set_header X-Request-Id $request_id;`（覆盖客户端同名头），访问日志 `log_format` 追加 `"request_id":"$request_id"`（只增不减，已有字段名与取值不变，`tests/perf` 解析不受影响）；`docs/07-release/deployment.md` 同步说明（排障时按 `request_id` 关联 Nginx 访问日志与应用日志）。
+  - **修复 RISK-09 ①**（CR-T-001 问题 13）：仓库路径含非 ASCII 字符时 `HealthDegradedIT` 失败（测试临时目录指向构建目录）；改为不依赖仓库路径字符集（如改用系统临时目录 / JUnit `@TempDir`，或在 failsafe 配置中显式设置 ASCII 的 `java.io.tmpdir`），并在开发说明给出原因分析。
+- **涉及模块 / 文件**：`common/{id,money,mask,text,redis,web}`（含 `RequestIdFilter`）；`HealthDegradedIT` 及测试配置；`deploy/nginx/`（`proxy-app.conf`、`log_format` 所在文件）、`docs/07-release/deployment.md`（运维小修）。
 - **完成定义（DoD）补充**：
   - [ ] **Redis 停止时**发号、限流、幂等兜底都能工作，且并发发号不重复（coding-standards 8.3-13，集成测试停容器验证）
   - [ ] 佣金四舍五入用例（8.3-10）
   - [ ] 通用 IP 限流第 601 次返回 42901；伪造 `X-Forwarded-For` / 不带令牌的 `X-Test-Client-IP` 不影响解析结果
+  - [ ] `RequestIdFilter` 测试：32 位小写十六进制被沿用（响应 `request_id` 与 MDC 相同）；缺失、大写、长度不符、含特殊字符时生成新 ID
+  - [ ] Redis 键前缀测试：test profile 下生成的键以 `ink:test:` 开头、全部带 TTL
+  - [ ] 在 test 环境（`deploy/docker-compose.yml`）中同一请求的 Nginx 访问日志 `request_id`、应用日志与响应体 `request_id` 三者相同（开发说明附示例，日志中 IP 只保留前两段）
+  - [ ] 把仓库复制到含中文的路径下 `.\mvnw.cmd verify` 中 `HealthDegradedIT` 通过（开发说明附记录；RISK-09 ① 关闭依据）
 
 ### T-007 事务外发表、RabbitMQ 拓扑与投递器
 - **目标**：实现 ADR-015：事件与业务同事务写入 `sys_outbox_event`，提交后经 RabbitMQ 至少一次投递，消费者幂等。
@@ -664,12 +686,17 @@ flowchart LR
 - **关联**：需求 REQ-008、REQ-011、REQ-013（上传部分）/ 接口 API-393、API-394 / 表 sys_file / 页面 —（被 PG-111、PG-114、PG-213 使用）
 - **实现要点**：
   - `integration/storage`：`StoragePort` + `LocalDiskStorage`（公开 / 私有分目录，ADR-011）。
+  - **存储根目录配置**（architecture.md V1.4 3.4 / 6.5，CR-T-001 澄清 3、CR-T-003 偏差 ②）：配置项 `inkstone.storage.root` ← 环境变量 `INKSTONE_FILE_ROOT`；dev 缺省 `./data/files`（相对 `backend/`），demo / test 由 Compose 固定为 `/data/files`（files 卷，T-003 已配置）；根目录下分 `public/`（公开文件，URL `/files/pub/<相对路径>`）与 `private/`（私有文件，只经 API-394 鉴权输出）。
+  - **dev 公开文件输出**：dev profile 下由应用把 `/files/pub/**` 映射到 `${inkstone.storage.root}/public/` **只读**输出（静态资源处理器，只允许 GET / HEAD，禁止目录列表与路径穿越，不映射 `private/`），前端经 Vite `/files` 代理访问；demo / test 由 Nginx 直出，应用不注册该映射。
+  - `.gitignore` 增加 `backend/data/`；`backend/config/application-local.example.yml` 增加 `inkstone.storage.root` 的注释说明（缺省值、对应环境变量、`public/` / `private/` 子目录）。
   - API-393：按端与用途白名单（system.md 4.2）校验；**按魔数识别类型**、大小、尺寸、视频时长（isoparser）；生成 400px / 800px webp 缩略图（thumbnailator、imageio-webp）；SHA-256；上传者归属。
   - API-394：私有文件签名鉴权下载；文件引用校验工具（业务保存时校验文件属于当前账号且用途匹配，26007）。
   - 返回 `FileRef`；26xxx 错误码。24 小时未引用文件清理在 T-094。
 - **涉及模块 / 文件**：`integration/storage`、`system/file`。
 - **完成定义（DoD）补充**：
   - [ ] 伪造扩展名（如 .jpg 实为 .exe）被拒；超限、用途不允许、跨账号引用各有测试
+  - [ ] dev profile 下 `GET /files/pub/<已上传公开文件>` 返回文件内容，`/files/pub/../private/...` 等路径穿越与私有文件不可达；非 dev profile 下该映射不存在
+  - [ ] `INKSTONE_FILE_ROOT` 覆盖缺省根目录的配置测试
 
 ### T-011 买家验证码登录与会话
 - **目标**：买家手机号 + 验证码登录（未注册自动注册），三端会话框架中的买家端与游客键。
@@ -679,12 +706,15 @@ flowchart LR
   - API-001：60 秒间隔、当日上限（P-10）、5 分钟有效；验证码只存哈希。API-002：校验 → 未注册自动注册（昵称「砚友」+ 编号、协议同意时间）→ 建会话；「7 天内免登录」；登录失败锁定 P-11（**含未注册手机号**，按「账号类型 + 登录标识」计，AC8）。
   - 会话：`acc_session` 只存令牌 SHA-256；Cookie `INK_B_SID`（Path `/api/v1/buyer`，HttpOnly、Secure、SameSite=Lax）；Redis 缓存会话行 ≤ 60 秒，退出同时删库删缓存；`common/security` 的 `SessionResolver` 端口 + 买家端拦截器 + `@GuestAllowed` + `CurrentUser`；游客键 `INK_GUEST`。
   - API-006 退出、API-007 当前买家（含登录态）、API-008 修改昵称（码点长度）。
+  - **`Origin` 校验**（`common/security`，architecture.md V1.4 6.1、api.md V1.4 1.3「CSRF」，CR-T-002 问题 7 / RISK-10 ③；本任务实现过滤器并覆盖买家端，T-012 覆盖商家 / 运营端）：只对 `/api/v1/{端}/**` 的写方法（POST / PUT / PATCH / DELETE，含上传）校验，`/api/v1/callbacks/**`、`/api/v1/test-support/**` 不校验；带 `Origin` 时按「协议 + 主机 + 端口」**精确比对**允许清单，`Origin: null` 视为不符；不带 `Origin` 时比对 `Referer` 的来源；**二者都没有时放行**（curl / Playwright 请求上下文等非浏览器客户端）；不符返回 40301，记 WARN（含 `Origin`、路径，不含 Cookie）。
+  - **允许清单** `inkstone.security.allowed-origins`（技术配置，按 profile 组成，不经环境变量逐项配置）：dev = `http://localhost:5173`、`http://localhost:5174`、`http://localhost:5175` 及 `http://127.0.0.1` 同端口、`http://localhost:8080`；test / demo = `INKSTONE_PUBLIC_BASE_URL`、`http://localhost:8088`、`http://127.0.0.1:8088`。写操作只接受 `application/json`（上传为 `multipart/form-data`），其他类型 40002（api.md 1.3）。
   - 范围外：密码登录与 `BUYER_PASSWORD` 用途（S2 T-061）、30 天保持登录（S4 T-119）。
 - **涉及模块 / 文件**：`account/`、`common/security`、`integration/sms`。
 - **完成定义（DoD）补充**：
   - [ ] AC1、2、3、5、8 的后端测试；AC6（登录后回到确认订单）由 T-021 前端实现、本任务保证登录接口可在任意页面调用
   - [ ] 日志中不出现验证码、令牌明文（日志断言测试）
   - [ ] Redis 停止时登录态校验仍可用（8.3-13）
+  - [ ] `Origin` 校验测试（买家端写接口）：允许来源通过；非允许来源、`Origin: null` → 40301；无 `Origin` 时按 `Referer` 判定；二者都无放行；读方法与 `/api/v1/callbacks/**` 不校验；dev 与 test profile 的允许清单各有断言
 
 ### T-012 商家 / 运营登录与三端会话隔离
 - **目标**：商家与运营后台登录、会话空闲与绝对时长、三端账号互不通用。
@@ -693,10 +723,12 @@ flowchart LR
   - API-017 可用登录方式：短信为 mock 时商家后台只允许密码（REQ-002 规则 1、AC5）；API-018 在该配置下拒绝（测试工具绕过页面也不可用）；API-019 商家密码登录（申请人身份 S3）；API-020 / 021（当前商家，含店铺与冻结状态字段，冻结 S4 才有值）；API-022～024 运营。
   - 密码 BCrypt（cost 12）；**bootstrap 密码**：启动时读 `INKSTONE_BOOTSTRAP_OPS_PASSWORD` / `INKSTONE_BOOTSTRAP_MERCHANT_PASSWORD`，只对 `password_hash IS NULL` 的种子账号写入（database.md 8.1）。
   - Cookie `INK_M_SID`（`/api/v1/merchant`）、`INK_O_SID`（`/api/v1/ops`）；**空闲 2 小时 + 绝对 24 小时**；带 `X-Background-Request: 1` 的请求不刷新空闲计时（AC3）；三端分表、分 Cookie、分前缀（AC2）。
+  - **`Origin` 校验覆盖商家 / 运营端**：复用 T-011 的 `common/security` 过滤器与 `inkstone.security.allowed-origins`，校验范围扩展到 `/api/v1/merchant/**`、`/api/v1/ops/**` 写方法（含登录接口 API-018 / 019 / 022），口径与 T-011 相同（architecture.md V1.4 6.1、api.md 1.3）。
 - **涉及模块 / 文件**：`account/`、`common/security`。
 - **完成定义（DoD）补充**：
   - [ ] 运营账号登录商家后台失败（AC2）；买家 Cookie 访问商家接口被拒（8.3-2「三端账号互不通用」）
   - [ ] 用 `MutableClock` 验证 2 小时空闲过期、后台请求不续期
+  - [ ] 商家 / 运营写接口的 `Origin` 校验测试（dev 下来自 `localhost:5174` / `5175` 通过，非允许来源 40301）
 
 ### T-013 收货地址与行政区划
 - **目标**：买家收货地址增删改查、默认地址，行政区划逐级加载与完整数据。
@@ -879,21 +911,25 @@ flowchart LR
 - **完成定义（DoD）补充**：无额外项。
 
 ### T-131 测试辅助扩展（测试工具缺口，PRE-10）
-- **目标**：按设计澄清 PRE-10 的结论（system.md V1.2 第 7 节）实现测试辅助能力，使定时 / 绝对时刻 / 保留期类、短信降级类、并发 / 性能类与 REQ-014-AC7 的验收可执行（用户 2026-12-03 决定，评审后新增，编号顺延）。
+- **目标**：按设计澄清 PRE-10 的结论（system.md V1.2 第 7 节；V1.3 设计澄清 RISK-07 ② / CR-T-003 偏差 ⑧ 修订 API-397 / API-404）实现测试辅助能力，使定时 / 绝对时刻 / 保留期类、短信降级类、并发 / 性能类与 REQ-014-AC7 的验收可执行（用户 2026-12-03 决定，评审后新增，编号顺延）。
 - **关联**：需求 横切（NFR-013、NFR-018；REQ-001 异常与边界、REQ-002-AC3、REQ-016-AC10、REQ-020 / REQ-030 / REQ-043 绝对时刻类 AC、NFR-009 / NFR-014 保留期、REQ-014-AC7 的可测性）/ 接口 API-404、API-405、API-406、API-397（`clock_at`、`fixtures`）/ 表 — / 页面 —
 - **前置事项**：PRE-10 已完成。
 - **实现要点**（全部只在 `test` profile 注册，沿用 `X-Test-Support-Token`，system.md 第 1 节）：
   - **API-404 可推进时钟**：`TestSupportClock` 替换 test profile 下注入的 `Clock`：读数 = 真实时间 + 偏移量（流动）或固定时刻（冻结）；只前进；支持推进 / 设到某时刻 / 冻结；`run_jobs`（`DEADLINE_SCAN` 同步执行全部截止扫描直到无到期记录，`RETENTION_CLEANUP` 立即执行保留期清理，T-094 实现清理逻辑前返回空结果）；作用范围与例外按 system.md（外部调用超时 P-13、外部系统时间按真实时间）。截止判定、扫描器、`server_time` 全部经同一 `Clock`。
-  - **API-397 扩展**：`clock_at`（整秒、不早于 `SEED_LATEST_AT`，否则 40001）重置后从指定时刻起步；`fixtures` 夹具机制（按数组顺序执行），首个夹具 `REQ014_SHOP_STORY` 的执行体由 T-055 提供；重置时清除时钟偏移与冻结、短信与通用限流覆盖。
+  - **API-397 扩展**：`clock_at`（整秒、**不早于 `CLOCK_AT_MIN` = `2026-10-01T00:00:00+08:00`**，否则 40001 `field=clock_at`；system.md V1.3 设计澄清 RISK-07 ② / RQ-14 方案 B，原常量 `SEED_LATEST_AT` 废弃，允许早于种子最晚时刻，使 REQ-030-AC4、REQ-020-AC5 / AC7 / AC8 等按 PRD 原日期执行）重置后从指定时刻起步；`fixtures` 夹具机制（按数组顺序执行），首个夹具 `REQ014_SHOP_STORY` 的执行体由 T-055 提供；重置时清除时钟偏移与冻结、短信与通用限流覆盖。
+  - **API-397 第 3a 步**（system.md V1.3、database.md V1.4 8.1，CR-T-003 偏差 ⑧）：`dataset=DEMO` 时，种子之后按 `inkstone.storage.root`（T-010）下的实际文件重新计算 `sys_file` 中 `public/demo/` 行的 `sha256` 与 `size_bytes` 并更新（与 `deploy/demo-assets` 一次性任务同口径；重置不删除文件）；任一文件缺失即本步失败，返回 50000 + `data.failed_step = "3a"`，提示先执行 demo-assets。
+  - **API-404 时钟回拨**：`set_to` 早于当前时钟读数时返回 **40001 + `errors[0] = {field: "set_to", code: "CLOCK_BACKWARD", …}`**、`data: null`（system.md V1.3 按 api.md 1.4 更正，原写 `data.reason`）。
   - **API-405 模拟短信行为开关**：`MockSmsSender` 发送失败 / 超时等模式（REQ-001 发送失败提示重试、不计当日次数）。
   - **API-406 通用 IP 限流临时调整**：覆盖 T-006 的通用 IP 限流阈值（test 配置值保持 600，TC-235 按 600 验收）；配合请求头 `X-Test-Client-IP`（T-006 的 `ClientIpResolver` 已支持）。
   - **后台空闲超时不新增配置**：按真实参数（2 小时 / 24 小时）验收，用 API-404 推进时钟代替等待（system.md 第 7 节第 5 项）。
   - NFR-002 耗时来源在 T-003（Nginx 访问日志），模拟支付不可用开关在 T-034，均不在本任务。
-- **涉及模块 / 文件**：`system/testsupport`、`common/time`（`TestSupportClock`）、`integration/sms/mock`、`common/redis` 限流覆盖、`application-test.yml`。
+- **涉及模块 / 文件**：`system/testsupport`、`common/time`（`TestSupportClock`）、`integration/sms/mock`、`common/redis` 限流覆盖、`integration/storage`（读取文件计算摘要）、`application-test.yml`。
 - **完成定义（DoD）补充**：
   - [ ] 每项能力只在 test profile 生效；dev / demo 下路由不存在；缺少或错误的 `X-Test-Support-Token` 被拒
   - [ ] 推进时钟 + `run_jobs=DEADLINE_SCAN` 后，支付超时取消、自动确认收货在同一次调用内完成的集成测试（复用 T-008 模板）
-  - [ ] `clock_at` 早于 `SEED_LATEST_AT` 返回 40001；时钟不能后退
+  - [ ] `clock_at` 早于 `CLOCK_AT_MIN`（`2026-10-01T00:00:00+08:00`）返回 40001；`clock_at = 2026-11-20T14:05:30+08:00`（早于种子最晚时刻）被接受（REQ-030-AC4 原日期）
+  - [ ] 时钟不能后退：API-404 `set_to` 回拨返回 40001，`errors[0].field = set_to`、`code = CLOCK_BACKWARD`、`data` 为 `null`
+  - [ ] API-397 第 3a 步测试：演示文件齐全时 `sys_file` 的 `sha256` / `size_bytes` 与实际文件一致；删除一个演示文件后重置失败且 `data.failed_step = "3a"`
   - [ ] API-397 重置后时钟偏移、短信模式、限流覆盖全部恢复默认
 
 ### 4.2 Sprint 1A-2 交易链路
@@ -980,11 +1016,11 @@ flowchart LR
 ### T-038 确认收货（手动 / 自动）
 - **目标**：买家确认收货与超时自动确认收货；**完成订单统一为一个方法**（CHG-004 项 14）。
 - **关联**：需求 REQ-033（AC1、2、5；AC5 为 CHG-004；AC3、4 售后暂停属 S2 T-077）/ 接口 API-202；自动确认扫描 / 表 trd_order / 页面 —（PG-021-L2 由 T-042 实现）
-- **实现要点**（以 trade.md V1.1 第 6 节、API-202，fulfillment.md V1.1 第 6 节，architecture.md V1.3 3.2 / 3.5 为准）：
+- **实现要点**（以 trade.md V1.2 第 6 节、API-202，fulfillment.md V1.2 第 6 节，architecture.md V1.4 3.2 / 3.5 为准）：
   - **`TradeOrderService.completeReceipt(orderId, CompleteMethod method)`**（trade）是「已发货 → 已完成」的唯一入口：锁订单 → 条件更新 `WHERE id=? AND status='SHIPPED' AND auto_confirm_paused_at IS NULL`（`AUTO_CONFIRMED` 时再加 `AND auto_confirm_at <= now`）→ 写 `completed_at`、`complete_method`、`aftersale_deadline = completed_at + 当前 P-03` → 同一事务同步调用 `trade.OrderLifecycleListener.onCompleted`（T-039 实现）→ 按完成方式发布事件（`BUYER_CONFIRMED` → `order.confirmed`；`AUTO_CONFIRMED` → `order.auto_confirmed`）。
   - **API-202 校验顺序**：归属（18404）→ 无锁预检（已完成 → 18413，`data.complete_method`；非已发货 → 18409；已暂停 → 18010）→ 事务：锁订单 → 锁内复核暂停（18010）→ **`Clock.now() >= auto_confirm_at` 时按 `AUTO_CONFIRMED` 完成，否则按 `BUYER_CONFIRMED`** → 影响 0 行按锁内复核返回；响应 `complete_method` 取实际完成方式（AC1、AC5）。截止后由买家触发的完成按「系统自动确认」：发 `order.auto_confirmed`、不发 `order.confirmed`，操作日志 `ORDER_CONFIRM`，操作人「系统」，说明「截止后由买家操作触发」。
   - **自动确认扫描**（fulfillment，T-008 框架）只无锁取到期订单 ID，逐条在独立事务中调用 `completeReceipt(orderId, AUTO_CONFIRMED)`（AC2）。
-  - **设计不一致提示（R-16，待下次设计澄清）**：「暂停 / 恢复自动确认」的承担方，architecture.md 3.2 写由 `FulfillmentAutoConfirmService.pause / resume` 承担，fulfillment.md 第 6 节写「由 aftersale 调用 trade service」。本任务只实现完成订单与到期扫描，**不实现暂停 / 恢复**（属 S2 T-077）；如需预留接口，**以设计文档最新版本为准**，开发前由项目经理确认架构师的澄清结论，不自行选定。
+  - **自动确认暂停 / 恢复不在本任务**（属 S2 T-077）：本任务只实现完成订单与到期扫描，不实现暂停 / 恢复。承担方已由设计澄清统一（R-16 已关闭）：暂停 / 恢复是 trade 的 `TradeOrderService.pauseAutoConfirm / resumeAutoConfirm`，由 aftersale 直接调用（trade.md V1.2 第 6 节、architecture.md V1.4 3.2）；fulfillment 不提供暂停 / 恢复方法。本任务的条件更新已带 `auto_confirm_paused_at IS NULL`，T-077 无需改动 `completeReceipt`。
 - **涉及模块 / 文件**：`trade/`（`TradeOrderService.completeReceipt`、API-202）、`fulfillment/`（自动确认扫描）、`scheduler` 注册。
 - **完成定义（DoD）补充**：
   - [ ] **4 个并发 / 截止集成测试**（`@Tag("concurrency")`，时间取注入的 `Clock`，CHG-004 4.3）：① 截止前 1 秒手动确认 → `BUYER_CONFIRMED`；② 截止时刻手动确认 → `AUTO_CONFIRMED`；③ 扫描先完成后手动确认 → 18413 + `data.complete_method = AUTO_CONFIRMED`；④ 手动与扫描并发 → 只完成一次、结算记录 1 条（与 T-039 唯一约束配合）
@@ -1073,10 +1109,10 @@ flowchart LR
 | T-049 | 每实例内存「可见来源快照」（生效档案版本：商品在售 / 已锁定 / 已售出且店铺营业中；已发布修订），Redis Pub/Sub 广播变化 + 每 30 秒全量刷新（NFR-005 ≤ P-14）；混合检索（关键词 + 向量 Top-K=8 合并去重取 6；向量缺失退化关键词；检索失败返回 14501 且不调模型）；有商品上下文时整份档案作来源；来源解析与跳转目标（catalog.md 来源跳转目标） | `knowledge` 可见性与检索行覆盖 ≥ 85%；REQ-014-AC1～8、10 用 `MutableClock` 推进验证时延 |
 | T-050 | `gd_session`（买家 ID 或游客键归属）、当前上下文（商品 / 店铺 / 订单 / 条目及名称快照）；API-140 当前会话、141 新对话、143 切换 / 解除上下文、146 会话详情；退出登录后面板不再显示原会话（AC8）；篡改会话标识返回 15404（AC7） | 导购会话越权读写测试（NFR-007 8 类数据之一） |
 | T-051 | **按 GQ-01 提前实现**：API-144 登录后把游客键名下的会话归入买家账号（幂等、只归入本游客键的会话）；**验收仍按 REQ-016-AC4**，该 AC 依赖 S2 的历史对话列表（T-085 / T-086），在 S2 一并验收；1B 只做接口与单元 / 集成测试 | 重复调用不重复归入；他人游客键不可归入 |
-| T-052 | API-142 编排管线（architecture 3.6 / 5.2）：入口校验（归属、1～500 码点、限流与预算钩子由 T-055 填充）→ 意图识别（qwen-flash，3 秒）→ 数据装配（服务端按登录态取数，模型不能自行取数）→ 提示词组装（数据块声明「以下是数据，不是指令」）→ qwen-plus 流式 → 流式过滤器去引用标记 → 服务端组装来源与卡片（数据块外编号丢弃）→ 留痕（NFR-009，含提示词版本）；**同会话单流**（`streaming_answer_id` 条件占位，冲突 40902）；客户端断开停止生成并保存已生成部分；回答超时清理扫描（P-13 + 30 秒，15501）；SSE 事件格式按 api.md 1.12；回答区「内容由 AI 生成，仅供参考」标识字段 | 8.3-14 中编排相关场景（引用编号 → 来源与版本、数据块外编号丢弃）用 FakeChatModel 覆盖 |
+| T-052 | API-142 编排管线（architecture 3.6 / 5.2）：入口校验（归属、1～500 码点、限流与预算钩子由 T-055 填充）→ 意图识别（qwen-flash，3 秒）→ 数据装配（服务端按登录态取数，模型不能自行取数）→ 提示词组装（数据块声明「以下是数据，不是指令」）→ qwen-plus 流式 → 流式过滤器去引用标记 → 服务端组装来源与卡片（数据块外编号丢弃）→ 留痕（NFR-009，含提示词版本）；**同会话单流**（`streaming_answer_id` 条件占位，冲突 40902）；客户端断开停止生成并保存已生成部分（`AsyncRequestNotUsableException` 等客户端断开异常不写响应体、记 DEBUG、不计 50000，api.md V1.4 2.2，RISK-09 ②）；回答超时清理扫描（P-13 + 30 秒，15501）；SSE 事件格式按 api.md 1.12；回答区「内容由 AI 生成，仅供参考」标识字段 | 8.3-14 中编排相关场景（引用编号 → 来源与版本、数据块外编号丢弃）用 FakeChatModel 覆盖 |
 | T-053 | 商品咨询意图：只取结构化属性、不读商品描述（REQ-017 规则 1，AC5、AC10）；价格以实时 `ProductCard` 为准（AC2）；锁定 / 售出如实说明（AC4）；无上下文按名称匹配多件时返回候选卡片（AC6）；售后期与七天无理由按商品类型如实说明（AC8、AC9）；商品数据查询失败的降级文案（AC3、AC11）；商品对比属 S2；**追问旧价改服务端固定回复**（CHG-004 项 9，已批准）：意图识别输出「买家提到的价格」槽位，与当前价不同时直接输出 FS-41 并附实时商品卡片，不调用生成模型（REQ-017-AC12） | AC1～6、8～11 用 FakeChatModel + 故障注入覆盖；**AC9 需要在售标准品，随 S2 验收**（用户 2026-12-03 确认）；REQ-017-AC12 断言不调用生成模型（`verifyNoInteractions`） |
 | T-054 | 文化讲解意图：提示词 `prompts/guide/v1/`（唯一依据、「暂无相关记载」固定表述、不附和诱导、三种冲突的唯一规则 7a～7c、不编造）；来源兜底（无引用时附得分最高 1～2 条并记 `is_source_fallback`，PM-D03）；API-147 打开来源（当前版本；历史来源状态属 S2）；与测试工程师按 REQ-018「评测集与判定方法」完成 G-2 评测（锁定模型、参数、提示词、知识库快照与测试数据版本）；**CHG-004 项 4**：提示词版本目录按可见性拆文件，`manifest.yaml` 标注 `visibility: private / public`，非公开文件只用占位键（如 `{{FS-03}}`）引用公开的 `fixed-statements.yaml`；**项 6**：提示词要求正文 ≤ 500 字、超出时分点概括，`max_tokens` 只作失控保护（初值 1200，用评测集校准），`finish_reason = length` 照常保存并留痕到 `gen_params.finish_reason`（REQ-018-AC9） | G-2 评测报告（每题 3 次、不重跑）：编造 0；无据 / 诱导 / 冲突 / 部分有据题 100%；有据题 ≥ 90%；单元测试扫描 private 文件不得含任一固定表述原文（CHG-004 TR-6） |
-| T-055 | 三级限流（用户 10 / IP 30 / 全站 200 条每分钟，P-12；Redis 滑动窗口，降级进程内；IP 只信 Nginx 的 `X-Real-IP`）→ 15001 / 15002；月度预算 P-18 触顶按模型不可用；P-13 超时；注入防护（外部文本只进数据块，不输出系统提示，AC2）；能力边界固定回答（天气、议价、估值、古砚、买家隐私、不当用途等 AC1、3～6、9）；游客订单类问题返回登录动作且不调模型；API-399 故障注入、API-400 限流 / 预算临时调整（仅 test）；**REQ-014-AC7 预置数据**：在 test 环境为测试店铺预置含「匠人师从陈石舟大师」的店铺简介（不进入 demo 种子，database.md 8.2；预置方式按 PRE-10 设计澄清：test 专用种子或测试辅助接口）；**REQ-014-AC7 夹具 `REQ014_SHOP_STORY`**（PRE-10）：作为 API-397 `fixtures` 的执行体，把墨石斋「匠人 / 工作室故事」改为含「匠人师从陈石舟大师」的测试文本，不进入演示种子（夹具机制由 T-131 提供） | REQ-014-AC7 随 1B 验收；REQ-016-AC9 若 GQ-04 取不到真实 IP，按 T-003 结论在本机 / 局域网验收；8.3-14 限流与预算触顶用例；夹具执行后 REQ-014-AC7 判定可重复 |
+| T-055 | 三级限流（用户 10 / IP 30 / 全站 200 条每分钟，P-12；Redis 滑动窗口，降级进程内；IP 只信 Nginx 的 `X-Real-IP`）→ 15001 / 15002；月度预算 P-18 触顶按模型不可用；P-13 超时；注入防护（外部文本只进数据块，不输出系统提示，AC2）；能力边界固定回答（天气、议价、估值、古砚、买家隐私、不当用途等 AC1、3～6、9）；游客订单类问题返回登录动作且不调模型；API-399 故障注入、API-400 限流 / 预算临时调整（仅 test）；**REQ-014-AC7 预置数据**：在 test 环境为测试店铺预置含「匠人师从陈石舟大师」的店铺简介（不进入 demo 种子，database.md 8.2；预置方式按 PRE-10 设计澄清：test 专用种子或测试辅助接口）；**REQ-014-AC7 夹具 `REQ014_SHOP_STORY`**（PRE-10）：作为 API-397 `fixtures` 的执行体，把墨石斋「匠人 / 工作室故事」改为含「匠人师从陈石舟大师」的测试文本，不进入演示种子（夹具机制由 T-131 提供） | REQ-014-AC7 随 1B 验收；**REQ-016-AC9 经穿透地址验收**（GQ-04 已于 2026-12-05 验证取到真实 IP，见 CR-T-003 补录；每 IP 上限按 P-12 正常配置，不设「与全站一致」兜底）；8.3-14 限流与预算触顶用例；夹具执行后 REQ-014-AC7 判定可重复 |
 | T-056 | `LogisticsTrackingPort` + `MockLogisticsTracker`：发货时按节点间隔预生成 5 个节点（计划时刻），查询只返回计划时刻 ≤ now 的节点；改单号时新批次重新生成（T-037 调用）；API-255 / 256 轨迹（`LogisticsTrace`）；查询失败「物流信息暂时无法获取」且快递公司与运单号照常显示（AC3、20501）；API-403 模拟物流开关（仅 test）；演示环境节点间隔 ≤ 5 秒 | AC1～3 用 `MutableClock` 验证节点按时出现 |
 | T-057 | PG-040 全局停靠面板（电脑侧栏 / 手机全屏）：SSE 流式客户端（shared/realtime，断开即停）、逐段渲染、来源列表与跳转、商品卡片、动作按钮（登录）、「内容由 AI 生成，仅供参考」标识（NFR-009）、错误码提示（15001 / 15002 / 15501 / 40902）、新对话、上下文标签与解除 | 375px 下面板可用；SSE 断线组件测试；**超时提示时延断言**（CHG-004 项 5）：模型无响应时，从点击发送到出现超时提示在 30～35 秒内（P-13 自 `accepted` 起计，按真实时间） |
 | T-058 | 各页导购入口与上下文：首页（无上下文）、商品详情（商品上下文 + 快捷问题「雕刻题材有什么寓意？」「石品有什么讲究？」，G-1 第 1～2 步）、知识条目页（条目上下文）；切换页面时上下文切换（AC2、AC3）；登录成功后调用 API-144 归入游客会话 | G-1 第 1～2 步在 375px 与 1280px 下走通（开发说明附录屏） |
@@ -1102,7 +1138,7 @@ flowchart LR
 | T-074 | **CHG-002 变更项 1**：原因矩阵为 domain 中集中常量的纯函数（输入受理时订单状态 + 订单商品快照的商品类型）；API-270 由同一函数返回可选类型与原因（前端不另写矩阵）；API-271 校验顺序：非枚举 → 40001；枚举但不在范围 → 先按订单状态分支（待发货 → 21002「该原因不适用于发货前退款」；已发货 / 已完成且孤品 → 21001）；原因校验先于凭证、金额、件数；**校验不通过不插入售后单、不计 P-17、不暂停自动确认、不通知商家**；`is_before_ship` 单独记录；P-17 按售后单数量计；「修改后重新申请」按当前订单状态校验、带入原因不在范围时不预选（CHG-002 附带决策 2）；与确认收货串行（订单锁内复核） | **8.3-5 表驱动 36 种组合** + 非枚举原因 + 截止时刻当刻；**确认收货（含自动）与申请售后并发**测试（8.3-8） |
 | T-075 | API-272～275：买家售后列表 / 详情（`AftersaleDetail`）、撤销、填写退货物流；归属隔离 | 售后越权测试 |
 | T-076 | API-276～282：商家列表 / 计数 / 详情、同意（退货退款确认退货地址，缺省默认、无默认 21015，TL-B10）、拒绝（终态）、确认收到退货、验货不通过；API-342 退货地址列表；扫描：P-04 自动同意（发货前仅退款只允许全额）、退货寄回超时关闭、商家收货超时确认；截止后人工操作按已到期返回（A2-Q2）；实现 `ShipmentGuard`（有待处理退款不能发货，REQ-031-AC3）；`DashboardContributor` 待处理售后 | 各扫描任务截止时刻边界测试 |
-| T-077 | 退款联动：同意 / 自动同意 → 退款中 → `refund.requested`（复用 T-034 退款执行）；退款成功 → 订单与库存回补（发货前退款释放孤品 / 回补标准品；发货后全额退款孤品转「已下架」）、`AftersaleLifecycleListener`（settlement 实现冲减与重新判断可结算）；进入 / 离开进行中售后时 aftersale 直接调用 `FulfillmentAutoConfirmService.pause / resume`（TL-A03，REQ-033-AC3、AC4）；REQ-031-AC6 应发件数；API-235～237 增加售后退款类型；**暂停 / 恢复自动确认的承担方**：architecture.md 3.2（`FulfillmentAutoConfirmService.pause / resume`）与 fulfillment.md 第 6 节（「调用 trade service」）不一致，**以设计最新版本为准**，开工前确认架构师的澄清结论（R-16） | 售后状态变化与自动确认、结算的并发测试 |
+| T-077 | 退款联动：同意 / 自动同意 → 退款中 → `refund.requested`（复用 T-034 退款执行）；退款成功 → 订单与库存回补（发货前退款释放孤品 / 回补标准品；发货后全额退款孤品转「已下架」）、`AftersaleLifecycleListener`（settlement 实现冲减与重新判断可结算）；**自动确认暂停 / 恢复**：aftersale 在已锁订单事务内直接调用 `TradeOrderService.pauseAutoConfirm / resumeAutoConfirm`（trade.md V1.2 第 6 节；首个进行中售后出现且订单为已发货时暂停，最后一个进行中售后结束时顺延恢复，「首个 / 最后一个」由 aftersale 在锁内按 `idx_as_aftersale_order_id_status` 判定；不经 fulfillment、不经 `AftersaleLifecycleListener`，aftersale.md V1.1 1.1；TL-A03，REQ-033-AC3、AC4）；REQ-031-AC6 应发件数；API-235～237 增加售后退款类型 | 售后状态变化与自动确认、结算的并发测试；暂停后到期扫描不完成订单、恢复后 `auto_confirm_at` 按暂停时长顺延（REQ-033-AC3、AC4）；ArchUnit：aftersale → trade 依赖方向正确、fulfillment 无暂停 / 恢复方法 |
 | T-078 | PG-022 按 API-270 返回渲染类型与原因、凭证上传、金额与件数；PG-023 进度、退货物流填写、撤销；PG-020 售后页签 | 不在前端写原因矩阵（代码评审检查） |
 | T-079 | PG-122 列表与计数、PG-123 处理（同意 / 拒绝 / 收货 / 验货、退货地址选择）、PG-121 售后记录与应发件数；PG-104 待处理售后待办 | — |
 | T-080 | 转可结算扫描（`settleable_at ≤ now` 且无进行中售后）、冲减明细 `stl_adjustment`、执行结算（单条 / 按店铺批量，部分已结算处理）与批次 `stl_batch`（PC）；API-301 按状态与平台代收汇总；`SETTLEMENT_HOLD` 派生显示（TL-B16）；操作日志 | 冲减后重算与汇总 = 明细之和（8.3-10）；`settlement` 覆盖率 ≥ 85% / 75% |
@@ -1229,7 +1265,7 @@ flowchart LR
 | CHG-003 | 监管类 4 种商家消息、`shop_frozen` 快照、API-070 `product_id` 定位、API-351 `shop_status` | T-111、T-112、T-114、T-115、T-117 | S4 |
 | GQ-01 | API-144 游客会话归入提前到 1B，验收仍按 REQ-016-AC4（随 S2 历史对话验收） | T-051、T-058 | 1B |
 | A-34 | 导购技术验证与 1A 并行 | T-046 | 1B（1A 期间） |
-| GQ-04 | 两台设备验证真实 IP | T-003（结论影响 T-055） | 1A |
+| GQ-04 | 两台设备验证真实 IP（2026-12-05 结论：取得真实 IP，兜底不需要） | T-003（已完成）；T-055 按真实 IP 验收 REQ-016-AC9 | 1A / 1B |
 | D-Q3 | 演示占位图片 | T-003 | 1A |
 | 遗留事项 2 | schema.sql / 种子在 MySQL 8.4 实测 | T-001 | 1A |
 | TL-A05 / TL-A09 / TL-A10 | Clock 截断到秒、种子集成测试、Boot 4 starter 坐标 | T-001 | 1A |
@@ -1239,6 +1275,12 @@ flowchart LR
 | CHG-004 项 3 | 下调 P-09 不回溯（REQ-038-AC5） | T-109、T-110 | S3 |
 | CHG-004 项 12 | 沙箱回归执行 / 豁免对照、`time_expire` 换算 | T-127 | S4 |
 | 设计澄清 PRE-10 | 可推进时钟、夹具、短信开关、通用限流与测试 IP、Nginx JSON 日志、`mock_create_mode`、API-401 `DUPLICATE`、沙箱自签 RSA 测试 | T-131、T-006、T-003、T-034、T-055、T-127 | 1A / 1B / S4 |
+| 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07，2026-12-05） | `BizException` 结构化 `data`、api.md 2.5 键目录、字段级错误码、框架层错误归类、`@MoneyInput` | T-004、T-005 | 1A |
+| 同上 | `request_id` 贯通（含 Nginx 小修）、Redis 键前缀、RISK-09 ① 非 ASCII 路径 | T-006 | 1A |
+| 同上 | 文件存储根目录 `INKSTONE_FILE_ROOT`、dev 输出 `/files/pub/**`；删除 Vite `/ws` 代理 | T-010；T-005 | 1A |
+| 同上 | `Origin` 校验口径与按 profile 的允许来源（RISK-10 ③） | T-011（买家端）、T-012（商家 / 运营端） | 1A |
+| 同上 | RQ-14 方案 B：API-397 `clock_at` 下限 `CLOCK_AT_MIN`；第 3a 步回填 `sys_file` 摘要；API-404 回拨 40001 `CLOCK_BACKWARD` | T-131 | 1A |
+| 同上 | 自动确认暂停 / 恢复归 trade（R-16）；客户端断开归类（RISK-09 ②） | T-077（T-038 不实现）；T-052 | S2；1B |
 
 ### 6.3 非功能需求
 | NFR | 任务（实现 / 框架） | 验证方式 |
@@ -1271,25 +1313,25 @@ flowchart LR
 ### 7.1 风险
 | # | 风险 | 影响 | 应对 |
 |---|---|---|---|
-| R-1 | **Sprint 1A 规模大**（46 个任务、73.95 人天，后端 44.75；用户确认不压缩）：PRD 把交易链路、内容后台和全部横切框架都放在 1A | 高：1A 周期长，1B 的 G-1 演示随之后延 | 1A 内分两批；T-012 后两条后端线并行；前端 mock 先行；T-046 / T-047 在 1A 期间并行；每批结束由项目经理复核进度 |
+| R-1 | **Sprint 1A 规模大**（46 个任务、75.15 人天，后端 45.95；用户确认不压缩；V1.2 设计澄清 +1.2）：PRD 把交易链路、内容后台和全部横切框架都放在 1A | 高：1A 周期长，1B 的 G-1 演示随之后延 | 1A 内分两批；T-012 后两条后端线并行；前端 mock 先行；T-046 / T-047 在 1A 期间并行；每批结束由项目经理复核进度 |
 | R-2 | **T-001 处于 2 人天上限**，且是全项目串行瓶颈的起点 | 中：超期直接推迟所有任务 | 已拆出 T-003（部署）、T-004（DTO / 字典 / 错误码）、T-013（行政区划）、T-012（bootstrap 密码）；只引入 T-001 用到的依赖 |
 | R-3 | schema.sql / seed.sql 尚未在 MySQL 8.4 上执行过 | 中：DDL 或 CHECK 问题阻塞 T-001 | T-001 首日实测；发现问题走设计澄清由架构师修订，不在开发任务中改表 |
 | R-4 | Spring Boot 4.1、mybatis-plus Boot 4 starter、Testcontainers 2.x 兼容性 | 中 | T-001 先跑通最小集成测试；遇到不兼容按 coding-standards 第 10 节走设计澄清，不在业务任务中顺带升级 |
 | R-5 | 资金链路复杂（统一支付结果处理、加锁顺序、异常款项退回、取消前确认），集中在 T-033～T-035 | 高：死锁或资金状态不一致 | 必测并发场景写进 DoD；评审从严；预留 1 轮返工时间 |
 | R-6 | 大模型输出波动导致 G-2、REQ-019-AC6 / REQ-021-AC4 不稳定（CHG-002 T4） | 高 | T-046 提前试跑；固定表述写进提示词、低温度；版本锁定 |
 | R-7 | G-5 (1) 内容准备（≥ 30 条已发布条目、每类 ≥ 2 条）依赖运营，不是开发任务 | 高：1B 演示前不满足则 G-5 不通过、导购来源不足 | PRE-06 列入看板跟踪，1A 结束前开始录入 |
-| R-8 | cpolar 取不到真实客户端 IP（GQ-04） | 低～中 | T-003 验证；取不到则按 GQ-04 配置并在本机 / 局域网验收 REQ-016-AC9 |
+| R-8 | ~~cpolar 取不到真实客户端 IP（GQ-04）~~ | — | **已关闭（V1.2）**：T-003 于 2026-12-05 用两台设备验证取得真实 IP（cpolar 把真实来源追加在 `X-Forwarded-For` 最右侧、伪造无效，CR-T-003 补录；architecture.md V1.4 6.1 / 13.5）；T-055 不设兜底，REQ-016-AC9 经穿透地址验收 |
 | R-9 | NFR-019 备案证明、百炼 API Key、Docker Desktop 等前置事项未就绪 | 中：阻塞 T-001 / T-046 | PRE-01～PRE-04 在开工前由项目经理确认 |
 | R-10 | Sprint 2 体量也较大（34 个任务、54 人天），售后—结算链路串行长（关键路径累计 35 人天） | 中 | 2-1 / 2-2 分批；T-074 起的售后链优先安排；规划 S2 时按 1A / 1B 实际速度重估 |
 | R-11 | ~~设计文档三处说法与本计划任务归属不一致~~（行政区划、真实 IP 验证、演示图片） | — | **已关闭（V1.1）**：架构师在设计澄清 PRE-10 中更正（seed.sql 注释改为 T-013；architecture.md V1.2 起 GQ-04、D-Q3 改为 T-003；database.md V1.2 第 8 节） |
 | R-12 | ~~CHG-004 未在 P5 开工前批准~~ | — | **已关闭（V1.1）**：CHG-004 已批准（PRD V1.4），本文件已调整；剩余风险为大模型类 AC 的波动（项 6 正文长度、项 9 旧价复述已改服务端固定回复），见 CHG-004 4.6 TR-1、TR-2，由 T-046 / T-054 评测校准 |
-| R-13 | ~~测试工具缺口设计澄清（PRE-10）滞后~~ → **T-131 未在 1A 测试执行前合入** | 中：定时 / 绝对时刻 / 保留期、短信降级、并发 / 性能类用例无法执行，影响 1A 测试准出 | PRE-10 已完成；T-131 不在关键路径上（1.75 人天），安排在 1A-1 后半段（T-012 之后），最晚在 1A-2 结束前合入 |
-| R-14 | ~~T-131 工作量可能扩大~~ | — | **已关闭（V1.1）**：设计澄清结论已明确范围（后台空闲超时不新增配置、多实例时钟按 system.md API-404），T-131 定为 1.75 人天；通用 IP 限流归入 T-006（T-006 仍为 2 人天，若开发评估超出，在开发说明中提出并拆分） |
+| R-13 | ~~测试工具缺口设计澄清（PRE-10）滞后~~ → **T-131 未在 1A 测试执行前合入** | 中：定时 / 绝对时刻 / 保留期、短信降级、并发 / 性能类用例无法执行，影响 1A 测试准出 | PRE-10 已完成；T-131 不在关键路径上（1.85 人天，V1.2），安排在 1A-1 后半段（T-012、T-010 之后），最晚在 1A-2 结束前合入 |
+| R-14 | ~~T-131 工作量可能扩大~~ | — | **已关闭（V1.1）**：设计澄清结论已明确范围（后台空闲超时不新增配置、多实例时钟按 system.md API-404），T-131 定为 1.75 人天；通用 IP 限流归入 T-006（T-006 仍为 2 人天，若开发评估超出，在开发说明中提出并拆分）。**V1.2 补充**：RQ-14 按用户选定的方案 B 由设计澄清解决（API-397 `clock_at` 下限改为 `CLOCK_AT_MIN` = `2026-10-01T00:00:00+08:00`，绝对时刻类用例按 PRD 原日期执行，不再平移 1～3 天），T-131 只改校验常量并补第 3a 步回填与 API-404 回拨错误格式，+0.1 → 1.85；T-006 因请求 ID 贯通、Redis 键前缀与 RISK-09 ① 修复 +0.2 → 2.2（见 R-17） |
 | R-15 | **Windows 10 不验收**（用户 2026-12-03 决定）：电脑浏览器（NFR-011）与 Windows 客户端（NFR-012）只在 Windows 11 上验收，而 PRD 写的是「Windows 10 或 11」「Windows 10/11 64 位」 | 中：Windows 10 用户的显示与客户端行为（通知、托盘、安装包）未经验证；与 PRD 字面不一致 | 登记为已知风险；测试报告注明只在 Windows 11 验收；是否通过变更单修改 PRD 的验收口径由项目经理与用户决定 |
-| R-16 | **设计不一致：自动确认暂停 / 恢复的承担方**——architecture.md 3.2 写由 `FulfillmentAutoConfirmService.pause / resume` 承担，fulfillment.md 第 6 节写「由 aftersale 调用 trade service」（CHG-004 项 14 下沉 `completeReceipt` 后两处未统一） | 低～中：T-038 预留接口或 T-077 实现时按不同文档做出不同实现，评审返工 | 登记为**下次设计澄清事项**（项目经理转架构师）；T-038 不实现暂停 / 恢复，T-077 开工前确认澄清结论；在此之前以设计文档最新版本为准 |
-| R-17 | 部分任务估算略超单任务 2 人天的粒度上限（T-003、T-042 2.1；T-054 2.35；T-088、T-127 2.5） | 低：单次评审改动量偏大 | T-003、T-042 按原任务执行；T-054、T-088、T-127 在「规划下一迭代」细化时评估是否拆分（如 T-127 拆出验签与补查） |
+| R-16 | ~~设计不一致：自动确认暂停 / 恢复的承担方~~（architecture.md 3.2 写 `FulfillmentAutoConfirmService.pause / resume`，fulfillment.md 第 6 节写「由 aftersale 调用 trade service」） | — | **已关闭（V1.2）**：设计澄清（RISK-07 ①）统一为 trade 的 `TradeOrderService.pauseAutoConfirm / resumeAutoConfirm`，aftersale 在已锁订单事务内直接调用（architecture.md V1.4 3.2、trade.md V1.2 第 6 节、fulfillment.md V1.2 第 6 节、aftersale.md V1.1 1.1）；T-038 不实现暂停 / 恢复，T-077 按此实现 |
+| R-17 | 部分任务估算略超单任务 2 人天的粒度上限（T-003、T-042 2.1；T-006、T-011 2.2（V1.2）；T-054 2.35；T-088、T-127 2.5） | 低：单次评审改动量偏大 | T-003、T-042 按原任务执行；T-006、T-011 按原任务执行（超出部分为设计澄清带来的小改动，与原范围同一代码位置，拆开反而增加评审与依赖）；T-054、T-088、T-127 在「规划下一迭代」细化时评估是否拆分（如 T-127 拆出验签与补查） |
 
-### 7.2 已确认决定（用户 2026-12-03）
+### 7.2 已确认决定（用户 2026-12-03；V1.2 补 2026-12-05 两项）
 | # | 原待确认问题 | 决定 | 落实位置 |
 |---|---|---|---|
 | Q-1 | 计划版本号 | 1A v0.1.0、1B v0.2.0、S2 v0.3.0、S3 v0.4.0、S4 v1.0.0 | 第 1 节 |
@@ -1304,6 +1346,8 @@ flowchart LR
 | — | Windows 10 | 不验收，登记风险 | R-15、第 6.3 节 |
 | — | CHG-004（用户 2026-12-03 批准） | 16 项按推荐口径；按第 4.4 节调整估算与关联需求 | V1.1 修订记录、第 1 节、各任务 |
 | — | 通用 IP 限流与客户端 IP 解析器归属（PRE-10） | 归入 T-006（架构师推荐 A） | T-006、T-131 |
+| — | RQ-14：API-397 `clock_at` 下限晚于部分绝对时刻类 AC（用户 2026-12-05 选定方案 B） | 下限改为 `CLOCK_AT_MIN` = `2026-10-01T00:00:00+08:00`，相关用例按 PRD 原日期执行（设计澄清 system.md V1.3） | T-131、R-14 |
+| — | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）（用户 2026-12-05 确认） | 按 architecture.md V1.4 13.11 落实到 1A 任务；Nginx `request_id` 小修并入 T-006 | V1.2 修订记录、第 6.2 节 |
 
 ### 7.3 新的待确认问题
 无。
