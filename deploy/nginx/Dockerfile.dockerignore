@@ -1,0 +1,8 @@
+# 构建上下文是仓库根目录：只放入 Nginx 配置与前端三端构建产物
+*
+!deploy/nginx/nginx.conf
+!deploy/nginx/conf.d/
+!deploy/nginx/snippets/
+!frontend/apps/buyer/dist/
+!frontend/apps/merchant/dist/
+!frontend/apps/ops/dist/
