@@ -39,7 +39,9 @@ cpolar 免费随机地址会不定期变化（服务重启、24 小时左右重�
 ## 4. 真实 IP（TL-A12、GQ-04）
 - cpolar 本地客户端连接 `localhost:8088` 时，Nginx 容器看到的对端是 Docker 网关地址（实测 `172.19.0.1`，属于 `set_real_ip_from 172.16.0.0/12`）。
 - 公网请求经 cpolar 转发时，cpolar 预期在 `X-Forwarded-For` 末尾追加访问者公网 IP；Nginx `real_ip_recursive on` 取最右侧不受信地址作为客户端 IP，写入访问日志 `client_ip` 并以 `X-Real-IP` 传给应用（客户端自带的 `X-Forwarded-For` 被清空，不传给应用）。
-- 是否真的追加、追加的是否为访问者公网 IP，需要两台不同网络的设备实测（GQ-04），步骤见 `docs/07-release/deployment.md` 第 10 节。取不到真实 IP 时，在 test / demo 配置中把每 IP 导购上限设为与全站一致，REQ-016-AC9 改在本机 / 局域网验收。
+- 是否真的追加、追加的是否为访问者公网 IP，需要两台不同网络的设备实测（GQ-04），并**必须**做伪造验证（外部设备带 `X-Forwarded-For: 1.2.3.4` 访问，日志 `client_ip` 不得等于 `1.2.3.4`），步骤见 `docs/07-release/deployment.md` 第 10 节。
+- 取不到真实 IP（但伪造无效）时：在 test / demo 配置中把每 IP 导购上限设为与全站一致，REQ-016-AC9 改在本机 / 局域网验收。
+- **cpolar 不追加 XFF，或原样转发客户端 XFF**（伪造值被采信）时：删除 `deploy/nginx/conf.d/inkstone.conf` 中的 `real_ip_header X-Forwarded-For;`（或改为 cpolar 实际携带真实来源、且经实测不可伪造的头），使 `client_ip` 退化为 Docker 网关地址，再按上一条兜底；改动须经补充代码评审。
 - 从演示机本机发出的请求与 cpolar 来源相同（都是 Docker 网关），其 `X-Forwarded-For` 会被采信；本机为受信环境，可以接受。「伪造 `X-Forwarded-For` 不能绕过限流」类用例（TC-235）必须经穿透地址执行。
 
 ## 5. 限制

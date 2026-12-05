@@ -4,7 +4,7 @@
 | 项目 | 内容 |
 |---|---|
 | 适用版本 | v0.1.0（Sprint 1A 内部集成版）起；本文为 T-003 初稿，P7 发布时由运维工程师补全版本相关内容 |
-| 文档版本 | V0.1 |
+| 文档版本 | V0.2 |
 | 状态 | 草稿 |
 | 负责角色 | 运维工程师 |
 | 更新日期 | 2026-12-04 |
@@ -14,6 +14,7 @@
 | 版本 | 日期 | 修订内容 | 修订人 | 关联变更 |
 |---|---|---|---|---|
 | V0.1 | 2026-12-04 | 初稿（T-003）：环境要求、配置项、首次部署、test / demo 切换、升级与回滚、部署验证、Nginx JSON 访问日志与 NFR-002 提取、穿透地址变化处理、GQ-04 真实 IP 验证步骤 | 运维工程师 | — |
+| V0.2 | 2026-12-04 | 按 CR-T-003 第 1 轮修改：网关 413 / 502 / 504 返回统一 JSON（41301 / 50301），补验证项；转发头清理说明；GQ-04 伪造验证改为必做并补「cpolar 不追加或原样转发 XFF」的处置；`INKSTONE_PUBLIC_BASE_URL` 改为必填；局域网暴露期间的 XFF 采信提示 | 运维工程师 | — |
 
 ## 1. 部署架构概览
 演示机（Windows 11 + Docker Desktop）上以 Docker Compose 运行一套环境，对外只经 cpolar 隧道暴露 Nginx（architecture.md 7.2）。
@@ -53,7 +54,7 @@ flowchart LR
 | `/assets/`、`/merchant/assets/`、`/ops/assets/` | 构建产物（文件名带哈希），缓存 1 年；HTML 一律 `Cache-Control: no-cache` |
 | `/files/pub/` | files 卷 `public/` 目录（公开图片），缓存 30 天 |
 | `/downloads/` | downloads 卷（Windows 客户端安装包，T-130 放入） |
-| `/api/v1/` | 反向代理到 app；读超时 60 秒 |
+| `/api/v1/` | 反向代理到 app；读超时 60 秒。网关自身错误返回统一 JSON：请求体超过 110MB → HTTP 413 + `code=41301`「文件过大」（api.md 1.10）；app 不可达 / 超时（502 / 504）→ HTTP 503 + `code=50301`「服务暂不可用，请稍后重试」；`request_id` 为 Nginx 生成的 32 位十六进制串。应用自己返回的错误原样透传 |
 | `/api/v1/buyer/guide/` | 同上，关闭代理缓冲（SSE 流式输出） |
 | `/api/v1/buyer/ws`、`/api/v1/merchant/ws` | WebSocket 升级，读写超时 1 小时 |
 | `/actuator`、`/swagger-ui`、`/v3/api-docs`、`/api/` 下非 v1 路径、`/files/` 下其他目录 | 一律 404 |
@@ -61,7 +62,7 @@ flowchart LR
 
 - 上传上限 `client_max_body_size 110m`。
 - 所有响应都带 architecture.md 6.1 规定的 `Content-Security-Policy`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: same-origin`。
-- 向应用只传 `X-Real-IP`（经 real_ip 处理后的客户端地址）与 `X-Forwarded-Proto: https`；客户端自带的 `X-Forwarded-For`、`X-Real-IP` 不会透传。
+- 向应用只传 `X-Real-IP`（经 real_ip 处理后的客户端地址）与 `X-Forwarded-Proto: https`；客户端自带的 `X-Forwarded-For`、`X-Real-IP`、`Forwarded`、`X-Forwarded-Host`、`X-Forwarded-Port`、`X-Forwarded-Prefix` 不会透传（前者被覆盖，其余被清空）。
 
 ## 2. 环境要求
 | 项目 | 要求 |
@@ -83,7 +84,7 @@ env 文件由 `deploy/.env.example` 复制得到：`deploy/.env.demo`（演示�
 | `COMPOSE_PROJECT_NAME` | Compose 项目名，与命令行 `-p` 一致 | `inkstone-demo` | `inkstone-test` | 是 | 否 |
 | `INKSTONE_PROFILE` | Spring profile（`SPRING_PROFILES_ACTIVE`） | `demo` | `test` | 是 | 否 |
 | `INKSTONE_VERSION` | 镜像标签 = 版本号（与 `backend/pom.xml` 一致） | `0.1.0-SNAPSHOT` | 同左 | 是 | 否 |
-| `INKSTONE_PUBLIC_BASE_URL` | 穿透地址，唯一一处配置（回调地址、允许来源、下载链接） | `https://xxxx.cpolar.top`（未填时 `http://localhost:8088`） | 同左 | 是 | 否 |
+| `INKSTONE_PUBLIC_BASE_URL` | 穿透地址，唯一一处配置（回调地址、允许来源、下载链接） | `https://xxxx.cpolar.top`（未填时 `up` 报错；仅本机排障可填 `http://localhost:8088`，此时支付回调地址与允许来源均为本机地址） | 同左 | 是 | 否 |
 | `INKSTONE_HTTP_BIND` | Nginx 发布地址 | `127.0.0.1` | 同左 | 否 | 否 |
 | `INKSTONE_HTTP_PORT` | Nginx 本机端口 | `8088` | 同左 | 否 | 否 |
 | `INKSTONE_RABBITMQ_MANAGEMENT_PORT` | RabbitMQ 管理界面本机端口（只绑 127.0.0.1） | `15672` | 同左 | 否 | 否 |
@@ -113,7 +114,8 @@ env 文件由 `deploy/.env.example` 复制得到：`deploy/.env.demo`（演示�
 | `TZ` / `-Duser.timezone` | `Asia/Shanghai` | NFR-018 |
 | `JAVA_OPTS` | `-Xms256m -Xmx1g -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError …` | 见 `deploy/app/Dockerfile` |
 
-局域网性能测量（architecture.md 6.2）：临时把 `INKSTONE_HTTP_BIND` 改为 `0.0.0.0` 后 `up -d nginx`，测量结束改回 `127.0.0.1`。Windows 防火墙首次会提示放行。
+局域网性能测量（architecture.md 6.2）：临时把 `INKSTONE_HTTP_BIND` 改为 `0.0.0.0` 后 `up -d nginx`，测量结束**立即**改回 `127.0.0.1` 并再次 `up -d nginx`。Windows 防火墙首次会提示放行。
+> 注意：局域网客户端经 Docker Desktop 转发后，Nginx 看到的对端同样是受信的 Docker 网关，**其自带的 `X-Forwarded-For` 也会被采信**（可冒充任意客户端 IP）。局域网暴露期间不执行限流类、伪造 IP 类安全用例（如 TC-235），也不要在不受信的网络中开启。
 
 ## 4. 首次部署
 命令均在**仓库根目录**的 PowerShell 中执行。
@@ -180,6 +182,8 @@ docker compose -p inkstone-test --env-file deploy/.env.test -f deploy/docker-com
 | 安全头 | `curl.exe -sI http://localhost:8088/` 或浏览器开发者工具 Network → 响应头 | 含 `Content-Security-Policy`、`X-Content-Type-Options`、`Referrer-Policy` |
 | 不暴露路径 | `curl.exe -s -o NUL -w "%{http_code}" http://localhost:8088/actuator/health`（`/swagger-ui.html`、`/v3/api-docs` 同） | 404 |
 | 公开图片 | `http://localhost:8088/files/pub/demo/p101-1.jpg` | 200 `image/jpeg` |
+| 上传超限 | Git Bash：`head -c 120000000 /dev/zero \| curl -s -i -X POST -H 'Content-Type: application/octet-stream' --data-binary @- http://localhost:8088/api/v1/merchant/files` | HTTP 413，`Content-Type: application/json`，响应体 `code=41301`、`message=文件过大`，带安全头 |
+| 应用不可用 | `docker compose -p inkstone-demo stop app` 后 `curl.exe -s -i http://localhost:8088/api/v1/x`，验证后 `up -d` 恢复 | HTTP 503，响应体 `code=50301` |
 | RabbitMQ | `http://localhost:15672`（env 中的 RabbitMQ 账号） | 只有本环境的虚拟主机 |
 
 ## 8. 日志与排障
@@ -225,7 +229,7 @@ docker compose -p inkstone-test logs nginx --no-log-prefix --since 2026-12-05T10
 | `Bind for 127.0.0.1:8088 failed: port is already allocated` | 另一套环境仍在运行，或其他程序占用 8088 | `docker compose -p <另一项目> down`；或改 `INKSTONE_HTTP_PORT`（cpolar 隧道同步修改） |
 | `dependency failed to start: container ... app ... is unhealthy` | 应用启动失败（数据库口令、迁移失败等） | `docker compose -p <项目名> logs app` 查看；口令与数据卷首次初始化时不一致见 3.1 提示 |
 | demo-assets 退出码非 0 | 种子中有图片文件缺失，或数据库口令错误 | 查看 `logs demo-assets`；补齐 `deploy/demo-assets/public/demo/` 中的文件后重新 `up -d` |
-| 页面 502 | app 正在重启或不可用 | `ps` 查看 app 状态；Nginx 通过 Docker DNS 动态解析 app，app 恢复后自动恢复，无需重启 Nginx |
+| 接口返回 503 + `code=50301`（网关生成，`request_id` 为 32 位十六进制） | app 正在重启、不可用或响应超时 | `ps` 查看 app 状态；Nginx 通过 Docker DNS 动态解析 app，app 恢复后自动恢复，无需重启 Nginx |
 | 穿透地址打不开 | cpolar 服务未运行、隧道未在线或地址已变化 | 见第 9 节与 `deploy/cpolar/README.md` |
 | 健康详情 | `/actuator` 对外 404；需要时在容器内查看：`docker compose -p <项目名> exec app wget -q -O - http://127.0.0.1:8080/actuator/health` | — |
 
@@ -250,9 +254,15 @@ docker compose -p inkstone-test logs nginx --no-log-prefix --since 2026-12-05T10
    - `xff`：cpolar 传来的 `X-Forwarded-For`。为空 → cpolar 未传递；非空 → 记录其内容（是否以设备公网 IP 结尾）。
    - `peer_ip`：应为 Docker 网关地址（如 `172.19.0.1`）。
    - `client_ip`：Nginx 最终采信的客户端 IP，也就是传给应用的 `X-Real-IP`。**与第 2 步记下的公网 IP 一致 → 取到真实 IP**；等于 `peer_ip` 或 cpolar 服务器地址 → 取不到。
-6. 伪造验证（TC-235 的前置确认，可选）：在任一设备用 `curl -H "X-Forwarded-For: 1.2.3.4" https://<穿透地址>/api/v1/gq04-forge` 访问，日志中 `client_ip` 不应为 `1.2.3.4`。
+6. **伪造验证（必做，TL-A12、TC-235 前置）**：在任一设备（不是演示机本机）执行 `curl -H "X-Forwarded-For: 1.2.3.4" https://<穿透地址>/api/v1/gq04-forge`，再用第 4 步的命令（把 `gq04-check` 换成 `gq04-forge`）查看日志：
+   - `client_ip` 为该设备公网 IP（或 cpolar 地址）、`xff` 形如 `1.2.3.4, <设备公网 IP>` → 安全，cpolar 在末尾追加了真实来源；
+   - **`client_ip` 等于 `1.2.3.4` → 不安全**：cpolar 没有追加真实来源（原样转发了客户端的 XFF），客户端可伪造 IP 绕过通用 IP 限流与导购每 IP 限流。
+   - 第 5 步中 `xff` 为空（cpolar 不传 XFF）时，伪造请求的 `client_ip` 必然等于伪造值，同样属于不安全。
 7. 应用侧：当前版本应用尚未记录 `X-Real-IP`（客户端 IP 解析器 `ClientIpResolver` 由 T-006 实现）。Nginx 已确认只向应用传 `X-Real-IP = client_ip`，因此本次以 Nginx 日志 `client_ip` 为准；T-006 合入后可在 `docker compose -p inkstone-demo logs app` 中复核限流日志里的 IP。
-8. 把两台设备的公网 IP、日志行（可隐去 IP 后两段）和结论（取到 / 取不到）交给项目经理记入开发说明。**取不到时**：在 test / demo 配置中把每 IP 导购上限设为与全站一致（T-055 实现限流时提供配置项），REQ-016-AC9 改在本机 / 局域网验收。
+8. 把两台设备的公网 IP、日志行（可隐去 IP 后两段）、伪造验证结果和结论（取到 / 取不到；安全 / 不安全）交给项目经理记入开发说明。
+9. **处置**：
+   - **取不到真实 IP，但伪造验证安全**（`client_ip` 为 cpolar 地址或网关）：保持 Nginx 配置不变；在 test / demo 配置中把每 IP 导购上限设为与全站一致（T-055 实现限流时提供配置项），REQ-016-AC9 改在本机 / 局域网验收。
+   - **cpolar 不追加 XFF（`xff` 为空），或原样转发客户端 XFF（伪造验证不安全）**：在 `deploy/nginx/conf.d/inkstone.conf` 中删除 `real_ip_header X-Forwarded-For;`（若 cpolar 用其他请求头携带真实来源且经实测不可伪造，改为该头），使 `client_ip` 退化为 Docker 网关地址、客户端伪造的头不再生效；重建 nginx（`up -d --build nginx`），重做第 6 步确认 `client_ip` 不再等于伪造值；再按上一条的兜底配置处理（每 IP 上限 = 全站，REQ-016-AC9 本机 / 局域网验收）。该修改须经补充代码评审后 T-003 才能标记「已完成」（CR-T-003）。
 
 ## 11. 常见问题
 - **能否同时运行 test 与 demo？** 不能（都占用 8088，cpolar 只指向一处；Q-13）。如确需并行，需要第二个端口与第二条隧道，不在当前设计内。
