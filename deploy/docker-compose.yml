@@ -45,7 +45,7 @@ services:
         INKSTONE_VERSION: ${INKSTONE_VERSION}
     environment:
       SPRING_PROFILES_ACTIVE: ${INKSTONE_PROFILE:?请在 env 文件中设置 INKSTONE_PROFILE（demo / test）}
-      INKSTONE_PUBLIC_BASE_URL: ${INKSTONE_PUBLIC_BASE_URL:-http://localhost:8088}
+      INKSTONE_PUBLIC_BASE_URL: ${INKSTONE_PUBLIC_BASE_URL:?请在 env 文件中设置 INKSTONE_PUBLIC_BASE_URL（穿透地址；仅本机排障时可填 http://localhost:8088）}
       INKSTONE_DB_URL: "jdbc:mysql://mysql:3306/${INKSTONE_DB_NAME:?}?connectionTimeZone=Asia/Shanghai&forceConnectionTimeZoneToSession=true&characterEncoding=UTF-8"
       INKSTONE_DB_USERNAME: ${INKSTONE_DB_USERNAME:?}
       INKSTONE_DB_PASSWORD: ${INKSTONE_DB_PASSWORD:?}
@@ -94,6 +94,7 @@ services:
     depends_on:
       app:
         condition: service_healthy
+    mem_limit: 256m
     restart: "no"
     logging: *default-logging
 
