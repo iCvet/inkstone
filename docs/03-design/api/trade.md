@@ -3,7 +3,7 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.2 |
+| 版本 | V1.3 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师（接口包 A2） |
 | 依据 | PRD V1.4（CHG-004：REQ-025 规则 5、异常与边界、AC5 / AC6；REQ-033 规则 2、异常与边界、AC5）；PRD V1.2（REQ-010、REQ-025～REQ-030、REQ-033；4.2.1）、CHG-002 第 4.1 节（要点 2-1～2-3）、交互说明 V1.1（buyer-trade.md PG-010～PG-013、PG-020、PG-021）、api.md（总纲）、architecture.md（3.2、3.5、3.8、3.9、5.1、5.3）、database.md（4.31～4.34、5.8、5.9、5.18、5.19、第 6 节）、技术评审记录 design-review-v0.4 |
@@ -21,6 +21,7 @@
 | V1.0 | 2026-11-28 | 技术评审通过（用户终审），状态改为「已评审」；评审记录 reviews/design-review-v0.4.md | 项目经理 | — |
 | V1.1 | 2026-12-03 | CHG-004 联动（已批准，PRD V1.4；不改表结构，接口只做加法）：(1) 项 16（修正设计缺口）：4.6 购物车项状态改为**按条目 SKU 判定售罄**——商品级状态优先，商品在售时该条目 SKU 可售库存 = 0 即 `INVALID` / `SOLD_OUT`（「已失效 · 已售罄」），不受同商品其他 SKU 影响；API-192 在截断前先判断该 SKU 可售库存 > 0，否则 17004（`data.state = SOLD_OUT`），避免截出数量 0；API-193 同样返回 17004；17004 触发说明同步；(2) 项 13：API-192 响应新增 `cap_reason`（`null` / `STOCK` / `MAX_QUANTITY`），`is_capped` 保留；API-193 契约不变（`quantity` > 99 仍为 40001，17003 只表示超过可售库存），页面按 `max_quantity` / `available_stock` 本地拦截并区分两种提示；(3) 项 14：API-202 在订单锁内判断 `Clock.now() >= auto_confirm_at`，满足时按 `AUTO_CONFIRMED` 完成（`complete_method` 可返回 `AUTO_CONFIRMED`）；18413 的 `data` 增加 `complete_method`；「完成订单」收敛为 `TradeOrderService.completeReceipt(orderId, method)`，API-202 与 fulfillment 自动确认扫描共用同一条件更新；按完成方式发布 `order.confirmed` / `order.auto_confirmed` 并写操作日志（截止后由买家触发的，操作人为系统）；4.5 `can_confirm_receipt` 说明、第 6 节、第 7 节覆盖检查、第 8 节交接同步；(4) API-190 / 192 / 193 / 195 / 202 关联需求回指 PRD V1.4 新增 / 修改的 AC | 架构师 | CHG-004 |
 | V1.2 | 2026-12-05 | 设计澄清（RISK-07 ①，tasks.md R-16；**接口契约不变**）：第 6 节新增内部方法 `TradeOrderService.pauseAutoConfirm / resumeAutoConfirm`（自动确认计时的暂停与顺延恢复由 trade 承担，aftersale 直接调用；与 architecture.md V1.4 3.2、fulfillment.md V1.2 第 6 节、aftersale.md V1.1 1.1 一致） | 架构师 | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07） |
+| V1.3 | 2026-12-05 | 设计澄清 RQ-15（与 api.md V1.5 2.5 对齐）：API-197 的 18004 失败示例删除多写的 `sku_id`（立即购买只有一个 SKU，`data` 只有 `current_price`）；错误码表不变 | 架构师 | 设计澄清 RQ-15 |
 
 ---
 
@@ -428,7 +429,7 @@
   ```json
   {"code":0,"message":"ok","data":{"orders":[{"order_no":"2026112114351201","shop":{"shop_id":1,"shop_name":"墨石斋"},"payable_amount":"6800.00","pay_deadline":"2026-11-21T15:05:12+08:00"}],"total_amount":"6800.00","is_repeat":false},"request_id":"…","server_time":"2026-11-21T14:35:12+08:00"}
   ```
-  失败示例（价格已变化，REQ-026-AC2）：`{"code":18004,"message":"价格已变化，当前价格 ¥6600.00","data":{"sku_id":5001,"current_price":"6600.00"},…}`
+  失败示例（价格已变化，REQ-026-AC2）：`{"code":18004,"message":"价格已变化，当前价格 ¥6600.00","data":{"current_price":"6600.00"},…}`
 - **校验顺序**（任何一步失败：不生成订单、不锁库存、不计入 P-09、不移出购物车）：
   1. 参数格式（含 `items` 与令牌商品一一对应、`shop_notes[].shop_id` 属于令牌中的店铺，在第 2 步读令牌后核对，不符 → 40001）。
   2. 令牌：不存在 / 不属于当前买家 → 18410；**已提交 → 直接返回已生成的订单（`is_repeat=true`），不再做后续任何校验**；已过期（now ≥ `expires_at`）→ 18410。

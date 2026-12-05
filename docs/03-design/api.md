@@ -3,7 +3,7 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.4 |
+| 版本 | V1.5 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
 | 依据 | PRD V1.4（含 CHG-001～CHG-004）、交互说明 V1.1、概要设计 architecture.md V0.5、数据库设计 database.md V0.5、技术评审记录 reviews/design-review-v0.4.md、用户 2026-11-25 选型决策、用户 2026-11-26 决策、设计澄清 PRE-10（test-cases.md 9.2 B 类）、设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07） |
@@ -23,6 +23,7 @@
 | V1.2 | 2026-12-03 | 设计澄清 PRE-10（测试工具缺口）：第 3 节新增测试辅助接口 API-404 可推进时钟、API-405 模拟短信行为开关、API-406 通用 IP 限流临时调整（共 204 个，测试辅助 10 个）；API-401 / API-402 关联需求同步分册（`DUPLICATE` 响应取值、`mock_create_mode`）；1.2 登记测试请求头 `X-Test-Client-IP`；1.14 写明通用限流在 test 环境的调整方式；4.1 G15 编号使用情况更新（保留 API-407～409）。无新错误码 | 架构师 | 设计澄清 PRE-10 |
 | V1.3 | 2026-12-03 | CHG-004 联动（已批准，PRD V1.4；**接口数量不变（204 个），无新错误码**，接口契约只做加法）：第 3 节接口总清单「关联需求」回指 PRD V1.4 新增 / 修改的 AC——API-142（REQ-017-AC12、REQ-018-AC9、REQ-019-AC7、REQ-021-AC2 / AC7；guide.md V1.2）、API-190 / 192 / 193 / 195（REQ-025 规则 5、异常与边界、AC5 / AC6；trade.md V1.1：API-192 新增响应字段 `cap_reason`，购物车按条目 SKU 判定售罄、库存为 0 的 SKU 返回 17004）、API-202（REQ-033-AC5、NFR-018；trade.md V1.1：截止后按 `AUTO_CONFIRMED` 完成，18413 `data` 增加 `complete_method`）、API-231（REQ-027-AC6 前置、REQ-046-AC6；payment.md V1.2） | 架构师 | CHG-004 |
 | V1.4 | 2026-12-05 | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07；**接口数量不变（204 个），无新错误码**，不改任何接口的成功响应）：(1) 1.3 `Origin` 校验口径定稿（适用范围、缺失时看 `Referer`、二者都缺放行、按 profile 的允许清单，dev 含 `localhost:5173～5175`）；(2) 1.4 新增「失败响应的 `data`」规则（键 snake_case、文案占位符名 = 键名、40001 不带 `data`）与「字段级错误码」取值集合（`REQUIRED` / `LENGTH` / `INVALID_ENUM` / `INVALID` + 分册专用码），前端不依赖字段码；(3) 1.7 请求金额必须是 JSON 字符串；(4) 2.2 新增框架层错误归类（请求体字段类型错误 → 40001 + 字段；JSON 语法错误 → 40002；405 → 40401 / 404；应用内上传超限 → 41301；网关生成的 41301 / 50301）；(5) 新增 2.5 失败响应 `data` 键目录与示例；account.md 10001 文案占位符改名为 `{retry_after_seconds}`（文案不变） | 架构师 | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07） |
+| V1.5 | 2026-12-05 | 设计澄清 RQ-15（test-cases.md 9.8、TC-166；无新错误码，接口数量不变）：2.5 补登 25409 `current_value`、26007 `file_id`，写明 26006 不带 `data`；全量核对各分册失败 `data` 与 2.5 一一对应（另更正 trade.md API-197 18004 失败示例多写的 `sku_id`） | 架构师 | 设计澄清 RQ-15 |
 
 ---
 
@@ -377,11 +378,14 @@
 | 22002 | `shop_ids`（array（integer）） | — | settlement.md |
 | 22409 | `record_nos`（array（string）） | — | settlement.md |
 | 25001 | `name`、`range_text`、`min_value`、`max_value`、`unit`（均 string） | `{name}`、`{range_text}` | system.md |
+| 25409 | `current_value`（string，库中当前值；同一请求重放时即本次新值，API-391「幂等」） | — | system.md（V1.5 补登，RQ-15） |
 | 26001 | `allowed`（array（string））、`formats`（string）、`kind_name`（string） | `{formats}`、`{kind_name}` | system.md |
 | 26002 | `max_size`（string）、`max_mb`（integer）、`kind_name`（string） | `{kind_name}`、`{max_size}` | system.md |
 | 26003 | `min_px`、`width`、`height`（integer） | `{min_px}` | system.md |
 | 26004 | `min_px`、`width`、`height`（integer） | `{min_px}` | system.md |
 | 26005 | `max_minutes`（integer）、`duration_sec`（integer） | `{max_minutes}` | system.md |
+| 26006 | **不带 `data`**（`data: null`；用途是请求方自己传的值，无需回显。V1.5 删除 system.md 原写的 `purpose`，RQ-15） | — | system.md |
+| 26007 | `file_id`（integer，按请求中的顺序第一个不满足「存在、本人上传、用途匹配」的文件；页面据此在该文件位置提示，ux-spec 6.14） | — | system.md（V1.5 补登，RQ-15） |
 | 50000 | `failed_step`（string，步骤号与错误摘要）——**仅** API-397（test profile）；其他 50000 一律 `data: null` | — | system.md API-397 |
 
 **示例**（成功外的统一响应，字段顺序与 1.4 相同）：
