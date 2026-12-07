@@ -1,6 +1,7 @@
 package com.inkstone.fulfillment.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.inkstone.common.web.ViewShaped;
 import com.inkstone.fulfillment.domain.ExpressCompany;
 import com.inkstone.trade.port.OrderView;
 import com.inkstone.trade.port.OrderViewBlock;
@@ -14,6 +15,7 @@ import java.util.List;
  * @param updatedAt 最近修改物流时间
  * @param modifications 物流修改记录，时间倒序（商家、运营）；买家视图为 null，不输出
  */
+@ViewShaped
 public record ShipmentInfo(
         ExpressCompany expressCompany,
         String expressCompanyName,

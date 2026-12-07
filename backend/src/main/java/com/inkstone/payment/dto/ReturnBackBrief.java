@@ -1,6 +1,7 @@
 package com.inkstone.payment.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.inkstone.common.web.ViewShaped;
 import com.inkstone.payment.domain.PayChannel;
 import com.inkstone.payment.domain.ReturnBackReason;
 import com.inkstone.payment.domain.ReturnBackStatus;
@@ -19,6 +20,7 @@ import java.time.OffsetDateTime;
  * @param status 实际状态（运营）
  * @param payNo 到账的支付单号（运营）
  */
+@ViewShaped
 public record ReturnBackBrief(
         ReturnBackReason reason,
         BigDecimal amount,

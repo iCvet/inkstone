@@ -1,6 +1,7 @@
 package com.inkstone.shop.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.inkstone.common.web.ViewShaped;
 import java.util.Optional;
 
 /**
@@ -8,6 +9,7 @@ import java.util.Optional;
  *
  * @param logoUrl {@code logo_url} 按需返回：Java {@code null} 表示不返回该字段；{@code Optional.empty()} 表示返回 {@code null}（店铺未设置 Logo）
  */
+@ViewShaped
 public record ShopBrief(
         Long shopId,
         String shopName,

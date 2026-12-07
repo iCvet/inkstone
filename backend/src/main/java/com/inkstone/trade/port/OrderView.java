@@ -21,6 +21,11 @@ public enum OrderView {
         return this == MERCHANT_FULL || this == MERCHANT_MASKED;
     }
 
+    /** 收货信息是否脱敏（不返回完整手机号与详细地址）：商家脱敏、运营、导购（trade.md 1.2.2）。 */
+    public boolean isReceiverMasked() {
+        return this == MERCHANT_MASKED || this == OPS || this == GUIDE;
+    }
+
     /** 商家或运营视图（返回操作记录、支付单号、买家脱敏信息等后台字段）。 */
     public boolean isBackOffice() {
         return isMerchant() || this == OPS;

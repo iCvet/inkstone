@@ -37,7 +37,7 @@ class ProductSharedJsonTest {
     @DisplayName("商家端 / 内部含落库状态")
     void merchantLiveState() {
         JsonNode node = mapper.valueToTree(
-                new ProductLiveState(1001L, ProductStatus.VIOLATION_OFF, ProductDisplayStatus.OFF_SHELF));
+                ProductLiveState.forBackOffice(1001L, ProductStatus.VIOLATION_OFF, ProductDisplayStatus.OFF_SHELF));
 
         assertFields(
                 node, "product_id", "product_status", "display_status", "display_label", "is_listed", "is_purchasable");

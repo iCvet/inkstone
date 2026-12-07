@@ -42,5 +42,15 @@ class ArchitectureArchTest {
             InkstoneArchitectureRules.moneyInputTypesOnlyAsRequestBody(ROOT);
 
     @ArchTest
+    static final ArchRule nonNullDtosAreViewShaped = InkstoneArchitectureRules.nonNullDtosAreViewShaped(ROOT);
+
+    @ArchTest
+    static final ArchRule viewShapedBuiltByFactories = InkstoneArchitectureRules.viewShapedBuiltByFactories(ROOT);
+
+    @ArchTest
+    static final ArchRule optionalFieldsOnlyInViewShaped =
+            InkstoneArchitectureRules.optionalFieldsOnlyInViewShaped(ROOT);
+
+    @ArchTest
     static final ArchRule noJavaUtilDate = InkstoneArchitectureRules.noJavaUtilDate(ROOT);
 }

@@ -7,6 +7,7 @@ import com.inkstone.architecture.fixture.violation.cart.service.ReverseDependenc
 import com.inkstone.architecture.fixture.violation.message.realtime.RealtimeUsingMapper;
 import com.inkstone.architecture.fixture.violation.payment.consumer.ConsumerUsingIntegration;
 import com.inkstone.architecture.fixture.violation.scheduler.SchedulerUsingIntegration;
+import com.inkstone.architecture.fixture.violation.shop.dto.NotViewShapedBrief;
 import com.inkstone.architecture.fixture.violation.trade.controller.BigDecimalParamWithoutMoneyInputController;
 import com.inkstone.architecture.fixture.violation.trade.controller.ControllerCallingOtherModule;
 import com.inkstone.architecture.fixture.violation.trade.controller.ControllerUsingOwnMapper;
@@ -15,7 +16,9 @@ import com.inkstone.architecture.fixture.violation.trade.controller.MoneyQueryOb
 import com.inkstone.architecture.fixture.violation.trade.domain.DomainUsingSpring;
 import com.inkstone.architecture.fixture.violation.trade.domain.DoubleAmount;
 import com.inkstone.architecture.fixture.violation.trade.domain.UtilDateHolder;
+import com.inkstone.architecture.fixture.violation.trade.dto.ConstructedOutsideFactory;
 import com.inkstone.architecture.fixture.violation.trade.dto.CreateOrderWithoutMoneyInputRequest;
+import com.inkstone.architecture.fixture.violation.trade.dto.OptionalOutsideViewShaped;
 import com.inkstone.architecture.fixture.violation.trade.dto.RefundWithoutMoneyInputRequest;
 import com.inkstone.architecture.fixture.violation.trade.service.ServiceUsingForeignMapper;
 import com.inkstone.architecture.fixture.violation.trade.service.ServiceUsingRabbitTemplate;
@@ -55,6 +58,9 @@ class ArchitectureRulesSelfTest {
     private static final String MONEY_INPUT = "requestMoneyFieldsUseMoneyInput";
     private static final String MONEY_QUERY_PARAM = "moneyQueryParamsUseRequestParam";
     private static final String MONEY_BODY_ONLY = "moneyInputTypesOnlyAsRequestBody";
+    private static final String VIEW_SHAPED = "nonNullDtosAreViewShaped";
+    private static final String VIEW_FACTORY = "viewShapedBuiltByFactories";
+    private static final String VIEW_OPTIONAL = "optionalFieldsOnlyInViewShaped";
 
     static Stream<Arguments> violations() {
         return Stream.of(
@@ -74,7 +80,10 @@ class ArchitectureRulesSelfTest {
                 Arguments.of(MONEY_INPUT, CreateOrderWithoutMoneyInputRequest.class),
                 Arguments.of(MONEY_QUERY_PARAM, MoneyParamWithoutRequestParamController.class),
                 Arguments.of(MONEY_QUERY_PARAM, BigDecimalParamWithoutMoneyInputController.class),
-                Arguments.of(MONEY_BODY_ONLY, MoneyQueryObjectController.class));
+                Arguments.of(MONEY_BODY_ONLY, MoneyQueryObjectController.class),
+                Arguments.of(VIEW_SHAPED, NotViewShapedBrief.class),
+                Arguments.of(VIEW_FACTORY, ConstructedOutsideFactory.class),
+                Arguments.of(VIEW_OPTIONAL, OptionalOutsideViewShaped.class));
     }
 
     @ParameterizedTest(name = "{1} 只违反 {0}")
@@ -132,6 +141,9 @@ class ArchitectureRulesSelfTest {
         factories.put(MONEY_INPUT, InkstoneArchitectureRules::requestMoneyFieldsUseMoneyInput);
         factories.put(MONEY_QUERY_PARAM, InkstoneArchitectureRules::moneyQueryParamsUseRequestParam);
         factories.put(MONEY_BODY_ONLY, InkstoneArchitectureRules::moneyInputTypesOnlyAsRequestBody);
+        factories.put(VIEW_SHAPED, InkstoneArchitectureRules::nonNullDtosAreViewShaped);
+        factories.put(VIEW_FACTORY, InkstoneArchitectureRules::viewShapedBuiltByFactories);
+        factories.put(VIEW_OPTIONAL, InkstoneArchitectureRules::optionalFieldsOnlyInViewShaped);
         Map<String, ArchRule> rules = new LinkedHashMap<>();
         factories.forEach((name, factory) -> rules.put(name, factory.apply(root)));
         return rules;

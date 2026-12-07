@@ -1,12 +1,19 @@
 package com.inkstone.architecture;
 
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.constructors;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.inkstone.common.money.MoneyInput;
+import com.inkstone.common.web.ViewShaped;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaConstructor;
+import com.tngtech.archunit.core.domain.JavaConstructorCall;
+import com.tngtech.archunit.core.domain.JavaField;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaParameter;
 import com.tngtech.archunit.lang.ArchCondition;
@@ -277,6 +284,92 @@ final class InkstoneArchitectureRules {
                         current = current.get().getEnclosingClass();
                     }
                     return false;
+                }
+            };
+
+    /** 6-13 规则 1：业务模块 dto 中带 {@code @JsonInclude(NON_NULL)} 组件的类必须标注 @ViewShaped。 */
+    static ArchRule nonNullDtosAreViewShaped(String root) {
+        return classes()
+                .that()
+                .resideInAPackage(root + ".*.dto..")
+                .and(HAVE_NON_NULL_FIELD)
+                .should()
+                .beAnnotatedWith(ViewShaped.class)
+                .allowEmptyShould(true)
+                .as("带 @JsonInclude(NON_NULL) 组件的响应结构标注 @ViewShaped（coding-standards 6-13）");
+    }
+
+    /** 6-13 规则 2：@ViewShaped 类的构造器只能由本类（及其嵌套类）调用，外部只经静态工厂构造。 */
+    static ArchRule viewShapedBuiltByFactories(String root) {
+        return constructors()
+                .that()
+                .areDeclaredInClassesThat()
+                .resideInAPackage(root + "..")
+                .and()
+                .areDeclaredInClassesThat()
+                .areAnnotatedWith(ViewShaped.class)
+                .should(new ArchCondition<JavaConstructor>("只由本类及其嵌套类调用") {
+                    @Override
+                    public void check(JavaConstructor constructor, ConditionEvents events) {
+                        JavaClass owner = constructor.getOwner();
+                        for (JavaConstructorCall call : constructor.getCallsOfSelf()) {
+                            if (!isSelfOrNested(call.getOriginOwner(), owner)) {
+                                events.add(SimpleConditionEvent.violated(
+                                        call, call.getDescription() + "：@ViewShaped 类只经本类的静态工厂构造"));
+                            }
+                        }
+                    }
+                })
+                .allowEmptyShould(true)
+                .as("@ViewShaped 类只经静态工厂构造（coding-standards 6-13）");
+    }
+
+    /** 6-13 规则 3：Optional 字段只允许出现在 @ViewShaped 类中，且必须带 {@code @JsonInclude(NON_NULL)}。 */
+    static ArchRule optionalFieldsOnlyInViewShaped(String root) {
+        return fields().that()
+                .areDeclaredInClassesThat()
+                .resideInAPackage(root + "..")
+                .and()
+                .haveRawType(Optional.class)
+                .should(new ArchCondition<JavaField>("位于 @ViewShaped 类中并带 @JsonInclude(NON_NULL)") {
+                    @Override
+                    public void check(JavaField field, ConditionEvents events) {
+                        if (!field.getOwner().isAnnotatedWith(ViewShaped.class)) {
+                            events.add(SimpleConditionEvent.violated(
+                                    field, field.getFullName() + " 是 Optional，但所在类未标注 @ViewShaped"));
+                        }
+                        if (!isNonNull(field)) {
+                            events.add(SimpleConditionEvent.violated(
+                                    field, field.getFullName() + " 是 Optional，但未标注 @JsonInclude(NON_NULL)"));
+                        }
+                    }
+                })
+                .allowEmptyShould(true)
+                .as("Optional 字段只用于 @ViewShaped 的视图内可空字段（coding-standards 6-13）");
+    }
+
+    private static boolean isNonNull(JavaField field) {
+        return field.tryGetAnnotationOfType(JsonInclude.class)
+                .map(include -> include.value() == JsonInclude.Include.NON_NULL)
+                .orElse(false);
+    }
+
+    private static boolean isSelfOrNested(JavaClass caller, JavaClass owner) {
+        Optional<JavaClass> current = Optional.of(caller);
+        while (current.isPresent()) {
+            if (current.get().equals(owner)) {
+                return true;
+            }
+            current = current.get().getEnclosingClass();
+        }
+        return false;
+    }
+
+    private static final DescribedPredicate<JavaClass> HAVE_NON_NULL_FIELD =
+            new DescribedPredicate<>("有 @JsonInclude(NON_NULL) 字段") {
+                @Override
+                public boolean test(JavaClass javaClass) {
+                    return javaClass.getFields().stream().anyMatch(InkstoneArchitectureRules::isNonNull);
                 }
             };
 

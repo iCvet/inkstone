@@ -1,6 +1,7 @@
 package com.inkstone.payment.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.inkstone.common.web.ViewShaped;
 import com.inkstone.payment.domain.PayChannel;
 import com.inkstone.trade.port.OrderView;
 import com.inkstone.trade.port.OrderViewBlock;
@@ -12,6 +13,7 @@ import java.time.OffsetDateTime;
  * @param payNo 使订单入账的支付单号（商家、运营）
  * @param channelTradeNo 渠道交易号（运营）
  */
+@ViewShaped
 public record PaymentBrief(
         PayChannel channel,
         OffsetDateTime paidAt,

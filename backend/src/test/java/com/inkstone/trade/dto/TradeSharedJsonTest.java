@@ -7,13 +7,14 @@ import com.inkstone.common.audit.OperationAction;
 import com.inkstone.common.audit.OperatorType;
 import com.inkstone.system.dto.OperationRecord;
 import com.inkstone.trade.domain.ConfirmReceiptDisabledReason;
+import com.inkstone.trade.port.OrderView;
 import com.inkstone.trade.port.OrderViewBlock;
+import com.inkstone.trade.port.OrderViewBlocks;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,6 +33,8 @@ class TradeSharedJsonTest {
     record SamplePayment(String channel, OffsetDateTime paidAt) implements OrderViewBlock.Payment {}
 
     record SampleSettlement(String recordNo) implements OrderViewBlock.Settlement {}
+
+    private static final Long ORDER_ID = 8001L;
 
     private static final ReceiverInfo RECEIVER =
             ReceiverInfo.full("林小砚", "13800000001", "138****0001", "广东省", "肇庆市", "端州区", "端州三路 88 号 2 栋 301");
@@ -111,23 +114,32 @@ class TradeSharedJsonTest {
         assertThat(masked.get("receiver_phone_masked").asString()).isEqualTo("138****0001");
     }
 
-    @Test
-    @DisplayName("OrderDetail 买家视图：不含 buyer、settlement、operation_records；上层区块按运行时类型输出")
-    void orderDetailBuyer() {
-        OffsetDateTime paidAt = TradeSamples.CREATED_AT.plusSeconds(28);
-        JsonNode node = mapper.valueToTree(new OrderDetail(
+    private static final OperationRecord RECORD =
+            new OperationRecord(TradeSamples.CREATED_AT, OperatorType.BUYER, "林小砚", OperationAction.ORDER_CREATE, null);
+
+    private static final BuyerBrief BUYER = new BuyerBrief("林小砚", "138****0001");
+
+    private static OrderDetail detail(OrderView view, OrderViewBlocks blocks) {
+        return OrderDetail.of(
+                view,
+                ORDER_ID,
                 TradeSamples.header(),
                 List.of(TradeSamples.uniqueItem()),
                 RECEIVER,
-                null,
-                null,
+                BUYER,
+                "请用木盒包装",
                 AMOUNTS,
-                new SamplePayment("MOCK", paidAt),
-                List.of(),
-                null,
-                List.of(),
-                null,
-                null));
+                blocks,
+                List.of(RECORD));
+    }
+
+    @Test
+    @DisplayName("OrderDetail 买家视图：不含 buyer、settlement、operation_records；收货信息完整；上层区块按运行时类型输出")
+    void orderDetailBuyer() {
+        OrderViewBlocks blocks = new OrderViewBlocks();
+        blocks.putPayment(ORDER_ID, new SamplePayment("MOCK", TradeSamples.CREATED_AT.plusSeconds(28)));
+        blocks.putSettlement(ORDER_ID, new SampleSettlement("JS1"));
+        JsonNode node = mapper.valueToTree(detail(OrderView.BUYER, blocks));
 
         assertFields(
                 node,
@@ -151,37 +163,52 @@ class TradeSharedJsonTest {
                 "refunded_amount");
         assertThat(node.get("amounts").get("freight_amount").asString()).isEqualTo("0.00");
         assertThat(node.get("shipment").isNull()).isTrue();
+        assertThat(node.get("return_backs")).isEmpty();
+        assertThat(node.get("receiver").get("is_masked").asBoolean()).isFalse();
         assertThat(node.get("items").get(0).has("sku_id")).isTrue();
     }
 
     @Test
-    @DisplayName("OrderDetail 商家 / 运营视图：含 buyer、settlement（可为 null）、operation_records")
-    void orderDetailBackOffice() {
-        OperationRecord record = new OperationRecord(
-                TradeSamples.CREATED_AT, OperatorType.BUYER, "林小砚", OperationAction.ORDER_CREATE, null);
-        JsonNode pending = mapper.valueToTree(backOffice(Optional.empty(), record));
-        JsonNode settled = mapper.valueToTree(backOffice(Optional.of(new SampleSettlement("JS1")), record));
+    @DisplayName("OrderDetail 导购视图：字段同买家，但收货信息脱敏（REQ-020 规则 7）")
+    void orderDetailGuide() {
+        JsonNode node = mapper.valueToTree(detail(OrderView.GUIDE, new OrderViewBlocks()));
 
-        assertFields(
-                pending,
-                with(
-                        TradeSamples.HEADER_FIELDS,
-                        "items",
-                        "receiver",
-                        "buyer",
-                        "buyer_remark",
-                        "amounts",
-                        "payment",
-                        "return_backs",
-                        "shipment",
-                        "aftersales",
-                        "settlement",
-                        "operation_records"));
-        assertFields(pending.get("buyer"), "nickname", "phone_masked");
-        assertThat(pending.get("settlement").isNull()).isTrue();
-        assertThat(pending.get("payment").isNull()).isTrue();
-        assertThat(settled.get("settlement").get("record_no").asString()).isEqualTo("JS1");
-        assertThat(settled.get("operation_records").get(0).get("action_label").asString())
+        assertThat(node.has("buyer")).isFalse();
+        assertThat(node.has("operation_records")).isFalse();
+        assertThat(node.get("payment").isNull()).isTrue();
+        assertThat(node.get("receiver").get("is_masked").asBoolean()).isTrue();
+        assertThat(node.get("receiver").get("detail").isNull()).isTrue();
+    }
+
+    @Test
+    @DisplayName("OrderDetail 商家 / 运营视图：含 buyer、settlement（无结算记录时为 null）、operation_records；按视图脱敏收货信息")
+    void orderDetailBackOffice() {
+        OrderViewBlocks settled = new OrderViewBlocks();
+        settled.putSettlement(ORDER_ID, new SampleSettlement("JS1"));
+        JsonNode merchantFull = mapper.valueToTree(detail(OrderView.MERCHANT_FULL, new OrderViewBlocks()));
+        JsonNode ops = mapper.valueToTree(detail(OrderView.OPS, settled));
+
+        String[] backOfficeFields = with(
+                TradeSamples.HEADER_FIELDS,
+                "items",
+                "receiver",
+                "buyer",
+                "buyer_remark",
+                "amounts",
+                "payment",
+                "return_backs",
+                "shipment",
+                "aftersales",
+                "settlement",
+                "operation_records");
+        assertFields(merchantFull, backOfficeFields);
+        assertFields(ops, backOfficeFields);
+        assertFields(merchantFull.get("buyer"), "nickname", "phone_masked");
+        assertThat(merchantFull.get("settlement").isNull()).isTrue();
+        assertThat(merchantFull.get("receiver").get("is_masked").asBoolean()).isFalse();
+        assertThat(ops.get("receiver").get("is_masked").asBoolean()).isTrue();
+        assertThat(ops.get("settlement").get("record_no").asString()).isEqualTo("JS1");
+        assertThat(ops.get("operation_records").get(0).get("action_label").asString())
                 .isEqualTo("提交订单");
     }
 
@@ -200,22 +227,6 @@ class TradeSharedJsonTest {
                 "confirm_receipt_disabled_reason",
                 "can_merge_pay");
         assertThat(node.get("confirm_receipt_disabled_reason").asString()).isEqualTo("HAS_ACTIVE_AFTERSALE");
-    }
-
-    private static OrderDetail backOffice(Optional<OrderViewBlock.Settlement> settlement, OperationRecord record) {
-        return new OrderDetail(
-                TradeSamples.header(),
-                List.of(TradeSamples.uniqueItem()),
-                RECEIVER.masked(),
-                new BuyerBrief("林小砚", "138****0001"),
-                "请用木盒包装",
-                AMOUNTS,
-                null,
-                List.of(),
-                null,
-                List.of(),
-                settlement,
-                List.of(record));
     }
 
     private static String[] with(String[] base, String... more) {

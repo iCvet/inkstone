@@ -1,6 +1,7 @@
 package com.inkstone.payment.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.inkstone.common.web.ViewShaped;
 import com.inkstone.payment.domain.PayChannel;
 import com.inkstone.payment.domain.RefundInitiatorType;
 import com.inkstone.payment.domain.RefundStatus;
@@ -17,6 +18,7 @@ import java.util.Optional;
  * @param initiatorType 发起方（商家、运营）
  * @param failureReason 渠道返回的失败原因（运营）；{@code Optional.empty()} 输出 null
  */
+@ViewShaped
 public record RefundRecord(
         BigDecimal amount,
         PayChannel channel,

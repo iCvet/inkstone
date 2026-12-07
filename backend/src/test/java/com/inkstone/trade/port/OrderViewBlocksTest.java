@@ -61,7 +61,7 @@ class OrderViewBlocksTest {
     }
 
     @Test
-    @DisplayName("视图分组：商家完整 / 脱敏都是商家；后台 = 商家 + 运营")
+    @DisplayName("视图分组：商家完整 / 脱敏都是商家；后台 = 商家 + 运营；商家脱敏、运营、导购的收货信息脱敏")
     void viewGroups() {
         assertThat(OrderView.MERCHANT_FULL.isMerchant()).isTrue();
         assertThat(OrderView.MERCHANT_MASKED.isMerchant()).isTrue();
@@ -69,5 +69,8 @@ class OrderViewBlocksTest {
         assertThat(OrderView.OPS.isBackOffice()).isTrue();
         assertThat(OrderView.BUYER.isBackOffice()).isFalse();
         assertThat(OrderView.GUIDE.isBackOffice()).isFalse();
+        assertThat(OrderView.values())
+                .filteredOn(OrderView::isReceiverMasked)
+                .containsExactlyInAnyOrder(OrderView.MERCHANT_MASKED, OrderView.OPS, OrderView.GUIDE);
     }
 }

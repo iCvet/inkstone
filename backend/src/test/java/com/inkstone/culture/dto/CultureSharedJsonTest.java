@@ -10,7 +10,6 @@ import com.inkstone.culture.domain.KnowledgeSourceType;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
-import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,8 +40,8 @@ class CultureSharedJsonTest {
     @Autowired
     private JsonMapper mapper;
 
-    private static ArchiveContent content(Optional<Boolean> isEvidenceInvolved) {
-        return new ArchiveContent(
+    private static ArchiveContent content(Boolean isEvidenceInvolved) {
+        return ArchiveContent.forBackOffice(
                 "端石，产自广东肇庆",
                 "麻子坑",
                 List.of(new ArchiveContent.Pattern(61L, "鱼脑冻"), new ArchiveContent.Pattern(null, "金线")),
@@ -64,7 +63,7 @@ class CultureSharedJsonTest {
     @Test
     @DisplayName("商家 / 运营：ArchiveContent 全部字段（请求的 image_file_ids 在响应中为 images）")
     void archiveContentFull() {
-        JsonNode node = mapper.valueToTree(content(Optional.of(true)));
+        JsonNode node = mapper.valueToTree(content(true));
 
         String[] all = new String[BUYER_FIELDS.length + 3];
         System.arraycopy(BUYER_FIELDS, 0, all, 0, BUYER_FIELDS.length);
@@ -81,7 +80,7 @@ class CultureSharedJsonTest {
     @Test
     @DisplayName("尚未选择是否含需佐证内容时 is_evidence_involved 为 null")
     void evidenceNotChosen() {
-        JsonNode node = mapper.valueToTree(content(Optional.empty()));
+        JsonNode node = mapper.valueToTree(content(null));
 
         assertThat(node.has("is_evidence_involved")).isTrue();
         assertThat(node.get("is_evidence_involved").isNull()).isTrue();
@@ -90,7 +89,7 @@ class CultureSharedJsonTest {
     @Test
     @DisplayName("买家端 culture_story 只返回 stone_origin 至 care_note 与 images")
     void archiveContentBuyer() {
-        assertFields(mapper.valueToTree(content(Optional.of(true)).forBuyer()), BUYER_FIELDS);
+        assertFields(mapper.valueToTree(content(true).forBuyer()), BUYER_FIELDS);
     }
 
     @Test
