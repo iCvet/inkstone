@@ -1,6 +1,7 @@
 package com.inkstone.common.web;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.inkstone.common.error.FieldErrorItem;
 import java.time.OffsetDateTime;
 import java.util.List;
 
@@ -24,13 +25,4 @@ public record ApiResponse<T>(
 
     public static final int SUCCESS_CODE = 0;
     public static final String SUCCESS_MESSAGE = "ok";
-
-    /**
-     * 字段级错误（api.md 1.4）。
-     *
-     * @param field 请求中的字段名（snake_case）或请求头名
-     * @param code 字段错误码，如 REQUIRED、LENGTH
-     * @param message 字段错误文案
-     */
-    public record FieldErrorItem(String field, String code, String message) {}
 }

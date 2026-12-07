@@ -1,6 +1,7 @@
 package com.inkstone.common.web;
 
 import com.inkstone.common.error.ErrorCode;
+import com.inkstone.common.error.FieldErrorItem;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -20,8 +21,7 @@ public class ApiResponses {
         return new ApiResponse<>(ApiResponse.SUCCESS_CODE, ApiResponse.SUCCESS_MESSAGE, data, null, requestId(), now());
     }
 
-    public ApiResponse<Object> failure(
-            ErrorCode errorCode, String message, Object data, List<ApiResponse.FieldErrorItem> errors) {
+    public ApiResponse<Object> failure(ErrorCode errorCode, String message, Object data, List<FieldErrorItem> errors) {
         return new ApiResponse<>(errorCode.getCode(), message, data, errors, requestId(), now());
     }
 
