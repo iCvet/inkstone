@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.4 |
+| 版本 | V1.5 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
-| 依据 | PRD V1.4（含 CHG-001～CHG-004）、交互说明 V1.1（ux-spec.md 总册）、需求访谈记录、变更单 CHG-002 第 4 节、用户 2026-11-25 选型决策、用户 2026-11-26 对 Q-10～Q-13 的决策、P3 第二部分各包（database.md、api/ 15 个分册）与用户 2026-11-26 决策、技术评审记录 reviews/design-review-v0.4.md 与用户 2026-11-27 决策、设计澄清 PRE-10（test-cases.md 9.2 B 类、tasks.md R-11）、设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07） |
-| 更新日期 | 2026-12-05 |
+| 依据 | PRD V1.4（含 CHG-001～CHG-004）、交互说明 V1.1（ux-spec.md 总册）、需求访谈记录、变更单 CHG-002 第 4 节、用户 2026-11-25 选型决策、用户 2026-11-26 对 Q-10～Q-13 的决策、P3 第二部分各包（database.md、api/ 15 个分册）与用户 2026-11-26 决策、技术评审记录 reviews/design-review-v0.4.md 与用户 2026-11-27 决策、设计澄清 PRE-10（test-cases.md 9.2 B 类、tasks.md R-11）、设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）、设计澄清（T-004 开发） |
+| 更新日期 | 2026-12-07 |
 
 > 本文是 P3 第一部分（总体设计）的产出：技术选型、概要设计、外部能力适配、Redis 与消息队列职责、定时任务、非功能设计、部署、本地开发约定、ADR、需求覆盖和第二部分分包方案。数据库物理表结构见 `database.md`（第二部分补充），接口详情见 `api.md` 及 `api/*.md`（第二部分补充）。三份文档中的表名、枚举编码、事件类型、错误码段和接口编号段以本次定下的框架为准。
 
@@ -24,6 +24,7 @@
 | V1.2 | 2026-12-03 | 设计澄清 PRE-10（测试工具缺口，不改模块划分与依赖方向）：6.1 真实 IP 验证归属改为 T-003，补「本机请求可携带 `X-Forwarded-For`」的说明与 `X-Test-Client-IP`；6.3 新增 Nginx JSON 访问日志（`upstream_response_time`）作为 NFR-002「服务端处理时间」的数据来源；6.6 新增 test profile 可推进时钟 `TestSupportClock`、模拟短信失败、测试辅助接口增至 10 个（API-404～406）；6.7 NFR-002 行补测量口径；7.2 nginx 行补访问日志；8.1 新增「性能统计（NFR-002）」命令；第 10 节接口数 204；风险表补 2 条并把「隧道验证」归属改为 T-003；13.5 GQ-04、13.6 D-Q2 / D-Q3 的任务归属与可推进时钟同步（tasks.md R-11） | 架构师 | 设计澄清 PRE-10 |
 | V1.3 | 2026-12-03 | CHG-004 联动（已批准，PRD V1.4；**不改模块划分、依赖方向与技术栈**，不新增表与接口）：(1) 项 14：3.2 新增「完成订单的唯一入口」`TradeOrderService.completeReceipt`（fulfillment 扫描向下调用），3.3 trade / fulfillment 职责、3.5 自动确认收货行、3.8 并发行同步；(2) 项 4：3.6「版本锁定与评测」写明 `manifest.yaml` private / public 标注与 REQ-021-AC2 比对基线，第 4 节目录注释同步；(3) 项 5、6：3.6 第 4 步补 P-13 整体截止计时器、正文 500 字目标与 `max_tokens` / `finish_reason`；(4) 项 8、9：3.6 第 3 步推荐改为条件硬过滤 + 只放宽预算、追问旧价服务端固定回复；(5) 项 7：评测目录 `judge.ts` 注释补金额与字数口径；(6) 第 10 节 REQ-019、REQ-025、REQ-033 行，风险表补 2 条，新增 13.10 登记 CHG-004 设计口径 | 架构师 | CHG-004 |
 | V1.4 | 2026-12-05 | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07；**不改模块划分、依赖方向、表与接口数量**）：(1) 2.1 Flyway 版本列更正为随 Boot（12.4.0），RabbitMQ / Redis 行改为已锁定标签，新增 2.1.1 已锁定版本表；运行时行备注重新生成锁文件需 npm ≥ 11.21；反向代理行去掉 `/ws`；(2) 3.1、第 4 节、8.1 统一 WebSocket 只在 `/api/v1/{端}/ws`，Vite 不再代理 `/ws`，登记 `INKSTONE_DEV_PROXY_TARGET`；(3) 3.2 / 3.3 / 3.5 自动确认暂停 / 恢复由 trade 的 `TradeOrderService.pauseAutoConfirm / resumeAutoConfirm` 承担、aftersale 直接调用（RISK-07 ①，tasks.md R-16）；(4) 3.4 文件存储根目录定名 `inkstone.storage.root` ← `INKSTONE_FILE_ROOT`，dev 由应用输出 `/files/pub/**`；(5) 6.1 Cookie Path 表述更正、`Origin` 校验口径与按 profile 的允许清单（含 dev 5173～5175）、`/healthz` 与转发头、GQ-04 验证结论（取得真实 IP，兜底不需要）；(6) 6.3 访问日志附加字段与 `request_id` 贯通（`X-Request-Id`）；(7) 6.4 网关生成的 41301 / 50301 与结构化 data 引用；(8) 6.5 环境变量全量清单与 dev 缺省口令约定；(9) 7.2 / 7.3 / 8.1 演示环境启动前先构建、健康检查与镜像标签；(10) 13.5 GQ-04 行、新增 13.11 登记 | 架构师 | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07） |
+| V1.5 | 2026-12-07 | 设计澄清（T-004 开发；**不改模块划分与依赖方向，ArchUnit 规则不变**，不改表与接口）：商品类目枚举 `ProductCategory` 由 product 下移到 `common/dict`——shop（入驻申请主营类目 `main_categories`）位于 product 下层，不能引用 product 的枚举；3.2 新增「跨模块共用的固定枚举」规则，3.3 common 行补职责，第 4 节目录补 `common/dict/`，新增 13.12 登记 | 架构师 | 设计澄清（T-004 开发） |
 
 ---
 
@@ -273,12 +274,13 @@ guide → cs → supervise → settlement → aftersale → fulfillment → paym
   - `message.DashboardContributor`：首页待办计数，由 trade、fulfillment、aftersale、settlement、culture、shop、payment 各自实现本模块的字段（api/message.md API-378 / API-379）；
   - `message.NoticeTargetChecker`：站内消息跳转目标是否仍存在，由 product、culture 等目标所属模块实现（REQ-043「内容已不存在」）。
 - **跨模块的异步副作用**（站内消息、桌面通知、退款执行、向量生成）不用监听端口，而是在事务内写事务外发表，经 RabbitMQ 投递给消费模块（3.9）。message 模块处于底层，所有模块都能发通知事件。
+- **跨模块共用的固定枚举**（V1.5 设计澄清 T-004）：枚举默认放所属模块的 `domain`；只有当**最下层的使用方位于所属模块下层**时，才把该枚举下移到 `common/dict`（只放纯枚举，实现 `DictEnum`，不带业务规则与对上层的引用），由架构师在此登记。目前只有商品类目 `com.inkstone.common.dict.ProductCategory`（database.md 5.3 `category`：product 的 `prd_product.category`、shop 的 `shop_application.main_categories` 共用）。字典类型 `PRODUCT_CATEGORY` 仍由 product 的 `DictContributor` 登记；石材与类目的适用关系（`StoneType`）仍在 product。不采用「shop 用字符串、上层校验」——shop 的写入口只经 shop service，上层无处校验；也不在 shop 另建同值枚举（两份枚举会漂移）。
 - **只读查询例外（读模型）**：列表、搜索、台账汇总、监管筛选这类只读查询，允许在本模块 mapper XML 中 JOIN 下层模块的表以完成分页与排序；任何写操作与业务判定仍必须经所属模块 service。
 
 ### 3.3 模块划分
 | 模块（包名） | 职责 | 关联需求 | 依赖模块 |
 |---|---|---|---|
-| common | 统一响应、错误码与异常处理、鉴权拦截与当前身份、业务编号、金额、时间（Clock）、脱敏、Unicode 长度校验、操作日志写入接口；**事件发表**（事务外发表写入、投递器、消费幂等工具）；**Redis 封装**（限流、幂等键、发号、缓存、会话缓存、在线状态、Pub/Sub，各带进程内降级实现） | 横切；NFR-006～008、013、015、017、018 | — |
+| common | 统一响应、错误码与异常处理、鉴权拦截与当前身份、业务编号、金额、时间（Clock）、脱敏、Unicode 长度校验、操作日志写入接口；**枚举字典**（`DictEnum` 与白名单转换、公共字典数据源；跨模块共用的固定枚举，目前只有商品类目 `ProductCategory`，3.2）；**事件发表**（事务外发表写入、投递器、消费幂等工具）；**Redis 封装**（限流、幂等键、发号、缓存、会话缓存、在线状态、Pub/Sub，各带进程内降级实现） | 横切；NFR-006～008、013、015、017、018 | — |
 | integration | 外部能力端口与适配器：支付（模拟 / 支付宝沙箱）、物流轨迹（模拟）、短信（模拟）、大模型与向量（OpenAI 兼容）、文件存储（本地磁盘） | NFR-010、NFR-013；REQ-001/028/032/046 | common |
 | system | 业务参数（P-01～P-18）与修改历史、操作日志查询、文件元数据与上传校验、行政区划、客户端版本信息 | REQ-038、REQ-044（版本检测）、NFR-014 | integration、common |
 | message | 站内消息（消费通知事件生成）、WebSocket 连接管理与事件推送、桌面通知事件、首页待办计数 | REQ-043、REQ-045；PG-104 / PG-202 待办 | system |
@@ -499,6 +501,7 @@ inkstone-mall/
 │       │   │   ├── mask/                   #   手机号 / 地址脱敏、日志脱敏
 │       │   │   ├── text/                   #   Unicode 码点长度校验
 │       │   │   ├── audit/                  #   操作日志写入接口（实现在 system）
+│       │   │   ├── dict/                   #   DictEnum、白名单转换、公共字典数据源；跨模块共用枚举 ProductCategory（3.2，V1.5）
 │       │   │   ├── event/                  #   EventPublisher、事务外发表投递器、RabbitMQ 拓扑声明、消息信封
 │       │   │   ├── redis/                  #   限流、幂等键、发号、缓存、会话缓存、在线登记、Pub/Sub（各含降级实现）
 │       │   │   └── config/                 #   Jackson（snake_case）、MyBatis-Plus、线程池、Redis / AMQP 配置
@@ -1341,3 +1344,10 @@ flowchart LR
 | GQ-04（2026-12-05 验证） | 取得真实 IP，兜底不需要 | 6.1、13.5 |
 | 自动确认暂停 / 恢复承担方（RISK-07 ①，tasks.md R-16） | trade：`TradeOrderService.pauseAutoConfirm / resumeAutoConfirm`，aftersale 直接调用 | 3.2、3.3、3.5；api/trade.md、fulfillment.md、aftersale.md |
 | API-397 `clock_at` 下限（RISK-07 ②，RQ-14） | 下限改为 `2026-10-01T00:00:00+08:00`，绝对时刻类 AC 按原日期执行 | api/system.md API-397 / API-404；database.md 8.1 |
+
+### 13.12 设计澄清登记（2026-12-07，T-004 开发）
+| 事项 | 结论 | 落实 |
+|---|---|---|
+| 商品类目枚举归属（shop 位于 product 下层，入驻申请 `main_categories` 需要类目枚举） | `ProductCategory` 下移到 `com.inkstone.common.dict`；模块依赖方向与 ArchUnit 规则不变（common 在最底层，所有模块均可依赖） | 3.2、3.3、第 4 节；coding-standards.md 3.1 |
+| 档案参考依据的响应形态 | `references[]` 响应为 `{content, images: FileRef[]}`（与档案配图 `image_file_ids` → `images` 同一规则） | api/culture.md 4.1 |
+| 售后入口字段 | 以 aftersale.md 4.3 字段表为准（含 `apply_count` / `apply_limit`），trade.md API-200 示例补齐 | api/trade.md API-200 |
