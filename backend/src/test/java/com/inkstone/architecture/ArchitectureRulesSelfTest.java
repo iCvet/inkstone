@@ -12,6 +12,7 @@ import com.inkstone.architecture.fixture.violation.trade.controller.ControllerUs
 import com.inkstone.architecture.fixture.violation.trade.domain.DomainUsingSpring;
 import com.inkstone.architecture.fixture.violation.trade.domain.DoubleAmount;
 import com.inkstone.architecture.fixture.violation.trade.domain.UtilDateHolder;
+import com.inkstone.architecture.fixture.violation.trade.dto.RefundWithoutMoneyInputRequest;
 import com.inkstone.architecture.fixture.violation.trade.service.ServiceUsingForeignMapper;
 import com.inkstone.architecture.fixture.violation.trade.service.ServiceUsingRabbitTemplate;
 import com.inkstone.architecture.fixture.violation.trade.service.ServiceUsingRedisTemplate;
@@ -45,6 +46,7 @@ class ArchitectureRulesSelfTest {
     private static final String REDIS_RABBIT = "noDirectRedisOrRabbitTemplate";
     private static final String MONEY = "moneyFieldsAreBigDecimal";
     private static final String DATE = "noJavaUtilDate";
+    private static final String MONEY_INPUT = "requestMoneyFieldsUseMoneyInput";
 
     static Stream<Arguments> violations() {
         return Stream.of(
@@ -59,7 +61,8 @@ class ArchitectureRulesSelfTest {
                 Arguments.of(REDIS_RABBIT, ServiceUsingRedisTemplate.class),
                 Arguments.of(REDIS_RABBIT, ServiceUsingRabbitTemplate.class),
                 Arguments.of(MONEY, DoubleAmount.class),
-                Arguments.of(DATE, UtilDateHolder.class));
+                Arguments.of(DATE, UtilDateHolder.class),
+                Arguments.of(MONEY_INPUT, RefundWithoutMoneyInputRequest.class));
     }
 
     @ParameterizedTest(name = "{1} 只违反 {0}")
@@ -104,6 +107,7 @@ class ArchitectureRulesSelfTest {
         factories.put(REDIS_RABBIT, InkstoneArchitectureRules::noDirectRedisOrRabbitTemplate);
         factories.put(MONEY, InkstoneArchitectureRules::moneyFieldsAreBigDecimal);
         factories.put(DATE, InkstoneArchitectureRules::noJavaUtilDate);
+        factories.put(MONEY_INPUT, InkstoneArchitectureRules::requestMoneyFieldsUseMoneyInput);
         Map<String, ArchRule> rules = new LinkedHashMap<>();
         factories.forEach((name, factory) -> rules.put(name, factory.apply(root)));
         return rules;

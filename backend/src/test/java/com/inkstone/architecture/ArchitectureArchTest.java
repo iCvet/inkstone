@@ -30,5 +30,9 @@ class ArchitectureArchTest {
     static final ArchRule moneyFieldsAreBigDecimal = InkstoneArchitectureRules.moneyFieldsAreBigDecimal(ROOT);
 
     @ArchTest
+    static final ArchRule requestMoneyFieldsUseMoneyInput =
+            InkstoneArchitectureRules.requestMoneyFieldsUseMoneyInput(ROOT);
+
+    @ArchTest
     static final ArchRule noJavaUtilDate = InkstoneArchitectureRules.noJavaUtilDate(ROOT);
 }

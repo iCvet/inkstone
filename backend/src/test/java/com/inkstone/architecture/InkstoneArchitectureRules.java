@@ -3,6 +3,7 @@ package com.inkstone.architecture;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
+import com.inkstone.common.money.MoneyInput;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.CompositeArchRule;
 import java.math.BigDecimal;
@@ -150,6 +151,22 @@ final class InkstoneArchitectureRules {
                 .should()
                 .haveRawType(BigDecimal.class)
                 .as("金额字段必须是 BigDecimal（ADR-012、coding-standards 7.1）");
+    }
+
+    /** 请求 DTO 的金额（BigDecimal）必须标注 @MoneyInput，只接受 JSON 字符串（coding-standards 6-8 建议规则）。 */
+    static ArchRule requestMoneyFieldsUseMoneyInput(String root) {
+        return fields().that()
+                .areDeclaredInClassesThat()
+                .resideInAPackage(root + ".*.dto..")
+                .and()
+                .areDeclaredInClassesThat()
+                .haveSimpleNameEndingWith("Request")
+                .and()
+                .haveRawType(BigDecimal.class)
+                .should()
+                .beAnnotatedWith(MoneyInput.class)
+                .allowEmptyShould(true)
+                .as("请求 DTO 的 BigDecimal 金额字段必须标注 @MoneyInput（coding-standards 6-8、api.md 1.7）");
     }
 
     /** 时间只用 java.time，禁止 java.util.Date（含其子类）。 */
