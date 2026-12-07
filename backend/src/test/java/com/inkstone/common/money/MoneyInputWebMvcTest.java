@@ -5,8 +5,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.inkstone.common.error.BizException;
+import com.inkstone.common.error.ErrorCode;
 import com.inkstone.common.web.ApiResponses;
+import com.inkstone.common.web.InterceptorOrders;
 import com.inkstone.support.MutableClock;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.util.List;
@@ -27,6 +32,9 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /** {@code @MoneyInput}：请求金额只接受最多 2 位小数的非负数字字符串（api.md 1.7、coding-standards 6-8）。 */
 @WebMvcTest(controllers = MoneyInputWebMvcTest.MoneySampleController.class)
@@ -34,6 +42,7 @@ import org.springframework.web.bind.annotation.RestController;
     ApiResponses.class,
     com.inkstone.common.web.WebMvcConfig.class,
     MoneyInputWebMvcTest.ClockTestConfig.class,
+    MoneyInputWebMvcTest.FakeAuthConfig.class,
     MoneyInputWebMvcTest.MoneySampleController.class
 })
 class MoneyInputWebMvcTest {
@@ -132,6 +141,17 @@ class MoneyInputWebMvcTest {
         mockMvc.perform(get("/test/money/optional")).andExpect(status().isOk());
     }
 
+    @Test
+    @DisplayName("api.md 1.9 校验顺序：未登录 + 非法金额查询参数 → 40101（鉴权拦截器先于金额校验）")
+    void authenticationBeforeQueryMoney() throws Exception {
+        mockMvc.perform(get("/test/secure/money").param("min_price", "1e3"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(40101));
+        mockMvc.perform(get("/test/secure/money").param("min_price", "1e3").header(FakeAuthConfig.HEADER, "1"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(40001));
+    }
+
     record RefundRequest(@MoneyInput BigDecimal refundAmount, BigDecimal plain) {}
 
     record BatchRequest(List<RefundRequest> items) {}
@@ -154,9 +174,37 @@ class MoneyInputWebMvcTest {
             return minPrice;
         }
 
+        @GetMapping("/test/secure/money")
+        BigDecimal secureQuery(@MoneyInput @RequestParam("min_price") BigDecimal minPrice) {
+            return minPrice;
+        }
+
         @GetMapping("/test/money/optional")
         boolean optional(@MoneyInput @RequestParam(name = "min_price", required = false) BigDecimal minPrice) {
             return minPrice == null;
+        }
+    }
+
+    /** 鉴权拦截器的替身（T-011 实现真实鉴权）：按 {@link InterceptorOrders#AUTH} 注册，只守 /test/secure/**。 */
+    @TestConfiguration
+    static class FakeAuthConfig implements WebMvcConfigurer {
+
+        static final String HEADER = "X-Test-Login";
+
+        @Override
+        public void addInterceptors(InterceptorRegistry registry) {
+            registry.addInterceptor(new HandlerInterceptor() {
+                        @Override
+                        public boolean preHandle(
+                                HttpServletRequest request, HttpServletResponse response, Object handler) {
+                            if (request.getHeader(HEADER) == null) {
+                                throw BizException.of(ErrorCode.UNAUTHENTICATED);
+                            }
+                            return true;
+                        }
+                    })
+                    .addPathPatterns("/test/secure/**")
+                    .order(InterceptorOrders.AUTH);
         }
     }
 

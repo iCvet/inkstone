@@ -1,17 +1,30 @@
 package com.inkstone.architecture;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import com.inkstone.common.money.MoneyInput;
+import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaMethod;
+import com.tngtech.archunit.core.domain.JavaParameter;
+import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.CompositeArchRule;
+import com.tngtech.archunit.lang.ConditionEvents;
+import com.tngtech.archunit.lang.SimpleConditionEvent;
+import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.amqp.core.AmqpTemplate;
 import org.springframework.data.redis.core.RedisOperations;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * 分层与模块依赖规则（architecture.md 3.2、coding-standards 3.1）。规则以根包为参数，
@@ -153,21 +166,119 @@ final class InkstoneArchitectureRules {
                 .as("金额字段必须是 BigDecimal（ADR-012、coding-standards 7.1）");
     }
 
-    /** 请求 DTO 的金额（BigDecimal）必须标注 @MoneyInput，只接受 JSON 字符串（coding-standards 6-8 建议规则）。 */
+    /**
+     * 6-8 规则 (b)：请求 DTO（{@code ..dto..} 中以 Request 结尾的类及其嵌套类）的 BigDecimal 字段必须标注 @MoneyInput，只接受 JSON 字符串。
+     */
     static ArchRule requestMoneyFieldsUseMoneyInput(String root) {
         return fields().that()
                 .areDeclaredInClassesThat()
                 .resideInAPackage(root + ".*.dto..")
                 .and()
-                .areDeclaredInClassesThat()
-                .haveSimpleNameEndingWith("Request")
+                .areDeclaredInClassesThat(REQUEST_OR_NESTED_IN_REQUEST)
                 .and()
                 .haveRawType(BigDecimal.class)
                 .should()
                 .beAnnotatedWith(MoneyInput.class)
                 .allowEmptyShould(true)
-                .as("请求 DTO 的 BigDecimal 金额字段必须标注 @MoneyInput（coding-standards 6-8、api.md 1.7）");
+                .as("请求 DTO（含嵌套类）的 BigDecimal 金额字段必须标注 @MoneyInput（coding-standards 6-8 (b)、api.md 1.7）");
     }
+
+    /**
+     * 6-8 规则 (c)：controller 处理方法中，带 @MoneyInput 的参数必须同时带 @RequestParam（拦截器只识别这种写法）；类型为 BigDecimal 的参数
+     * 必须带 @MoneyInput（否则 "1e3"、"-1" 会被默认绑定接受）。
+     */
+    static ArchRule moneyQueryParamsUseRequestParam(String root) {
+        return methods()
+                .that()
+                .areDeclaredInClassesThat()
+                .resideInAPackage(root + "..")
+                .and()
+                .areMetaAnnotatedWith(RequestMapping.class)
+                .should(new ArchCondition<JavaMethod>("查询金额参数写成 @RequestParam(\"名\") @MoneyInput BigDecimal") {
+                    @Override
+                    public void check(JavaMethod method, ConditionEvents events) {
+                        for (JavaParameter parameter : method.getParameters()) {
+                            boolean money = parameter.isAnnotatedWith(MoneyInput.class);
+                            boolean requestParam = parameter.isAnnotatedWith(RequestParam.class);
+                            if (money && !requestParam) {
+                                events.add(SimpleConditionEvent.violated(
+                                        method, method.getFullName() + " 的 @MoneyInput 参数缺少 @RequestParam"));
+                            }
+                            if (parameter.getRawType().isEquivalentTo(BigDecimal.class) && !money) {
+                                events.add(SimpleConditionEvent.violated(
+                                        method, method.getFullName() + " 的 BigDecimal 参数缺少 @MoneyInput"));
+                            }
+                        }
+                    }
+                })
+                .allowEmptyShould(true)
+                .as("查询金额只能用 @RequestParam(\"名\") @MoneyInput BigDecimal 接收（coding-standards 6-8 (c)）");
+    }
+
+    /** 6-8 规则 (d)：controller 处理方法参数的类型（含其嵌套类）若声明了 @MoneyInput 字段，该参数必须带 @RequestBody。 */
+    static ArchRule moneyInputTypesOnlyAsRequestBody(String root) {
+        return methods()
+                .that()
+                .areDeclaredInClassesThat()
+                .resideInAPackage(root + "..")
+                .and()
+                .areMetaAnnotatedWith(RequestMapping.class)
+                .should(new ArchCondition<JavaMethod>("带 @MoneyInput 字段的参数类型只作 @RequestBody") {
+                    @Override
+                    public void check(JavaMethod method, ConditionEvents events) {
+                        for (JavaParameter parameter : method.getParameters()) {
+                            if (declaresMoneyInputField(parameter.getRawType())
+                                    && !parameter.isAnnotatedWith(RequestBody.class)) {
+                                events.add(SimpleConditionEvent.violated(
+                                        method,
+                                        method.getFullName() + " 的参数 "
+                                                + parameter.getRawType().getSimpleName()
+                                                + " 声明了 @MoneyInput 字段，必须作 @RequestBody"));
+                            }
+                        }
+                    }
+                })
+                .allowEmptyShould(true)
+                .as("带 @MoneyInput 字段的类只能作 @RequestBody（coding-standards 6-8 (d)，查询对象不支持金额）");
+    }
+
+    /** 类型本身或其嵌套类声明了 @MoneyInput 字段（record 组件上的注解会传到字段）。 */
+    private static boolean declaresMoneyInputField(JavaClass type) {
+        return declaresMoneyInputField(type.reflect());
+    }
+
+    private static boolean declaresMoneyInputField(Class<?> type) {
+        if (type.isPrimitive() || type.isArray() || type.getName().startsWith("java.")) {
+            return false;
+        }
+        for (Field field : type.getDeclaredFields()) {
+            if (field.isAnnotationPresent(MoneyInput.class)) {
+                return true;
+            }
+        }
+        for (Class<?> nested : type.getDeclaredClasses()) {
+            if (declaresMoneyInputField(nested)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 以 Request 结尾的类，或嵌套在这样的类中（任意层）。 */
+    private static final DescribedPredicate<JavaClass> REQUEST_OR_NESTED_IN_REQUEST =
+            new DescribedPredicate<>("以 Request 结尾或嵌套在以 Request 结尾的类中") {
+                @Override
+                public boolean test(JavaClass javaClass) {
+                    Optional<JavaClass> current = Optional.of(javaClass);
+                    while (current.isPresent()) {
+                        if (current.get().getSimpleName().endsWith("Request")) {
+                            return true;
+                        }
+                        current = current.get().getEnclosingClass();
+                    }
+                    return false;
+                }
+            };
 
     /** 时间只用 java.time，禁止 java.util.Date（含其子类）。 */
     static ArchRule noJavaUtilDate(String root) {

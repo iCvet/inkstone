@@ -17,6 +17,10 @@ import org.springframework.web.servlet.HandlerInterceptor;
  *
  * <p>不用转换器 / 格式化器：Spring 的 TypeConverterDelegate 在转换服务失败后会退回默认的 {@code CustomNumberEditor}
  * 并吞掉失败（{@code "1e3"} 变成 1000，空串变成 null），无法按规则拒绝。校验通过的值再由默认绑定转为 BigDecimal。
+ *
+ * <p>只识别显式 {@code @RequestParam("名") @MoneyInput BigDecimal} 参数；不支持 {@code @ModelAttribute} 查询对象与省略
+ * {@code @RequestParam} 的写法（ArchUnit 规则约束，coding-standards 6-8）。执行顺序为 {@link InterceptorOrders#MONEY_INPUT_QUERY}，
+ * 在鉴权之后：未登录请求带非法金额得 40101。
  */
 public class MoneyInputQueryInterceptor implements HandlerInterceptor {
 

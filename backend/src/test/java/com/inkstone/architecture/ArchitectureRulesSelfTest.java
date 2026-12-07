@@ -7,11 +7,15 @@ import com.inkstone.architecture.fixture.violation.cart.service.ReverseDependenc
 import com.inkstone.architecture.fixture.violation.message.realtime.RealtimeUsingMapper;
 import com.inkstone.architecture.fixture.violation.payment.consumer.ConsumerUsingIntegration;
 import com.inkstone.architecture.fixture.violation.scheduler.SchedulerUsingIntegration;
+import com.inkstone.architecture.fixture.violation.trade.controller.BigDecimalParamWithoutMoneyInputController;
 import com.inkstone.architecture.fixture.violation.trade.controller.ControllerCallingOtherModule;
 import com.inkstone.architecture.fixture.violation.trade.controller.ControllerUsingOwnMapper;
+import com.inkstone.architecture.fixture.violation.trade.controller.MoneyParamWithoutRequestParamController;
+import com.inkstone.architecture.fixture.violation.trade.controller.MoneyQueryObjectController;
 import com.inkstone.architecture.fixture.violation.trade.domain.DomainUsingSpring;
 import com.inkstone.architecture.fixture.violation.trade.domain.DoubleAmount;
 import com.inkstone.architecture.fixture.violation.trade.domain.UtilDateHolder;
+import com.inkstone.architecture.fixture.violation.trade.dto.CreateOrderWithoutMoneyInputRequest;
 import com.inkstone.architecture.fixture.violation.trade.dto.RefundWithoutMoneyInputRequest;
 import com.inkstone.architecture.fixture.violation.trade.service.ServiceUsingForeignMapper;
 import com.inkstone.architecture.fixture.violation.trade.service.ServiceUsingRabbitTemplate;
@@ -20,7 +24,9 @@ import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.EvaluationResult;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Stream;
@@ -47,6 +53,8 @@ class ArchitectureRulesSelfTest {
     private static final String MONEY = "moneyFieldsAreBigDecimal";
     private static final String DATE = "noJavaUtilDate";
     private static final String MONEY_INPUT = "requestMoneyFieldsUseMoneyInput";
+    private static final String MONEY_QUERY_PARAM = "moneyQueryParamsUseRequestParam";
+    private static final String MONEY_BODY_ONLY = "moneyInputTypesOnlyAsRequestBody";
 
     static Stream<Arguments> violations() {
         return Stream.of(
@@ -62,14 +70,18 @@ class ArchitectureRulesSelfTest {
                 Arguments.of(REDIS_RABBIT, ServiceUsingRabbitTemplate.class),
                 Arguments.of(MONEY, DoubleAmount.class),
                 Arguments.of(DATE, UtilDateHolder.class),
-                Arguments.of(MONEY_INPUT, RefundWithoutMoneyInputRequest.class));
+                Arguments.of(MONEY_INPUT, RefundWithoutMoneyInputRequest.class),
+                Arguments.of(MONEY_INPUT, CreateOrderWithoutMoneyInputRequest.class),
+                Arguments.of(MONEY_QUERY_PARAM, MoneyParamWithoutRequestParamController.class),
+                Arguments.of(MONEY_QUERY_PARAM, BigDecimalParamWithoutMoneyInputController.class),
+                Arguments.of(MONEY_BODY_ONLY, MoneyQueryObjectController.class));
     }
 
     @ParameterizedTest(name = "{1} 只违反 {0}")
     @MethodSource("violations")
     @DisplayName("每个违规夹具恰好被对应的一条规则拦截")
     void eachViolationIsCaughtByExactlyItsRule(String expectedRule, Class<?> violator) {
-        JavaClasses classes = new ClassFileImporter().importClasses(violator);
+        JavaClasses classes = new ClassFileImporter().importClasses(withNestedClasses(violator));
 
         Map<String, ArchRule> rules = rules(VIOLATION_ROOT);
         EvaluationResult expected = rules.get(expectedRule).evaluate(classes);
@@ -98,6 +110,16 @@ class ArchitectureRulesSelfTest {
                         assertThatCode(() -> rule.check(classes)).as(name).doesNotThrowAnyException());
     }
 
+    /** 夹具连同其嵌套类一起导入（嵌套类中的违规也要能被看到）。 */
+    private static List<Class<?>> withNestedClasses(Class<?> type) {
+        List<Class<?>> all = new ArrayList<>();
+        all.add(type);
+        for (Class<?> nested : type.getDeclaredClasses()) {
+            all.addAll(withNestedClasses(nested));
+        }
+        return all;
+    }
+
     private static Map<String, ArchRule> rules(String root) {
         Map<String, Function<String, ArchRule>> factories = new LinkedHashMap<>();
         factories.put(DIRECTION, InkstoneArchitectureRules::moduleDependencyDirection);
@@ -108,6 +130,8 @@ class ArchitectureRulesSelfTest {
         factories.put(MONEY, InkstoneArchitectureRules::moneyFieldsAreBigDecimal);
         factories.put(DATE, InkstoneArchitectureRules::noJavaUtilDate);
         factories.put(MONEY_INPUT, InkstoneArchitectureRules::requestMoneyFieldsUseMoneyInput);
+        factories.put(MONEY_QUERY_PARAM, InkstoneArchitectureRules::moneyQueryParamsUseRequestParam);
+        factories.put(MONEY_BODY_ONLY, InkstoneArchitectureRules::moneyInputTypesOnlyAsRequestBody);
         Map<String, ArchRule> rules = new LinkedHashMap<>();
         factories.forEach((name, factory) -> rules.put(name, factory.apply(root)));
         return rules;

@@ -34,5 +34,13 @@ class ArchitectureArchTest {
             InkstoneArchitectureRules.requestMoneyFieldsUseMoneyInput(ROOT);
 
     @ArchTest
+    static final ArchRule moneyQueryParamsUseRequestParam =
+            InkstoneArchitectureRules.moneyQueryParamsUseRequestParam(ROOT);
+
+    @ArchTest
+    static final ArchRule moneyInputTypesOnlyAsRequestBody =
+            InkstoneArchitectureRules.moneyInputTypesOnlyAsRequestBody(ROOT);
+
+    @ArchTest
     static final ArchRule noJavaUtilDate = InkstoneArchitectureRules.noJavaUtilDate(ROOT);
 }
