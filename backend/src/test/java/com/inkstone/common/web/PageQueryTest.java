@@ -3,6 +3,9 @@ package com.inkstone.common.web;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.inkstone.common.error.BizException;
+import com.inkstone.common.error.ErrorCode;
+import com.inkstone.common.error.FieldErrorItem;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -23,6 +26,19 @@ class PageQueryTest {
     @DisplayName("page 从 1 开始，page_size 为 1–50")
     void rejectsOutOfRange(int page, int pageSize) {
         assertThatThrownBy(() -> new PageQuery(page, pageSize)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0,20,page", "-1,20,page", "1,0,page_size", "1,51,page_size"})
+    @DisplayName("of：越界的 page / page_size 给 40001 字段错误 INVALID，不落到 50000")
+    void ofRejectsWithFieldError(int page, int pageSize, String field) {
+        assertThatThrownBy(() -> PageQuery.of(page, pageSize, 20)).isInstanceOfSatisfying(BizException.class, e -> {
+            assertThat(e.getErrorCode()).isEqualTo(ErrorCode.PARAM_INVALID);
+            assertThat(e.getFieldErrors()).singleElement().satisfies(item -> {
+                assertThat(item.field()).isEqualTo(field);
+                assertThat(item.code()).isEqualTo(FieldErrorItem.INVALID);
+            });
+        });
     }
 
     @ParameterizedTest
