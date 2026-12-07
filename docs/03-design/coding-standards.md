@@ -3,10 +3,10 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.3 |
+| 版本 | V1.4 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
-| 依据 | 设计澄清（T-004 开发）：architecture.md V1.5；设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）：architecture.md V1.4、api.md V1.4；CHG-004 联动：PRD V1.4、architecture.md V1.3、api/guide.md V1.2、api/trade.md V1.1；原依据：概要设计 architecture.md V0.5、数据库设计 database.md V0.5、接口设计 api.md V0.4、技术评审记录 reviews/design-review-v0.4.md、变更单 CHG-002 第 4.1 节、用户 2026-11-25 选型决策 |
+| 依据 | 设计澄清（CR-T-004）：代码评审记录 docs/05-dev/reviews/CR-T-004.md 第 1 轮、api.md V1.6；设计澄清（T-004 开发）：architecture.md V1.5；设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）：architecture.md V1.4、api.md V1.4；CHG-004 联动：PRD V1.4、architecture.md V1.3、api/guide.md V1.2、api/trade.md V1.1；原依据：概要设计 architecture.md V0.5、数据库设计 database.md V0.5、接口设计 api.md V0.4、技术评审记录 reviews/design-review-v0.4.md、变更单 CHG-002 第 4.1 节、用户 2026-11-25 选型决策 |
 | 更新日期 | 2026-12-07 |
 
 ## 修订记录
@@ -20,6 +20,7 @@
 | V1.1 | 2026-12-03 | CHG-004 联动（已批准，PRD V1.4）：7.1「导购提示词」行改为按 `manifest.yaml` 标注 private / public、固定表述只在 public 文件 `fixed-statements.yaml`、private 文件用占位键，并要求 `PromptManifestTest`（项 4）；新增「完成订单」行：只能经 `TradeOrderService.completeReceipt`（项 14）；新增「导购计时与长度」行：P-13 整体计时器、正文 500 字目标、`max_tokens` 只作保护、`finish_reason` 留痕（项 5、6）；8.3 第 8 条补 API-202 截止判断的 4 个集成测试（项 14），第 14 条补导购整体计时、追问旧价固定回复、推荐条件硬过滤、FS-42 的单元测试（项 5、8、9） | 架构师 | CHG-004 |
 | V1.2 | 2026-12-05 | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）：(1) 4.1 新增 4.1.1 `BizException` 结构化 `data` 定稿（`of(...).with(key, value)`、`invalidField(s)`、`ErrorCode` 声明 `data` 键、`FieldErrorItem` 移到 `common/error`、序列化与前端读取方式），替代按位置传参；(2) 6-8 请求金额以 `BigDecimal` + `@MoneyInput` 接收（只接受 JSON 字符串）；(3) 第 9 节登记 `*.cmd` / `*.bat` 保留 CRLF 的例外；(4) 第 10 节补入 7 个前端开发依赖与 `.npmrc` 约定，Redis 测试镜像改为锁定标签；(5) 第 11 节登记 dev 缺省口令例外、按 profile 的允许来源与受信转发头 | 架构师 | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07） |
 | V1.3 | 2026-12-07 | 设计澄清（T-004 开发）：3.1 domain 行与「模块依赖方向」段补跨模块共用枚举的放置规则——默认放所属模块 `domain`，最下层使用方低于所属模块时下移到 `common/dict`（目前只有 `ProductCategory`，architecture.md V1.5 3.2）；common 行补「只放纯枚举，不带业务规则」 | 架构师 | 设计澄清（T-004 开发） |
+| V1.4 | 2026-12-07 | 设计澄清（CR-T-004 第 1 轮待确认 1、3、4 与问题 2～4、9、12）：(1) 6-8 改写——查询金额由 `common/web` 的 `MoneyInputQueryInterceptor` 按原始字符串校验（不用格式化器，Spring 转换失败会回退 `CustomNumberEditor`），查询金额**只能用显式 `@RequestParam`** 接收，带 `@MoneyInput` 字段的类只能作 `@RequestBody`；拦截器顺序常量 `InterceptorOrders`（认证 100 → 查询金额 200），未登录带非法金额得 40101；对应 ArchUnit 规则；(2) 6-8 新增出参小数位：默认 2 位，例外字段用 `@DecimalScale(n)`（目前只有 `cost_amount`，6 位），默认规则遇到会改变数值的舍入时 HALF_UP 输出并记 ERROR，不报错；非金额小数不用 `BigDecimal`；(3) 新增 6-13「响应 DTO 的视图字段与三态」：视图外 Java `null` + `NON_NULL` 不输出、视图内可空字段 `Optional`，只经按视图 / 场景的静态工厂构造，标注 `@ViewShaped` 并由 ArchUnit 约束；(4) 新增 6-14 请求 DTO 字段一律包装类型；(5) 4.2 / 第 11 节：含完整手机号或地址的 record 必须覆盖 `toString()`；(6) 8.4 新增「以设计文档为期望的守卫测试」必须解析文档（限定 `database.md`、`api.md`、`api/*.md`），不得手抄 | 架构师 | 设计澄清（CR-T-004） |
 
 ---
 
@@ -174,6 +175,7 @@ throw BizException.invalidField("reason", "REQUIRED", "请选择售后原因"); 
 - 每行自动带 `request_id`、端、账号 ID（MDC，由拦截器设置；扫描任务设置 `job=<任务名>`）。
 - **禁止写入日志**：密码与密码哈希、会话令牌、验证码、API Key、支付宝私钥与报文签名、完整手机号（必须脱敏为 `138****0001`）、完整收货地址、身份证与收款账户信息、导购提问与回答全文（这些按 NFR-009 存数据库，不进应用日志）。
 - 审计留痕（NFR-014）写 `sys_operation_log`，不靠应用日志。
+- **含完整手机号或详细地址的 record / 类**（如 `ReceiverInfo`、`Address`）必须覆盖 `toString()`，只输出脱敏手机号与省市区，防止被整体打印进日志（V1.4，CR-T-004 建议 9）。
 
 ---
 
@@ -220,11 +222,24 @@ throw BizException.invalidField("reason", "REQUIRED", "请选择售后原因"); 
 5. **统一响应**：controller 返回业务对象，由统一响应包装器包成 `{code, message, data, request_id, server_time}`；不在 controller 手工拼。
 6. **错误码**（R3）：只抛 `ErrorCode` 中已登记的码；新增码先在对应分册的错误码表登记（api.md 2.3 的模块段）。前端用 shared 包的 `getErrorMessage(code, data)` 显示，服务端 `message` 作为兜底。
 7. **分页**：入参 `page`、`page_size` 用公共 `PageQuery`；越界页返回最后一页（api.md 1.5）。
-8. **金额**（V1.2 定稿，CR-T-001 澄清 6）：请求 DTO 的金额字段**声明为 `BigDecimal`** 并标注 `@MoneyInput`（`common/money`，T-004）：反序列化只接受 JSON **字符串**且匹配 `^\d{1,10}(\.\d{1,2})?$`，JSON 数字、科学计数法、负号、空串都按字段格式错误返回 40001（`code=INVALID`，api.md 1.7）；查询参数上的 `@MoneyInput BigDecimal` 用同一规则（注解驱动的 MVC 格式化器）。范围用 `@DecimalMin` / `@DecimalMax` 或分册专用码校验。**不使用** `String` 接收后在 service 手工转换，ArchUnit 金额规则（名称以 `Amount` / `Price` 结尾的字段只能是 `BigDecimal`）保持不变；建议另加一条：`..dto..` 中以 `Request` 结尾的类里的 `BigDecimal` 字段必须带 `@MoneyInput`。出参序列化为两位小数字符串（全局 Jackson 配置）。`@MoneyInput` 只作用于标注的字段，不改变全局 `BigDecimal` 反序列化（事件载荷、JSON 列不受影响）。
+8. **金额**（V1.2 定稿，CR-T-001 澄清 6；V1.4 按 CR-T-004 改写查询参数与出参部分）
+   - **请求体**：请求 DTO 的金额字段**声明为 `BigDecimal`** 并标注 `@MoneyInput`（`common/money`）：反序列化只接受 JSON **字符串**且匹配 `^\d{1,10}(\.\d{1,2})?$`，JSON 数字、科学计数法、负号、空串、超过 2 位小数都按字段格式错误返回 40001（`code=INVALID`，`field` 为 JSON 路径，api.md 1.7）。范围用 `@DecimalMin` / `@DecimalMax` 或分册专用码校验。**不使用** `String` 接收后在 service 手工转换。`@MoneyInput` 只作用于标注的字段，不改变全局 `BigDecimal` 反序列化（事件载荷、JSON 列不受影响）。
+   - **查询参数**：由 `common/web` 的 `MoneyInputQueryInterceptor`（`HandlerInterceptor`）在参数绑定前按**原始字符串**用同一正则校验，不符合 → 40001（`field` 为参数名，`code=INVALID`），通过后再由默认绑定转为 `BigDecimal`。**不用** Converter / Formatter：Spring 的 `TypeConverterDelegate` 在转换服务失败后会回退默认的 `CustomNumberEditor`，`"1e3"`、`"-1"` 会被接受。由此带来两条硬性写法：
+     1. 查询金额**只能**以 `@RequestParam("snake_case 名") @MoneyInput BigDecimal xxx` 接收（显式写 `@RequestParam` 与参数名）；**不支持** `@ModelAttribute` 查询对象中的金额字段，也不支持省略 `@RequestParam`。查询参数多的接口（如 API-043 搜索）可以用查询对象接收其他参数，金额参数仍单独用 `@RequestParam`。
+     2. 带 `@MoneyInput` 字段的类（`..dto..` 中以 `Request` 结尾的类及其嵌套类）只能作为 `@RequestBody` 参数。
+   - **拦截器顺序**（api.md 1.9「认证与端 → 参数格式」）：`common/web` 定义顺序常量 `InterceptorOrders`：`AUTH = 100`（common/security 的鉴权拦截器，T-011 注册）、`MONEY_INPUT_QUERY = 200`（本拦截器）；注册时必须 `.order(...)` 使用常量。未登录请求带非法金额查询参数 → **40101**（不是 40001）。servlet 过滤器（`RequestIdFilter`、通用 IP 限流、`Origin` 校验）天然早于所有拦截器，不受此常量约束。请求体金额在参数解析阶段校验，晚于全部拦截器，无需额外处理。
+   - **ArchUnit 规则**（`InkstoneArchitectureRules`）：(a) 名称以 `Amount` / `Price` 结尾的字段只能是 `BigDecimal`（原规则）；(b) `..dto..` 中以 `Request` 结尾的类**及其嵌套类**的 `BigDecimal` 字段必须带 `@MoneyInput`；(c) controller 方法中带 `@MoneyInput` 的参数必须同时带 `@RequestParam`，类型为 `BigDecimal` 的参数必须带 `@MoneyInput`；(d) controller 方法参数的类型若声明了 `@MoneyInput` 字段，该参数必须带 `@RequestBody`。每条规则有违规 / 合规夹具自检。
+   - **出参小数位**（api.md 1.7）：`BigDecimal` 在本项目只表示**金额与比例**，全局 Jackson 输出为 2 位小数字符串。例外字段在字段上标注 `@DecimalScale(n)`（`common/money`，全局序列化器按属性读取，输出 n 位小数字符串）；例外清单登记在 api.md 1.7，目前只有 `cost_amount`（`gd_llm_call.cost_amount` DECIMAL(12,6) 及 API 中由其汇总的费用，`@DecimalScale(6)`）。默认 2 位的字段遇到**舍入会改变数值**的值（如 `16.666`）时：按 HALF_UP 输出 2 位、**记 ERROR**（含字段名与类名，不中断响应）——这说明计算处漏了 `setScale`，按缺陷修复；`6800.0000` 这类只有末尾 0 的值不记日志。非金额小数（模型温度、相似度得分等）用 `double`，不用 `BigDecimal`。
 9. **时间**：出参 `OffsetDateTime`（+08:00）；截止判定统一调用 `common/time` 的 `Deadlines.isExpired(deadline, now)`（`now >= deadline` 即到期，`now` 取自截断到秒的 `Clock`）。截止时刻之后的人工操作按已到期返回对应码（如 19410「支付时间已到」、21013 / 21014、18409），自动处理以扫描器为准。
 10. **脱敏**：响应字段用脱敏注解（如 `@Masked(PHONE)`）并由组装层按端与订单状态决定是否脱敏（api.md 1.13）；禁止在前端做脱敏。
 11. **幂等**：按 api.md 1.8；创建类接口在分册写明幂等依据。
 12. **游客接口**：买家端接口默认需要登录，游客可用的接口显式加 `@GuestAllowed`，代码评审核对与 PRD 第 3 章权限矩阵一致。
+13. **响应 DTO 的视图字段与三态**（V1.4，CR-T-004）：同一结构按视图（买家 / 商家 / 运营，trade.md 1.2.2）或场景（如 `ShopBrief` 是否带 Logo）取舍字段时，统一用下面的写法，不按视图拆 record，也不用 `@JsonView`：
+    - **视图外字段**：`@JsonInclude(NON_NULL)`，该视图中为 Java `null`，序列化时不输出；
+    - **视图内可空字段**（在某些视图中出现、且出现时值可以为 JSON `null`，如 `ShopBrief.logo_url`、`OrderDetail.settlement`、`RefundRecord.failure_reason`、`ArchiveContent.is_evidence_involved`）：类型为 `Optional<T>` + `@JsonInclude(NON_NULL)`：Java `null` = 不输出，`Optional.empty()` = 输出 `null`；
+    - 其余字段不加 `NON_NULL`，为空时输出 `null`（api.md 1.4「可空字段返回 null，不省略」）。
+    - 这类 record 标注 `@ViewShaped`（`common/web`），**只经本类的静态工厂构造**（`of(OrderView view, …)`、`forBuyer(...)`、`withLogo(...)` 等）；工厂参数用普通可空类型，由工厂决定 `null` / `Optional`。ArchUnit 规则：业务模块 `..dto..` 中带 `@JsonInclude(NON_NULL)` 组件的类必须标注 `@ViewShaped`（`common/web` 的 `ApiResponse.errors`、`CursorPage` 等框架结构不属此类）；`@ViewShaped` 类的构造器只能由本类（及其嵌套类）调用；`Optional` 类型的 record 组件 / 字段只允许出现在 `@ViewShaped` 类中且必须带 `@JsonInclude(NON_NULL)`。每个视图至少一条序列化测试断言字段集合。
+14. **请求 DTO 字段类型**（V1.4，CR-T-004 建议 12）：请求 DTO（含查询对象）的数值与布尔字段一律用包装类型（`Integer`、`Long`、`Boolean`），必填加 `@NotNull`；不用基本类型（Jackson 3 对基本类型的 `null` 报类型错误，会得到 40001 `INVALID` 而非 `REQUIRED`）。
 
 ---
 
@@ -313,6 +328,7 @@ throw BizException.invalidField("reason", "REQUIRED", "请选择售后原因"); 
 - 外部能力用 Fake / Mock 适配器：模拟支付可编排成功、失败、晚到、重复、金额不一致；模拟退款可配置失败；`FakeChatModel` 按脚本返回。
 - 单元测试中 `EventPublisher` 用内存替身，断言发布了哪些事件类型与载荷；Redis 能力用进程内实现。集成测试直接查询 `sys_outbox_event` 断言事件。
 - 测试中出现的手机号、姓名、地址一律使用 ux-spec 6.13 的虚构数据（C-05）。
+- **以设计文档为期望的守卫测试**（V1.4，CR-T-004 问题 4 / 建议 5）：错误码目录、2.5 `data` 键、枚举编码与中文名、公共字典类型等，期望值必须在测试运行时**解析设计文档**得到（如 `ErrorCodeTest` 解析 api.md 2.5 表的码与 `` `snake_case` `` 键），不得在测试里手抄副本；解析范围限定为 `docs/03-design/database.md`、`api.md`、`api/*.md`（不含 `reviews/`），解析失败或解析结果为空时测试失败。
 
 ---
 
@@ -350,7 +366,7 @@ throw BizException.invalidField("reason", "REQUIRED", "请选择售后原因"); 
 - [ ] 密钥只从环境变量 / 挂载文件读取，不写进代码、配置样例与日志；`.env`、`application-local.yml` 不提交。**唯一例外**（V1.2，CR-T-001）：本机开发依赖容器的缺省口令可以写在 `application-dev.yml`、`pom.xml` 的 dev profile 与 `deploy/docker-compose.dev.yml` 中，条件是只在 dev 专用文件、对应端口只绑定 `127.0.0.1`、可被环境变量 / `application-local.yml` 覆盖；test / demo 配置不得有任何口令缺省值（缺失即启动失败），种子账号密码与 API Key 在 dev 也不设缺省（architecture.md 6.5）
 - [ ] 密码使用 BCrypt 加盐哈希；会话令牌只存摘要；Cookie 为 `Secure; HttpOnly; SameSite=Lax`
 - [ ] 错误响应不暴露堆栈、SQL 与外部报文
-- [ ] 日志不含密码、令牌、验证码、密钥、完整手机号与地址（第 4.2 节）
+- [ ] 日志不含密码、令牌、验证码、密钥、完整手机号与地址（第 4.2 节）；含这些字段的 record 覆盖 `toString()`
 - [ ] 手机号与地址按端与场景在服务端脱敏（NFR-008）
 - [ ] 上传文件按魔数识别类型并限制大小 / 尺寸；私有文件只能经鉴权接口下载
 - [ ] 写操作只接受 JSON（或 multipart 上传）并校验 `Origin`（CSRF）
