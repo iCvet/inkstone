@@ -3,10 +3,10 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.4 |
+| 版本 | V1.5 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
-| 依据 | 设计澄清（CR-T-004）：代码评审记录 docs/05-dev/reviews/CR-T-004.md 第 1 轮、api.md V1.6；设计澄清（T-004 开发）：architecture.md V1.5；设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）：architecture.md V1.4、api.md V1.4；CHG-004 联动：PRD V1.4、architecture.md V1.3、api/guide.md V1.2、api/trade.md V1.1；原依据：概要设计 architecture.md V0.5、数据库设计 database.md V0.5、接口设计 api.md V0.4、技术评审记录 reviews/design-review-v0.4.md、变更单 CHG-002 第 4.1 节、用户 2026-11-25 选型决策 |
+| 依据 | 设计澄清（CR-T-004 建议 14）；设计澄清（CR-T-004）：代码评审记录 docs/05-dev/reviews/CR-T-004.md 第 1 轮、api.md V1.6；设计澄清（T-004 开发）：architecture.md V1.5；设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）：architecture.md V1.4、api.md V1.4；CHG-004 联动：PRD V1.4、architecture.md V1.3、api/guide.md V1.2、api/trade.md V1.1；原依据：概要设计 architecture.md V0.5、数据库设计 database.md V0.5、接口设计 api.md V0.4、技术评审记录 reviews/design-review-v0.4.md、变更单 CHG-002 第 4.1 节、用户 2026-11-25 选型决策 |
 | 更新日期 | 2026-12-07 |
 
 ## 修订记录
@@ -21,6 +21,7 @@
 | V1.2 | 2026-12-05 | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）：(1) 4.1 新增 4.1.1 `BizException` 结构化 `data` 定稿（`of(...).with(key, value)`、`invalidField(s)`、`ErrorCode` 声明 `data` 键、`FieldErrorItem` 移到 `common/error`、序列化与前端读取方式），替代按位置传参；(2) 6-8 请求金额以 `BigDecimal` + `@MoneyInput` 接收（只接受 JSON 字符串）；(3) 第 9 节登记 `*.cmd` / `*.bat` 保留 CRLF 的例外；(4) 第 10 节补入 7 个前端开发依赖与 `.npmrc` 约定，Redis 测试镜像改为锁定标签；(5) 第 11 节登记 dev 缺省口令例外、按 profile 的允许来源与受信转发头 | 架构师 | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07） |
 | V1.3 | 2026-12-07 | 设计澄清（T-004 开发）：3.1 domain 行与「模块依赖方向」段补跨模块共用枚举的放置规则——默认放所属模块 `domain`，最下层使用方低于所属模块时下移到 `common/dict`（目前只有 `ProductCategory`，architecture.md V1.5 3.2）；common 行补「只放纯枚举，不带业务规则」 | 架构师 | 设计澄清（T-004 开发） |
 | V1.4 | 2026-12-07 | 设计澄清（CR-T-004 第 1 轮待确认 1、3、4 与问题 2～4、9、12）：(1) 6-8 改写——查询金额由 `common/web` 的 `MoneyInputQueryInterceptor` 按原始字符串校验（不用格式化器，Spring 转换失败会回退 `CustomNumberEditor`），查询金额**只能用显式 `@RequestParam`** 接收，带 `@MoneyInput` 字段的类只能作 `@RequestBody`；拦截器顺序常量 `InterceptorOrders`（认证 100 → 查询金额 200），未登录带非法金额得 40101；对应 ArchUnit 规则；(2) 6-8 新增出参小数位：默认 2 位，例外字段用 `@DecimalScale(n)`（目前只有 `cost_amount`，6 位），默认规则遇到会改变数值的舍入时 HALF_UP 输出并记 ERROR，不报错；非金额小数不用 `BigDecimal`；(3) 新增 6-13「响应 DTO 的视图字段与三态」：视图外 Java `null` + `NON_NULL` 不输出、视图内可空字段 `Optional`，只经按视图 / 场景的静态工厂构造，标注 `@ViewShaped` 并由 ArchUnit 约束；(4) 新增 6-14 请求 DTO 字段一律包装类型；(5) 4.2 / 第 11 节：含完整手机号或地址的 record 必须覆盖 `toString()`；(6) 8.4 新增「以设计文档为期望的守卫测试」必须解析文档（限定 `database.md`、`api.md`、`api/*.md`），不得手抄 | 架构师 | 设计澄清（CR-T-004） |
+| V1.5 | 2026-12-07 | 设计澄清（CR-T-004 建议 14）：6-8 请求体子结构的金额约束——子结构优先写成请求类的嵌套类，需要跨请求复用时写成顶层 `XxxInput`；ArchUnit 规则 (b) 改为「从请求类出发**按字段类型可达**（含集合 / 数组元素与泛型实参）的所有项目内类型，其 `BigDecimal` 字段必须带 `@MoneyInput`」，并禁止请求中出现以金额为元素的容器（`List<BigDecimal>` 等）；规则 (d) 同步覆盖可达子结构；第 2 节 DTO 命名补 `Input`；规则改造归属 T-014（首个带金额请求体的后端任务） | 架构师 | 设计澄清（CR-T-004 建议 14） |
 
 ---
 
@@ -49,7 +50,7 @@
 | Service | `{资源}{用例}Service`，按用例拆分，不做万能 Service | `OrderSubmitService`、`OrderCancelService`、`AftersaleApplyService` |
 | 监听端口 | `{对象}{事件}Listener` / `{对象}Guard`，放在下层模块的 `port/` | `OrderLifecycleListener`、`OrderPaymentGuard` |
 | Mapper | `{实体}Mapper`；XML 放 `resources/mapper/<模块>/` | `OrderMapper`、`mapper/trade/OrderMapper.xml` |
-| DTO | 请求 `{动作}{资源}Request`，响应 `{资源}{视图}Response` | `CancelOrderRequest`、`OrderDetailResponse` |
+| DTO | 请求 `{动作}{资源}Request`（请求体子结构优先为其嵌套类，复用时顶层 `{资源}Input`，6-8），响应 `{资源}{视图}Response` | `CancelOrderRequest`、`CreateOrderRequest.Item`、`SkuInput`、`OrderDetailResponse` |
 | 方法 | 小驼峰，动词开头；查询 `get/find/list/count`，状态变更用业务动词 | `cancelByBuyer`、`markPaid`、`listSettleable` |
 | 变量 / 字段 | 小驼峰；布尔用 `is/has/can` 前缀并用包装类型 `Boolean`（映射 `is_` 列） | `isDefault`、`hasActiveAftersale` |
 | 常量 | `UPPER_SNAKE_CASE` | `MAX_ADDRESS_COUNT = 20` |
@@ -227,8 +228,9 @@ throw BizException.invalidField("reason", "REQUIRED", "请选择售后原因"); 
    - **查询参数**：由 `common/web` 的 `MoneyInputQueryInterceptor`（`HandlerInterceptor`）在参数绑定前按**原始字符串**用同一正则校验，不符合 → 40001（`field` 为参数名，`code=INVALID`），通过后再由默认绑定转为 `BigDecimal`。**不用** Converter / Formatter：Spring 的 `TypeConverterDelegate` 在转换服务失败后会回退默认的 `CustomNumberEditor`，`"1e3"`、`"-1"` 会被接受。由此带来两条硬性写法：
      1. 查询金额**只能**以 `@RequestParam("snake_case 名") @MoneyInput BigDecimal xxx` 接收（显式写 `@RequestParam` 与参数名）；**不支持** `@ModelAttribute` 查询对象中的金额字段，也不支持省略 `@RequestParam`。查询参数多的接口（如 API-043 搜索）可以用查询对象接收其他参数，金额参数仍单独用 `@RequestParam`。
      2. 带 `@MoneyInput` 字段的类（`..dto..` 中以 `Request` 结尾的类及其嵌套类）只能作为 `@RequestBody` 参数。
+     3. **请求体子结构**（V1.5，CR-T-004 建议 14）：请求体中的对象与对象数组（如提交订单的商品行、标准品的 SKU 列表）**优先写成请求类的嵌套 record**（`CreateOrderRequest.Item`）；需要被多个请求复用时写成本模块 `dto` 下的顶层 record，类名以 `Input` 结尾（`SkuInput`）。请求体**不复用响应结构**（`*Brief`、`*Info`、`FileRef` 等）。金额不得作为容器元素出现（不写 `List<BigDecimal>`、`Map<…, BigDecimal>`、`BigDecimal[]`，`@MoneyInput` 不作用于容器元素），需要时包成带 `@MoneyInput` 字段的子结构。
    - **拦截器顺序**（api.md 1.9「认证与端 → 参数格式」）：`common/web` 定义顺序常量 `InterceptorOrders`：`AUTH = 100`（common/security 的鉴权拦截器，T-011 注册）、`MONEY_INPUT_QUERY = 200`（本拦截器）；注册时必须 `.order(...)` 使用常量。未登录请求带非法金额查询参数 → **40101**（不是 40001）。servlet 过滤器（`RequestIdFilter`、通用 IP 限流、`Origin` 校验）天然早于所有拦截器，不受此常量约束。请求体金额在参数解析阶段校验，晚于全部拦截器，无需额外处理。
-   - **ArchUnit 规则**（`InkstoneArchitectureRules`）：(a) 名称以 `Amount` / `Price` 结尾的字段只能是 `BigDecimal`（原规则）；(b) `..dto..` 中以 `Request` 结尾的类**及其嵌套类**的 `BigDecimal` 字段必须带 `@MoneyInput`；(c) controller 方法中带 `@MoneyInput` 的参数必须同时带 `@RequestParam`，类型为 `BigDecimal` 的参数必须带 `@MoneyInput`；(d) controller 方法参数的类型若声明了 `@MoneyInput` 字段，该参数必须带 `@RequestBody`。每条规则有违规 / 合规夹具自检。
+   - **ArchUnit 规则**（`InkstoneArchitectureRules`）：(a) 名称以 `Amount` / `Price` 结尾的字段只能是 `BigDecimal`（原规则）；(b)（V1.5 改为可达性规则）以 `..dto..` 中类名以 `Request` 或 `Input` 结尾的类为起点，沿字段类型**递归**展开（含嵌套类、`List` / `Set` / `Map` 值等泛型实参、数组元素，只展开 `com.inkstone..` 下的类型，枚举与 `java.*` 类型为终点），所有可达类型中的 `BigDecimal` 字段必须带 `@MoneyInput`，且可达类型中不得有元素类型为 `BigDecimal` 的容器或数组字段；违规信息写出完整可达路径（如 `CreateSkuRequest.skus[] → SkuInput.price`）；(c) controller 方法中带 `@MoneyInput` 的参数必须同时带 `@RequestParam`，类型为 `BigDecimal` 的参数必须带 `@MoneyInput`；(d) controller 方法参数的类型若声明了 `@MoneyInput` 字段、或按 (b) 的方式可达带 `@MoneyInput` 字段的类型，该参数必须带 `@RequestBody`；`@RequestBody` 参数的类型必须以 `Request` 结尾（使其成为 (b) 的起点，不能绕开）。每条规则有违规 / 合规夹具自检；(b) 的夹具至少覆盖：顶层 `Input` 子结构漏标、`List<子结构>` 中漏标、两层嵌套漏标、`List<BigDecimal>`、子结构互相引用（递归须去重不死循环）。**规则 (b)、(d) 的 V1.5 改造由 T-014 完成**（首个带金额请求体的后端任务；在该任务出现第一个带金额的请求类之前合入）；T-014 之前的任务不新增带金额的请求类。
    - **出参小数位**（api.md 1.7）：`BigDecimal` 在本项目只表示**金额与比例**，全局 Jackson 输出为 2 位小数字符串。例外字段在字段上标注 `@DecimalScale(n)`（`common/money`，全局序列化器按属性读取，输出 n 位小数字符串）；例外清单登记在 api.md 1.7，目前只有 `cost_amount`（`gd_llm_call.cost_amount` DECIMAL(12,6) 及 API 中由其汇总的费用，`@DecimalScale(6)`）。默认 2 位的字段遇到**舍入会改变数值**的值（如 `16.666`）时：按 HALF_UP 输出 2 位、**记 ERROR**（含字段名与类名，不中断响应）——这说明计算处漏了 `setScale`，按缺陷修复；`6800.0000` 这类只有末尾 0 的值不记日志。非金额小数（模型温度、相似度得分等）用 `double`，不用 `BigDecimal`。
 9. **时间**：出参 `OffsetDateTime`（+08:00）；截止判定统一调用 `common/time` 的 `Deadlines.isExpired(deadline, now)`（`now >= deadline` 即到期，`now` 取自截断到秒的 `Clock`）。截止时刻之后的人工操作按已到期返回对应码（如 19410「支付时间已到」、21013 / 21014、18409），自动处理以扫描器为准。
 10. **脱敏**：响应字段用脱敏注解（如 `@Masked(PHONE)`）并由组装层按端与订单状态决定是否脱敏（api.md 1.13）；禁止在前端做脱敏。
