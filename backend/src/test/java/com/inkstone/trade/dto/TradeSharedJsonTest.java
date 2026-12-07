@@ -90,6 +90,14 @@ class TradeSharedJsonTest {
     }
 
     @Test
+    @DisplayName("ReceiverInfo.toString 只输出脱敏手机号与省市区，不含收货人、完整手机号与详细地址")
+    void receiverInfoToStringMasked() {
+        assertThat(RECEIVER.toString())
+                .contains("138****0001", "广东省肇庆市端州区")
+                .doesNotContain("13800000001", "林小砚", "端州三路");
+    }
+
+    @Test
     @DisplayName("ReceiverInfo：完整形态与脱敏形态（不返回完整手机号与详细地址）")
     void receiverInfo() {
         JsonNode full = mapper.valueToTree(RECEIVER);

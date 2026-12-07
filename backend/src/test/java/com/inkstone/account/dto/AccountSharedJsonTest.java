@@ -53,6 +53,31 @@ class AccountSharedJsonTest {
     }
 
     @Test
+    @DisplayName("Address.toString 只输出脱敏手机号与省市区，不含收货人、完整手机号与详细地址")
+    void addressToStringMasked() {
+        Address address = new Address(
+                11L,
+                "林小砚",
+                "13800000001",
+                "440000",
+                "广东省",
+                "441200",
+                "肇庆市",
+                "441202",
+                "端州区",
+                "端州三路 88 号 2 栋 301",
+                true,
+                OffsetDateTime.parse("2026-11-20T10:00:00+08:00"));
+        Address oddPhone =
+                new Address(12L, null, "0758-1234567", null, null, null, null, null, null, null, false, null);
+
+        assertThat(address.toString())
+                .contains("138****0001", "广东省肇庆市端州区")
+                .doesNotContain("13800000001", "林小砚", "端州三路");
+        assertThat(oddPhone.toString()).contains("receiverPhoneMasked=****").doesNotContain("1234567");
+    }
+
+    @Test
     @DisplayName("Region 字段与 account.md 4.2 一致")
     void region() {
         JsonNode node = mapper.valueToTree(new Region("441202", "端州区", 3, false));
