@@ -1,7 +1,7 @@
 package com.inkstone.catalog.dto;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.inkstone.product.domain.ProductCategory;
+import com.inkstone.common.dict.ProductCategory;
 import com.inkstone.product.domain.ProductDisplayStatus;
 import com.inkstone.product.domain.ProductType;
 import com.inkstone.shop.dto.ShopBrief;

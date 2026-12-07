@@ -3,7 +3,7 @@ package com.inkstone.catalog.dto;
 import static com.inkstone.support.JsonShape.assertFields;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.inkstone.product.domain.ProductCategory;
+import com.inkstone.common.dict.ProductCategory;
 import com.inkstone.product.domain.ProductDisplayStatus;
 import com.inkstone.product.domain.ProductType;
 import com.inkstone.shop.dto.ShopBrief;

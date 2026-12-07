@@ -1,6 +1,7 @@
 package com.inkstone.product.domain;
 
 import com.inkstone.common.dict.DictEnum;
+import com.inkstone.common.dict.ProductCategory;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;

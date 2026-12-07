@@ -2,8 +2,8 @@ package com.inkstone.product.service;
 
 import com.inkstone.common.dict.DictContributor;
 import com.inkstone.common.dict.DictEnum;
+import com.inkstone.common.dict.ProductCategory;
 import com.inkstone.product.domain.DrainageType;
-import com.inkstone.product.domain.ProductCategory;
 import com.inkstone.product.domain.ProductStatus;
 import com.inkstone.product.domain.ProductType;
 import com.inkstone.product.domain.StoneType;
