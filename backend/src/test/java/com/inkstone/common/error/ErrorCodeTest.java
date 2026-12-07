@@ -23,7 +23,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * 错误码目录与设计文档的一致性（T-004 DoD）：以 api.md 及 15 个分册的错误码表为期望逐码比对码号、HTTP 状态与文案；
- * data 键以 api.md 2.5 为期望。设计文档变更而代码未同步时本测试失败。
+ * data 键以 api.md 2.5 为期望（运行时解析，coding-standards 8.4）。设计文档变更而代码未同步时本测试失败。
  */
 class ErrorCodeTest {
 
@@ -53,52 +53,11 @@ class ErrorCodeTest {
             entry(25, "SYSTEM_"),
             entry(26, "FILE_"));
 
-    /** api.md 2.5 失败响应 data 键目录（V1.5）：列出的码键集合相同，未列出的码无键。 */
-    private static final Map<Integer, List<String>> SECTION_2_5 = Map.ofEntries(
-            entry(10001, List.of("retry_after_seconds")),
-            entry(10006, List.of("locked_until", "minutes")),
-            entry(10101, List.of("max")),
-            entry(11002, List.of("field")),
-            entry(11005, List.of("max")),
-            entry(11007, List.of("problems")),
-            entry(11409, List.of("status", "reviewed_at")),
-            entry(12001, List.of("problems")),
-            entry(12009, List.of("max", "count")),
-            entry(12010, List.of("field")),
-            entry(12011, List.of("spec_values", "sku_ids")),
-            entry(12012, List.of("sku_id", "current_stock")),
-            entry(12409, List.of("current_status")),
-            entry(13001, List.of("archive_version_id", "version_no")),
-            entry(13003, List.of("problems")),
-            entry(13005, List.of("status")),
-            entry(13006, List.of("field")),
-            entry(13007, List.of("problems")),
-            entry(13409, List.of("status", "reviewed_at", "reviewer_name")),
-            entry(13411, List.of("status")),
-            entry(17003, List.of("max_quantity")),
-            entry(17004, List.of("state", "invalid_reason")),
-            entry(18003, List.of("available")),
-            entry(18004, List.of("current_price")),
-            entry(18006, List.of("pending_count", "limit")),
-            entry(18007, List.of("unconfirmed_sku_ids")),
-            entry(18011, List.of("problem_items")),
-            entry(18413, List.of("complete_method")),
-            entry(19003, List.of("items")),
-            entry(21004, List.of("max_amount")),
-            entry(21005, List.of("max_qty")),
-            entry(21009, List.of("active_aftersale_no")),
-            entry(22001, List.of("record_nos")),
-            entry(22002, List.of("shop_ids")),
-            entry(22409, List.of("record_nos")),
-            entry(25001, List.of("name", "range_text", "min_value", "max_value", "unit")),
-            entry(25409, List.of("current_value")),
-            entry(26001, List.of("allowed", "formats", "kind_name")),
-            entry(26002, List.of("max_size", "max_mb", "kind_name")),
-            entry(26003, List.of("min_px", "width", "height")),
-            entry(26004, List.of("min_px", "width", "height")),
-            entry(26005, List.of("max_minutes", "duration_sec")),
-            entry(26007, List.of("file_id")),
-            entry(50000, List.of("failed_step")));
+    /** api.md 2.5 表的行：| 码 | data 键（类型） | 文案占位符 | 分册 |（键列中的 {@code \|} 是转义的竖线）。 */
+    private static final Pattern SECTION_2_5_ROW = Pattern.compile("^\\| (\\d{5}) \\| ((?:[^|\\\\]|\\\\\\|)+?) \\|");
+
+    /** 键列中代码样式的 snake_case 键。 */
+    private static final Pattern DATA_KEY = Pattern.compile("`([a-z][a-z0-9_]*)`");
 
     @Test
     @DisplayName("api.md 2.3 码不重复")
@@ -145,8 +104,9 @@ class ErrorCodeTest {
     }
 
     @Test
-    @DisplayName("data 键集合与 api.md 2.5 逐码一致：列出的码键集合与顺序相同，未列出的码无键")
-    void dataKeysMatchSection25() {
+    @DisplayName("data 键集合与 api.md 2.5 逐码一致：列出的码键集合与顺序相同，未列出的码无键（运行时解析 2.5 表）")
+    void dataKeysMatchSection25() throws IOException {
+        Map<Integer, List<String>> documented = section25();
         Map<Integer, List<String>> actual = new TreeMap<>();
         for (ErrorCode errorCode : ErrorCode.values()) {
             if (!errorCode.getDataKeys().isEmpty()) {
@@ -154,7 +114,19 @@ class ErrorCodeTest {
             }
         }
 
-        assertThat(actual).isEqualTo(new TreeMap<>(SECTION_2_5));
+        assertThat(actual).isEqualTo(documented);
+    }
+
+    @Test
+    @DisplayName("2.5 表解析：只取顶层键，忽略括注中的嵌套字段与枚举值；「不带 data」的码无键")
+    void section25ParsingRules() throws IOException {
+        Map<Integer, List<String>> documented = section25();
+
+        assertThat(documented.get(11007)).containsExactly("problems");
+        assertThat(documented.get(18011)).containsExactly("problem_items");
+        assertThat(documented.get(25001)).containsExactly("name", "range_text", "min_value", "max_value", "unit");
+        assertThat(documented).doesNotContainKey(26006);
+        assertThat(documented.get(50000)).containsExactly("failed_step");
     }
 
     @Test
@@ -177,6 +149,60 @@ class ErrorCodeTest {
         assertThat(keys).containsExactly("name", "range_text", "min_value", "max_value", "unit");
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> keys.add("x"))
                 .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    /**
+     * 解析 api.md 2.5「失败响应 data 键目录」（coding-standards 8.4：期望值在运行时解析设计文档，不手抄）：键列去掉全角括注（类型、
+     * 嵌套字段、枚举值）后取代码样式的 snake_case 键；写明「不带 data」的码不计入。
+     */
+    private static Map<Integer, List<String>> section25() throws IOException {
+        List<String> lines = Files.readAllLines(DESIGN_DIR.resolve("api.md"), StandardCharsets.UTF_8);
+        int start = -1;
+        for (int i = 0; i < lines.size(); i++) {
+            if (lines.get(i).startsWith("### 2.5 ")) {
+                start = i + 1;
+                break;
+            }
+        }
+        assertThat(start).as("api.md 中的 2.5 节").isPositive();
+        Map<Integer, List<String>> keys = new TreeMap<>();
+        for (int i = start; i < lines.size() && !lines.get(i).startsWith("#"); i++) {
+            Matcher row = SECTION_2_5_ROW.matcher(lines.get(i));
+            if (!row.find()) {
+                continue;
+            }
+            String column = row.group(2);
+            if (column.contains("不带 `data`")) {
+                continue;
+            }
+            List<String> rowKeys = new ArrayList<>();
+            Matcher key = DATA_KEY.matcher(stripFullWidthParentheses(column));
+            while (key.find()) {
+                rowKeys.add(key.group(1));
+            }
+            assertThat(rowKeys).as("2.5 中 %s 的键", row.group(1)).isNotEmpty();
+            assertThat(keys.put(Integer.parseInt(row.group(1)), rowKeys))
+                    .as("2.5 中 %s 重复", row.group(1))
+                    .isNull();
+        }
+        assertThat(keys).as("2.5 表解析结果").isNotEmpty();
+        return keys;
+    }
+
+    /** 去掉（可嵌套的）全角括注。 */
+    private static String stripFullWidthParentheses(String text) {
+        StringBuilder kept = new StringBuilder();
+        int depth = 0;
+        for (char c : text.toCharArray()) {
+            if (c == '（') {
+                depth++;
+            } else if (c == '）') {
+                depth = Math.max(0, depth - 1);
+            } else if (depth == 0) {
+                kept.append(c);
+            }
+        }
+        return kept.toString();
     }
 
     /** 解析 api.md 与 api/*.md 中的错误码表；同一码在多处登记时 HTTP 与文案必须相同（分册之间无冲突）。 */
@@ -202,6 +228,7 @@ class ErrorCodeTest {
                 }
             }
         }
+        assertThat(codes).as("错误码表解析结果").isNotEmpty();
         return codes;
     }
 }

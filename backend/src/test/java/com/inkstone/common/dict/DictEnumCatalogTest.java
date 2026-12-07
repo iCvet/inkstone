@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * 枚举字典总表（database.md 第 5 节）：生产代码中全部 {@link DictEnum} 的编码唯一、中文名非空，且每个编码都在设计文档中以代码样式出现
- * （防止拼写偏离设计）。
+ * （防止拼写偏离设计；范围为 database.md、api.md、api/*.md）。
  */
 class DictEnumCatalogTest {
 
@@ -45,12 +45,7 @@ class DictEnumCatalogTest {
                 dictEnums.add(javaClass.reflect().asSubclass(DictEnum.class));
             }
         }
-    }
-
-    @Test
-    @DisplayName("字典枚举按模块放置，数量与 database.md 第 5 节相当")
-    void foundEnums() {
-        assertThat(dictEnums).hasSizeGreaterThan(70);
+        assertThat(dictEnums).as("生产代码中的字典枚举").isNotEmpty();
     }
 
     @Test
@@ -86,22 +81,29 @@ class DictEnumCatalogTest {
         assertThat(missing).as("设计文档中找不到的编码").isEmpty();
     }
 
+    /**
+     * 设计文档中以代码样式出现的全部编码。范围限定为 database.md、api.md、api/*.md（coding-standards 8.4，不含 reviews/ 等历史记录）；
+     * 解析为空即失败。
+     */
     private static Set<String> documentedCodes() throws IOException {
+        List<Path> files = new ArrayList<>(List.of(DESIGN_DIR.resolve("database.md"), DESIGN_DIR.resolve("api.md")));
+        try (Stream<Path> volumes = Files.list(DESIGN_DIR.resolve("api"))) {
+            volumes.filter(p -> p.toString().endsWith(".md")).sorted().forEach(files::add);
+        }
         Set<String> codes = new HashSet<>();
-        try (Stream<Path> files = Files.walk(DESIGN_DIR)) {
-            for (Path file : files.filter(p -> p.toString().endsWith(".md")).toList()) {
-                // 逐行配对反引号，避免代码块围栏打乱配对
-                for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
-                    Matcher matcher = CODE_SPAN.matcher(line);
-                    while (matcher.find()) {
-                        // 「`A / B`」写在同一代码样式内的少数写法也拆开
-                        for (String token : matcher.group(1).split("[\\s/,，、=]+")) {
-                            codes.add(token);
-                        }
+        for (Path file : files) {
+            // 逐行配对反引号，避免代码块围栏打乱配对
+            for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+                Matcher matcher = CODE_SPAN.matcher(line);
+                while (matcher.find()) {
+                    // 「`A / B`」写在同一代码样式内的少数写法也拆开
+                    for (String token : matcher.group(1).split("[\\s/,，、=]+")) {
+                        codes.add(token);
                     }
                 }
             }
         }
+        assertThat(codes).as("设计文档解析结果").isNotEmpty();
         return codes;
     }
 }
