@@ -30,5 +30,27 @@ class ArchitectureArchTest {
     static final ArchRule moneyFieldsAreBigDecimal = InkstoneArchitectureRules.moneyFieldsAreBigDecimal(ROOT);
 
     @ArchTest
+    static final ArchRule requestMoneyFieldsUseMoneyInput =
+            InkstoneArchitectureRules.requestMoneyFieldsUseMoneyInput(ROOT);
+
+    @ArchTest
+    static final ArchRule moneyQueryParamsUseRequestParam =
+            InkstoneArchitectureRules.moneyQueryParamsUseRequestParam(ROOT);
+
+    @ArchTest
+    static final ArchRule moneyInputTypesOnlyAsRequestBody =
+            InkstoneArchitectureRules.moneyInputTypesOnlyAsRequestBody(ROOT);
+
+    @ArchTest
+    static final ArchRule nonNullDtosAreViewShaped = InkstoneArchitectureRules.nonNullDtosAreViewShaped(ROOT);
+
+    @ArchTest
+    static final ArchRule viewShapedBuiltByFactories = InkstoneArchitectureRules.viewShapedBuiltByFactories(ROOT);
+
+    @ArchTest
+    static final ArchRule optionalFieldsOnlyInViewShaped =
+            InkstoneArchitectureRules.optionalFieldsOnlyInViewShaped(ROOT);
+
+    @ArchTest
     static final ArchRule noJavaUtilDate = InkstoneArchitectureRules.noJavaUtilDate(ROOT);
 }

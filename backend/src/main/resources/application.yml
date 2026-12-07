@@ -19,6 +19,10 @@ spring:
     property-naming-strategy: SNAKE_CASE
     time-zone: Asia/Shanghai
     default-property-inclusion: always
+    datatype:
+      enum:
+        # 枚举入参严格白名单（R1、api.md 1.9）：不接受数字下标（0、"0"），未知值 → 40001 INVALID_ENUM
+        fail-on-numbers-for-enums: true
   data:
     redis:
       host: ${INKSTONE_REDIS_HOST}
