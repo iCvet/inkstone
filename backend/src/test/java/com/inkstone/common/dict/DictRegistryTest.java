@@ -54,6 +54,17 @@ class DictRegistryTest {
     }
 
     @Test
+    @DisplayName("全部字典按类型名排序，与登记顺序无关")
+    void sortedByType() {
+        DictContributor sizeAndColor = () -> Map.of("SIZE", List.of(Size.values()), "COLOR", List.of(Color.values()));
+        DictContributor alpha = () -> Map.of("ALPHA", List.of(Size.values()));
+
+        assertThat(new DictRegistry(List.of(sizeAndColor, alpha)).all().keySet())
+                .containsExactly("ALPHA", "COLOR", "SIZE");
+        assertThat(new DictRegistry(List.of(alpha, sizeAndColor)).types()).containsExactly("ALPHA", "COLOR", "SIZE");
+    }
+
+    @Test
     @DisplayName("按类型选取：保持请求顺序，未登记的类型不返回")
     void selectsRequestedTypes() {
         DictRegistry registry = new DictRegistry(
