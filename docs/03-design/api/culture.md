@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.0 |
+| 版本 | V1.1 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师（接口包 A1） |
 | 依据 | api.md V0.4（通用约定、G04 编号段 API-100～139、13xxx 段与预留码 13409）、architecture.md V0.4（3.2 依赖方向与监听端口、3.6 知识检索与可见性、3.8 条件更新）、database.md V0.4（4.16～4.22 cul_* 表、5.4 / 5.5 枚举、5.17 操作日志动作、5.19 `archive.reviewed`、6 版本号）、PRD V1.2（REQ-011、REQ-012、REQ-013、REQ-014 规则 1 / 3、REQ-042 规则 2a、4.2.7、4.2.8）、交互说明 V1.1（merchant.md PG-113 / PG-114、ops.md PG-210～PG-213 与 0.4.4、ux-spec 5.7「文化档案」「知识条目」、6.17） |
-| 更新日期 | 2026-11-28 |
+| 更新日期 | 2026-12-07 |
 
 ## 修订记录
 | 版本 | 日期 | 修订内容 | 修订人 | 关联变更 |
@@ -17,6 +17,7 @@
 | V0.3 | 2026-11-28 | 处理技术评审 design-review-v0.4：TL-B04（字段与列名同名：档案 `stone_origin`、`author_name`、`author_intro`、`craft_note`、`care_note`、`is_evidence_involved`、`is_pledged`、`base_version_id`、花纹 `knowledge_entry_id`；条目出处 `sort_no`、`publish_year`、`accessed_on`；「更新日期」改为 `published_at`）；TL-B15（主键与路径统一为 `archive_version_id`、`knowledge_entry_id`、`knowledge_revision_id`；店铺对象用 ShopBrief；类型只用 JSON 类型名）；TL-B13 / TL-B19 核对（13404 覆盖本模块档案、版本、条目三类资源；状态冲突 13409～13411 为 409，无改号）；TL-B20（依据版本） | 架构师 | design-review-v0.4 |
 | V0.4 | 2026-11-28 | 框架定稿后的跟进（design-review-v0.4）：类型写法按 api.md V0.4 1.4 统一为 `object（结构名）` / `array（元素类型）`（TL-B15 跟进） | 架构师 | design-review-v0.4 |
 | V1.0 | 2026-11-28 | 技术评审通过（用户终审），状态改为「已评审」；评审记录 reviews/design-review-v0.4.md | 项目经理 | — |
+| V1.1 | 2026-12-07 | 设计澄清（T-004 开发；**接口契约只做明确化**，请求不变）：4.1 写明 `references` 的响应形态为 `[{ "content", "images": FileRef[] }]`（与档案配图 `image_file_ids` → `images` 同一规则；响应不返回 `image_file_ids`，回填编辑时取 `images[].file_id`），并补响应示例 | 架构师 | 设计澄清（T-004 开发） |
 
 ---
 
@@ -95,10 +96,11 @@ API-115～API-119、API-127～API-139 预留。
 | `craft_note` | string \| null | ≤ 1000 字 | — | 工艺说明 |
 | `care_note` | string \| null | ≤ 1000 字 | — | 使用与保养 |
 | `is_evidence_involved` | boolean \| null | — | 必选「请选择是否含需佐证内容」 | 含需佐证内容（历史典故、名人关联、获奖、名家监制） |
-| `references` | array（object） | ≤ 10 条；`[{ "content": "…", "image_file_ids": [] }]`，`content` 1–200 字；图片 ≤ 9 张 / 条，用途 `REFERENCE_IMAGE` | `is_evidence_involved=true` 时至少 1 条「请填写参考依据（至少 1 条）」（REQ-011 规则 4、AC2） | 参考依据（私有图片，响应中为 FileRef 带签名地址） |
+| `references` | array（object） | ≤ 10 条；`[{ "content": "…", "image_file_ids": [] }]`，`content` 1–200 字；图片 ≤ 9 张 / 条，用途 `REFERENCE_IMAGE` | `is_evidence_involved=true` 时至少 1 条「请填写参考依据（至少 1 条）」（REQ-011 规则 4、AC2） | 参考依据。**响应形态**（V1.1）：`[{ "content": "…", "images": FileRef[] }]`，按 `sort_no` 升序；`images` 为私有图片的 FileRef（system.md 4.1，`url` / `thumb_url` 为带签名地址），无图片时为 `[]` |
 | `image_file_ids` | array（integer） | ≤ 9 张，用途 `ARCHIVE_IMAGE` | — | 档案配图（响应为 `images: FileRef[]`） |
 | `is_pledged` | boolean | — | 必须为 `true`「请勾选真实性承诺」 | 真实性承诺（REQ-011 规则 3）；提交时记录勾选时刻 |
 
+- **请求 → 响应的字段对应**（V1.1）：请求中的文件 ID 数组在响应中一律换成 FileRef 数组：顶层 `image_file_ids` → `images`，`references[].image_file_ids` → `references[].images`；响应不返回 `image_file_ids`。商家「修改」回填时，前端从 `images[].file_id` 取回 ID 组成请求。示例（商家端 / 运营端响应，节选）：`"references": [{ "content": "《端溪砚坑志》卷二，麻子坑条", "images": [{ "file_id": 3101, "purpose": "REFERENCE_IMAGE", "visibility": "PRIVATE", "url": "/api/v1/merchant/files/3101/content?…", "thumb_url": "…", "thumb_small_url": "…", "mime_type": "image/jpeg", "size_bytes": 412345, "width": 1600, "height": 1200, "duration_sec": null }] }]`。
 - 字数按 Unicode 码点（扩展区汉字算 1 字，如砚铭「𪚥」）。
 - 买家端（G02 API-042 `culture_story`）只返回 `stone_origin` 至 `care_note` 与 `images`；不返回 `is_evidence_involved`、`references`、`is_pledged`。
 - 修订草稿由生效版本**完整复制**生成（含配图与参考依据的文件引用）。

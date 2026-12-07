@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.2 |
+| 版本 | V1.3 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
-| 依据 | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）：architecture.md V1.4、api.md V1.4；CHG-004 联动：PRD V1.4、architecture.md V1.3、api/guide.md V1.2、api/trade.md V1.1；原依据：概要设计 architecture.md V0.5、数据库设计 database.md V0.5、接口设计 api.md V0.4、技术评审记录 reviews/design-review-v0.4.md、变更单 CHG-002 第 4.1 节、用户 2026-11-25 选型决策 |
-| 更新日期 | 2026-12-05 |
+| 依据 | 设计澄清（T-004 开发）：architecture.md V1.5；设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）：architecture.md V1.4、api.md V1.4；CHG-004 联动：PRD V1.4、architecture.md V1.3、api/guide.md V1.2、api/trade.md V1.1；原依据：概要设计 architecture.md V0.5、数据库设计 database.md V0.5、接口设计 api.md V0.4、技术评审记录 reviews/design-review-v0.4.md、变更单 CHG-002 第 4.1 节、用户 2026-11-25 选型决策 |
+| 更新日期 | 2026-12-07 |
 
 ## 修订记录
 | 版本 | 日期 | 修订内容 | 修订人 | 关联变更 |
@@ -19,6 +19,7 @@
 | V1.0 | 2026-11-28 | 技术评审通过（用户终审），状态改为「已评审」；评审记录 reviews/design-review-v0.4.md | 项目经理 | — |
 | V1.1 | 2026-12-03 | CHG-004 联动（已批准，PRD V1.4）：7.1「导购提示词」行改为按 `manifest.yaml` 标注 private / public、固定表述只在 public 文件 `fixed-statements.yaml`、private 文件用占位键，并要求 `PromptManifestTest`（项 4）；新增「完成订单」行：只能经 `TradeOrderService.completeReceipt`（项 14）；新增「导购计时与长度」行：P-13 整体计时器、正文 500 字目标、`max_tokens` 只作保护、`finish_reason` 留痕（项 5、6）；8.3 第 8 条补 API-202 截止判断的 4 个集成测试（项 14），第 14 条补导购整体计时、追问旧价固定回复、推荐条件硬过滤、FS-42 的单元测试（项 5、8、9） | 架构师 | CHG-004 |
 | V1.2 | 2026-12-05 | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）：(1) 4.1 新增 4.1.1 `BizException` 结构化 `data` 定稿（`of(...).with(key, value)`、`invalidField(s)`、`ErrorCode` 声明 `data` 键、`FieldErrorItem` 移到 `common/error`、序列化与前端读取方式），替代按位置传参；(2) 6-8 请求金额以 `BigDecimal` + `@MoneyInput` 接收（只接受 JSON 字符串）；(3) 第 9 节登记 `*.cmd` / `*.bat` 保留 CRLF 的例外；(4) 第 10 节补入 7 个前端开发依赖与 `.npmrc` 约定，Redis 测试镜像改为锁定标签；(5) 第 11 节登记 dev 缺省口令例外、按 profile 的允许来源与受信转发头 | 架构师 | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07） |
+| V1.3 | 2026-12-07 | 设计澄清（T-004 开发）：3.1 domain 行与「模块依赖方向」段补跨模块共用枚举的放置规则——默认放所属模块 `domain`，最下层使用方低于所属模块时下移到 `common/dict`（目前只有 `ProductCategory`，architecture.md V1.5 3.2）；common 行补「只放纯枚举，不带业务规则」 | 架构师 | 设计澄清（T-004 开发） |
 
 ---
 
@@ -85,9 +86,9 @@
 | dto | 请求 / 响应对象 | 校验注解、脱敏注解 | 暴露实体内部字段（密码哈希、令牌摘要等） |
 | integration | 外部能力端口与适配器 | HTTP 调用、验签、报文转换、超时与重试 | 业务规则；访问业务表 |
 | scheduler | 定时触发扫描任务 | 调用各模块 service 的到期处理方法 | 写业务逻辑 |
-| common | 横切工具（鉴权拦截器经 common 定义的 `SessionResolver` 端口查询会话，由 account 实现，TL-A13）；`common/event`（事务外发表与投递）、`common/redis`（Redis 能力接口与降级实现）是业务代码使用 RabbitMQ 与 Redis 的**唯一入口** | 被所有层使用 | 依赖任何业务模块 |
+| common | 横切工具（鉴权拦截器经 common 定义的 `SessionResolver` 端口查询会话，由 account 实现，TL-A13）；`common/dict` 放 `DictEnum`、白名单转换与跨模块共用的固定枚举（只放纯枚举、不带业务规则；目前只有 `ProductCategory`）；`common/event`（事务外发表与投递）、`common/redis`（Redis 能力接口与降级实现）是业务代码使用 RabbitMQ 与 Redis 的**唯一入口** | 被所有层使用 | 依赖任何业务模块 |
 
-**模块依赖方向**（architecture.md 3.2）：`guide → cs → supervise → settlement → aftersale → fulfillment → payment → trade → cart → catalog → knowledge → culture → product → shop → account → message → system → integration / common`，只允许左侧调用右侧；下层需要通知上层时由下层定义监听端口、上层实现。**只读查询例外**：列表、搜索、台账汇总、监管筛选可以在本模块 mapper XML 中 JOIN 下层模块的表（只读）；写操作与业务判定必须经所属模块 service（代码评审检查）。**业务模块不得直接注入 `RedisTemplate`、`StringRedisTemplate`、`RabbitTemplate`**，只能使用 `common/redis` 与 `common/event` 的接口。以上分层与依赖规则由 `backend/src/test/java/com/inkstone/architecture/` 下的 ArchUnit 测试强制执行，违反即构建失败。
+**模块依赖方向**（architecture.md 3.2）：`guide → cs → supervise → settlement → aftersale → fulfillment → payment → trade → cart → catalog → knowledge → culture → product → shop → account → message → system → integration / common`，只允许左侧调用右侧；下层需要通知上层时由下层定义监听端口、上层实现。**枚举放置**：枚举放所属模块的 `domain`；若某个下层模块也要使用（例如 shop 的入驻主营类目要用商品类目），把该枚举下移到 `common/dict` 并由架构师在 architecture.md 3.2 登记，不在下层复制同值枚举、不用裸字符串绕过白名单（V1.3）。**只读查询例外**：列表、搜索、台账汇总、监管筛选可以在本模块 mapper XML 中 JOIN 下层模块的表（只读）；写操作与业务判定必须经所属模块 service（代码评审检查）。**业务模块不得直接注入 `RedisTemplate`、`StringRedisTemplate`、`RabbitTemplate`**，只能使用 `common/redis` 与 `common/event` 的接口。以上分层与依赖规则由 `backend/src/test/java/com/inkstone/architecture/` 下的 ArchUnit 测试强制执行，违反即构建失败。
 
 ### 3.2 前端
 | 层 | 职责 | 可以 | 不可以 |

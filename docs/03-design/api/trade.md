@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.3 |
+| 版本 | V1.4 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师（接口包 A2） |
 | 依据 | PRD V1.4（CHG-004：REQ-025 规则 5、异常与边界、AC5 / AC6；REQ-033 规则 2、异常与边界、AC5）；PRD V1.2（REQ-010、REQ-025～REQ-030、REQ-033；4.2.1）、CHG-002 第 4.1 节（要点 2-1～2-3）、交互说明 V1.1（buyer-trade.md PG-010～PG-013、PG-020、PG-021）、api.md（总纲）、architecture.md（3.2、3.5、3.8、3.9、5.1、5.3）、database.md（4.31～4.34、5.8、5.9、5.18、5.19、第 6 节）、技术评审记录 design-review-v0.4 |
-| 更新日期 | 2026-12-05 |
+| 更新日期 | 2026-12-07 |
 
 > 本册是 api.md 第 4 节 G07 的分册，遵守 api.md 第 1、2 节。编号段 API-190～API-229，本版使用 API-190～API-202，API-203～API-229 保留。**第 1.2 节是 A2 五个分册（trade / payment / fulfillment / aftersale / settlement）的共用约定**，其他四册直接引用。
 
@@ -22,6 +22,7 @@
 | V1.1 | 2026-12-03 | CHG-004 联动（已批准，PRD V1.4；不改表结构，接口只做加法）：(1) 项 16（修正设计缺口）：4.6 购物车项状态改为**按条目 SKU 判定售罄**——商品级状态优先，商品在售时该条目 SKU 可售库存 = 0 即 `INVALID` / `SOLD_OUT`（「已失效 · 已售罄」），不受同商品其他 SKU 影响；API-192 在截断前先判断该 SKU 可售库存 > 0，否则 17004（`data.state = SOLD_OUT`），避免截出数量 0；API-193 同样返回 17004；17004 触发说明同步；(2) 项 13：API-192 响应新增 `cap_reason`（`null` / `STOCK` / `MAX_QUANTITY`），`is_capped` 保留；API-193 契约不变（`quantity` > 99 仍为 40001，17003 只表示超过可售库存），页面按 `max_quantity` / `available_stock` 本地拦截并区分两种提示；(3) 项 14：API-202 在订单锁内判断 `Clock.now() >= auto_confirm_at`，满足时按 `AUTO_CONFIRMED` 完成（`complete_method` 可返回 `AUTO_CONFIRMED`）；18413 的 `data` 增加 `complete_method`；「完成订单」收敛为 `TradeOrderService.completeReceipt(orderId, method)`，API-202 与 fulfillment 自动确认扫描共用同一条件更新；按完成方式发布 `order.confirmed` / `order.auto_confirmed` 并写操作日志（截止后由买家触发的，操作人为系统）；4.5 `can_confirm_receipt` 说明、第 6 节、第 7 节覆盖检查、第 8 节交接同步；(4) API-190 / 192 / 193 / 195 / 202 关联需求回指 PRD V1.4 新增 / 修改的 AC | 架构师 | CHG-004 |
 | V1.2 | 2026-12-05 | 设计澄清（RISK-07 ①，tasks.md R-16；**接口契约不变**）：第 6 节新增内部方法 `TradeOrderService.pauseAutoConfirm / resumeAutoConfirm`（自动确认计时的暂停与顺延恢复由 trade 承担，aftersale 直接调用；与 architecture.md V1.4 3.2、fulfillment.md V1.2 第 6 节、aftersale.md V1.1 1.1 一致） | 架构师 | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07） |
 | V1.3 | 2026-12-05 | 设计澄清 RQ-15（与 api.md V1.5 2.5 对齐）：API-197 的 18004 失败示例删除多写的 `sku_id`（立即购买只有一个 SKU，`data` 只有 `current_price`）；错误码表不变 | 架构师 | 设计澄清 RQ-15 |
+| V1.4 | 2026-12-07 | 设计澄清（T-004 开发；**接口契约不变**）：API-200 响应示例 `items[].aftersale_entry` 补齐 `apply_count` / `apply_limit`（原示例漏写；字段以 aftersale.md 4.3 字段表为准）；4.5 末尾写明售后入口的完整字段 | 架构师 | 设计澄清（T-004 开发） |
 
 ---
 
@@ -231,7 +232,7 @@
 | `confirm_receipt_disabled_reason` | string \| null | `HAS_ACTIVE_AFTERSALE`（「订单有进行中的售后，暂不能确认收货」） |
 | `can_merge_pay` | boolean | 可参与合并支付勾选（待支付且未到期） |
 
-每个商品的售后入口 `aftersale_entry`（aftersale.md 4.3）放在 `items[]` 中（S2）。
+每个商品的售后入口 `aftersale_entry`（aftersale.md 4.3）放在 `items[]` 中（S2）。字段以 aftersale.md 4.3 字段表为准：`state`、`active_aftersale_no`、`apply_count`、`apply_limit`（V1.4 设计澄清 T-004；本册示例同步）。
 
 ### 4.6 购物车项状态
 | `state` | 含义 | `invalid_reason` | 页面 |
@@ -486,7 +487,7 @@
 - **响应字段**：`OrderDetail`（4.4，`BUYER` 视图）另加 `actions`（4.5）；`items[].aftersale_entry`（aftersale.md 4.3，S2）。
 - **响应示例**（G1，已发货，2026-11-21 14:40:00）：
   ```json
-  {"code":0,"message":"ok","data":{"order_no":"2026112114351201","status":"SHIPPED","created_at":"2026-11-21T14:35:12+08:00","shop":{"shop_id":1,"shop_name":"墨石斋"},"items":[{"order_item_id":9001,"product_id":1001,"sku_id":5001,"product_type":"UNIQUE","product_name":"端溪麻子坑 蝠寿双全随形砚","main_image_url":"/files/pub/g1.jpg","spec_text":null,"unit_price":"6800.00","quantity":1,"item_amount":"6800.00","seven_day_return":"NOT_SUPPORTED","unique_confirmation":{"text":"我已知晓并确认：该商品不支持七天无理由退货","confirmed_at":"2026-11-21T14:35:12+08:00"},"refunded_amount":"0.00","refunded_qty":0,"aftersale_entry":{"state":"APPLY","active_aftersale_no":null}}],"item_count":1,"payable_amount":"6800.00","refunded_amount":"0.00","pay_deadline":"2026-11-21T15:05:12+08:00","paid_at":"2026-11-21T14:35:40+08:00","shipped_at":"2026-11-21T14:38:05+08:00","completed_at":null,"cancelled_at":null,"closed_at":null,"complete_method":null,"cancel_reason":null,"auto_confirm_at":"2026-12-01T14:38:05+08:00","is_auto_confirm_paused":false,"aftersale_deadline":null,"has_active_aftersale":false,"active_aftersale_no":null,"receiver":{"receiver_name":"林小砚","receiver_phone":"13800000001","receiver_phone_masked":"138****0001","province_name":"广东省","city_name":"肇庆市","district_name":"端州区","detail":"端州三路 88 号 2 栋 301","is_masked":false},"buyer_remark":null,"amounts":{"goods_amount":"6800.00","freight_amount":"0.00","payable_amount":"6800.00","paid_amount":"6800.00","refunded_amount":"0.00"},"payment":{"channel":"MOCK","paid_at":"2026-11-21T14:35:40+08:00"},"return_backs":[],"shipment":{"express_company":"SF","express_company_name":null,"tracking_no":"SF1234567890","shipped_at":"2026-11-21T14:38:05+08:00","updated_at":null},"aftersales":[],"actions":{"can_pay":false,"can_cancel":false,"is_pay_confirming":false,"can_confirm_receipt":true,"confirm_receipt_disabled_reason":null,"can_merge_pay":false}},"request_id":"…","server_time":"2026-11-21T14:40:00+08:00"}
+  {"code":0,"message":"ok","data":{"order_no":"2026112114351201","status":"SHIPPED","created_at":"2026-11-21T14:35:12+08:00","shop":{"shop_id":1,"shop_name":"墨石斋"},"items":[{"order_item_id":9001,"product_id":1001,"sku_id":5001,"product_type":"UNIQUE","product_name":"端溪麻子坑 蝠寿双全随形砚","main_image_url":"/files/pub/g1.jpg","spec_text":null,"unit_price":"6800.00","quantity":1,"item_amount":"6800.00","seven_day_return":"NOT_SUPPORTED","unique_confirmation":{"text":"我已知晓并确认：该商品不支持七天无理由退货","confirmed_at":"2026-11-21T14:35:12+08:00"},"refunded_amount":"0.00","refunded_qty":0,"aftersale_entry":{"state":"APPLY","active_aftersale_no":null,"apply_count":0,"apply_limit":3}}],"item_count":1,"payable_amount":"6800.00","refunded_amount":"0.00","pay_deadline":"2026-11-21T15:05:12+08:00","paid_at":"2026-11-21T14:35:40+08:00","shipped_at":"2026-11-21T14:38:05+08:00","completed_at":null,"cancelled_at":null,"closed_at":null,"complete_method":null,"cancel_reason":null,"auto_confirm_at":"2026-12-01T14:38:05+08:00","is_auto_confirm_paused":false,"aftersale_deadline":null,"has_active_aftersale":false,"active_aftersale_no":null,"receiver":{"receiver_name":"林小砚","receiver_phone":"13800000001","receiver_phone_masked":"138****0001","province_name":"广东省","city_name":"肇庆市","district_name":"端州区","detail":"端州三路 88 号 2 栋 301","is_masked":false},"buyer_remark":null,"amounts":{"goods_amount":"6800.00","freight_amount":"0.00","payable_amount":"6800.00","paid_amount":"6800.00","refunded_amount":"0.00"},"payment":{"channel":"MOCK","paid_at":"2026-11-21T14:35:40+08:00"},"return_backs":[],"shipment":{"express_company":"SF","express_company_name":null,"tracking_no":"SF1234567890","shipped_at":"2026-11-21T14:38:05+08:00","updated_at":null},"aftersales":[],"actions":{"can_pay":false,"can_cancel":false,"is_pay_confirming":false,"can_confirm_receipt":true,"confirm_receipt_disabled_reason":null,"can_merge_pay":false}},"request_id":"…","server_time":"2026-11-21T14:40:00+08:00"}
   ```
 - **副作用**：无
 - **错误码**：18404、40101
