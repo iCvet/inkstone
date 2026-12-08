@@ -4,17 +4,18 @@
 | 项目 | 内容 |
 |---|---|
 | 适用版本 | v0.1.0（Sprint 1A 内部集成版）起；本文为 T-003 初稿，P7 发布时由运维工程师补全版本相关内容 |
-| 文档版本 | V0.2 |
+| 文档版本 | V0.3 |
 | 状态 | 草稿 |
 | 负责角色 | 运维工程师 |
-| 更新日期 | 2026-12-04 |
-| 依据 | architecture.md 第 6、7 节与 8.1；tasks.md T-003；api/system.md 第 7 节第 6 项 |
+| 更新日期 | 2026-12-08 |
+| 依据 | architecture.md 第 6、7 节与 8.1；tasks.md T-003、T-006；api/system.md 第 7 节第 6 项 |
 
 ## 修订记录
 | 版本 | 日期 | 修订内容 | 修订人 | 关联变更 |
 |---|---|---|---|---|
 | V0.1 | 2026-12-04 | 初稿（T-003）：环境要求、配置项、首次部署、test / demo 切换、升级与回滚、部署验证、Nginx JSON 访问日志与 NFR-002 提取、穿透地址变化处理、GQ-04 真实 IP 验证步骤 | 运维工程师 | — |
 | V0.2 | 2026-12-04 | 按 CR-T-003 第 1 轮修改：网关 413 / 502 / 504 返回统一 JSON（41301 / 50301），补验证项；转发头清理说明；GQ-04 伪造验证改为必做并补「cpolar 不追加或原样转发 XFF」的处置；`INKSTONE_PUBLIC_BASE_URL` 改为必填；局域网暴露期间的 XFF 采信提示 | 运维工程师 | — |
+| V0.3 | 2026-12-08 | T-006 运维小修（architecture.md V1.4 6.3）：Nginx 以 `X-Request-Id: $request_id` 向应用传递请求 ID，JSON 访问日志追加 `request_id` 字段；补充按 `request_id` 关联 Nginx 访问日志、应用日志与响应体的排障方法与验证项 | 运维工程师 | — |
 
 ## 1. 部署架构概览
 演示机（Windows 11 + Docker Desktop）上以 Docker Compose 运行一套环境，对外只经 cpolar 隧道暴露 Nginx（architecture.md 7.2）。
@@ -54,7 +55,7 @@ flowchart LR
 | `/assets/`、`/merchant/assets/`、`/ops/assets/` | 构建产物（文件名带哈希），缓存 1 年；HTML 一律 `Cache-Control: no-cache` |
 | `/files/pub/` | files 卷 `public/` 目录（公开图片），缓存 30 天 |
 | `/downloads/` | downloads 卷（Windows 客户端安装包，T-130 放入） |
-| `/api/v1/` | 反向代理到 app；读超时 60 秒。网关自身错误返回统一 JSON：请求体超过 110MB → HTTP 413 + `code=41301`「文件过大」（api.md 1.10）；app 不可达 / 超时（502 / 504）→ HTTP 503 + `code=50301`「服务暂不可用，请稍后重试」；`request_id` 为 Nginx 生成的 32 位十六进制串。应用自己返回的错误原样透传 |
+| `/api/v1/` | 反向代理到 app；读超时 60 秒。网关自身错误返回统一 JSON：请求体超过 110MB → HTTP 413 + `code=41301`「文件过大」（api.md 1.10）；app 不可达 / 超时（502 / 504）→ HTTP 503 + `code=50301`「服务暂不可用，请稍后重试」；`request_id` 为 Nginx 生成的 32 位十六进制串。应用自己返回的错误原样透传。向应用传 `X-Real-IP`、`X-Forwarded-Proto: https`、`X-Request-Id`（= Nginx `$request_id`，覆盖客户端同名头；应用沿用为本次请求 ID，见 8.3） |
 | `/api/v1/buyer/guide/` | 同上，关闭代理缓冲（SSE 流式输出） |
 | `/api/v1/buyer/ws`、`/api/v1/merchant/ws` | WebSocket 升级，读写超时 1 小时 |
 | `/actuator`、`/swagger-ui`、`/v3/api-docs`、`/api/` 下非 v1 路径、`/files/` 下其他目录 | 一律 404 |
@@ -178,7 +179,8 @@ docker compose -p inkstone-test --env-file deploy/.env.test -f deploy/docker-com
 | 容器健康 | `docker compose -p inkstone-demo ps` | nginx、app、mysql、redis、rabbitmq 均为 `(healthy)` |
 | 演示图片 | `docker compose -p inkstone-demo logs demo-assets` | `已安装 24 张演示图片…sha256 已按实际内容回填`，退出码 0 |
 | 三端首页 | 浏览器访问 `http://localhost:8088/`、`/merchant/`、`/ops/` 及穿透地址 | 200，页面正常 |
-| 接口 | `curl.exe -s http://localhost:8088/api/v1/<任一路径>` | 后端统一响应 JSON（含 `code`、`request_id`、`server_time`） |
+| 接口 | `curl.exe -s http://localhost:8088/api/v1/<任一路径>` | 后端统一响应 JSON（含 `code`、`request_id`、`server_time`）；`request_id` 为 32 位小写十六进制（经 Nginx 时应用沿用 Nginx 的值） |
+| 请求 ID 贯通 | 取上一步响应体的 `request_id`，按 8.3 在 Nginx 访问日志与应用日志中检索 | 两处日志各能检索到该请求，且三处 `request_id` 相同 |
 | 安全头 | `curl.exe -sI http://localhost:8088/` 或浏览器开发者工具 Network → 响应头 | 含 `Content-Security-Policy`、`X-Content-Type-Options`、`Referrer-Policy` |
 | 不暴露路径 | `curl.exe -s -o NUL -w "%{http_code}" http://localhost:8088/actuator/health`（`/swagger-ui.html`、`/v3/api-docs` 同） | 404 |
 | 公开图片 | `http://localhost:8088/files/pub/demo/p101-1.jpg` | 200 `image/jpeg` |
@@ -198,7 +200,7 @@ docker compose -p inkstone-test --env-file deploy/.env.test -f deploy/docker-com
 每个请求一行 JSON（architecture.md 6.3，PRE-10）：
 
 ```json
-{"time":"2026-12-05T11:24:33+08:00","method":"GET","uri":"/api/v1/buyer/ws","status":404,"request_time":0.010,"upstream_response_time":"0.010","body_bytes_sent":168,"client_ip":"172.19.0.1","peer_ip":"172.19.0.1","xff":"","host":"localhost","user_agent":"curl/8.21.0"}
+{"time":"2026-12-05T11:24:33+08:00","method":"GET","uri":"/api/v1/buyer/ws","status":404,"request_time":0.010,"upstream_response_time":"0.010","body_bytes_sent":168,"client_ip":"172.19.0.1","peer_ip":"172.19.0.1","xff":"","host":"localhost","user_agent":"curl/8.21.0","request_id":"5f0c3a9e2b7d41c8a1e6d0b4c9f27a13"}
 ```
 
 | 字段 | 含义 |
@@ -213,6 +215,7 @@ docker compose -p inkstone-test --env-file deploy/.env.test -f deploy/docker-com
 | `peer_ip` | 实际 TCP 对端（cpolar 本地客户端 / 本机请求均为 Docker 网关地址） |
 | `xff` | 收到的原始 `X-Forwarded-For`（GQ-04、TC-235 排障用） |
 | `host`、`user_agent` | 请求 Host 与 UA |
+| `request_id` | Nginx 生成的请求 ID（32 位小写十六进制，T-006 起）；代理到应用的请求经 `X-Request-Id` 传给应用，与应用日志、响应体 `request_id` 相同；网关生成的 41301 / 50301 响应也用此值 |
 
 提取压测期间的接口日志（architecture.md 8.1「性能统计」）：
 ```bash
@@ -221,7 +224,27 @@ docker compose -p inkstone-test logs nginx --no-log-prefix --since 2026-12-05T10
 ```
 按「方法 + 路径模板」统计 `upstream_response_time` 的 P95 由 `tests/perf` 脚本完成（测试工程师维护）。
 
-### 8.3 常见错误与处理
+### 8.3 按 request_id 关联日志
+demo / test 环境中，Nginx 对 `/api/v1/` 的代理请求以 `proxy_set_header X-Request-Id $request_id` 覆盖客户端同名头；应用 `RequestIdFilter` 收到 32 位小写十六进制的 `X-Request-Id` 时沿用它（写入 MDC 与响应 `request_id`），否则自行生成（dev 直连时为 UUID）。因此同一请求在三处的 `request_id` 相同（architecture.md 6.3）：
+
+| 位置 | 形式 |
+|---|---|
+| 响应体 | `"request_id":"<32 位十六进制>"`（用户反馈问题时请其提供，或从浏览器开发者工具中取得） |
+| Nginx 访问日志 | JSON 行中的 `"request_id":"<同一值>"` |
+| 应用日志 | 每行第 4 段方括号 `[<同一值>]`（格式：时间 级别 [线程] [request_id] [端] [账号 ID] 类 - 消息） |
+
+```bash
+# Git Bash；把 <RID> 换成响应体中的 request_id，<项目名> 为 inkstone-demo 或 inkstone-test
+docker compose -p <项目名> logs nginx --no-log-prefix | grep '"request_id":"<RID>"'
+docker compose -p <项目名> logs app --no-log-prefix | grep '<RID>'
+# 应用日志文件（超出控制台保留范围时）
+docker compose -p <项目名> exec app grep '<RID>' /app/logs/inkstone.log
+```
+- Nginx 日志中能检索到、应用日志中检索不到：请求未到达应用（网关生成的 413 / 503、静态资源或一律 404 的路径），按访问日志的 `status`、`upstream_response_time` 判断。
+- 应用日志里的 `request_id` 是 UUID 格式（含 `-`）：请求未经过 Nginx（dev 直连），或 Nginx 配置未生效（检查 `snippets/proxy-app.conf` 是否被对应 location 引用、nginx 镜像是否已重建）。
+- 测试报告或开发说明引用日志时，`client_ip`、`peer_ip`、`xff` 只保留 IP 前两段，不附 `user_agent`。
+
+### 8.4 常见错误与处理
 | 现象 | 原因 | 处理 |
 |---|---|---|
 | `up` 报 `required variable ... is missing` | env 文件缺少必填变量 | 对照 3.1 补齐 |
