@@ -3,10 +3,10 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.6 |
+| 版本 | V1.7 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
-| 依据 | 设计澄清（T-005 开发）：api.md V1.7、architecture.md V1.6；设计澄清（CR-T-004 建议 14）；设计澄清（CR-T-004）：代码评审记录 docs/05-dev/reviews/CR-T-004.md 第 1 轮、api.md V1.6；设计澄清（T-004 开发）：architecture.md V1.5；设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）：architecture.md V1.4、api.md V1.4；CHG-004 联动：PRD V1.4、architecture.md V1.3、api/guide.md V1.2、api/trade.md V1.1；原依据：概要设计 architecture.md V0.5、数据库设计 database.md V0.5、接口设计 api.md V0.4、技术评审记录 reviews/design-review-v0.4.md、变更单 CHG-002 第 4.1 节、用户 2026-11-25 选型决策 |
+| 依据 | 设计澄清（CR-T-006）：代码评审记录 docs/05-dev/reviews/CR-T-006.md、api.md V1.8、architecture.md V1.7；设计澄清（T-005 开发）：api.md V1.7、architecture.md V1.6；设计澄清（CR-T-004 建议 14）；设计澄清（CR-T-004）：代码评审记录 docs/05-dev/reviews/CR-T-004.md 第 1 轮、api.md V1.6；设计澄清（T-004 开发）：architecture.md V1.5；设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）：architecture.md V1.4、api.md V1.4；CHG-004 联动：PRD V1.4、architecture.md V1.3、api/guide.md V1.2、api/trade.md V1.1；原依据：概要设计 architecture.md V0.5、数据库设计 database.md V0.5、接口设计 api.md V0.4、技术评审记录 reviews/design-review-v0.4.md、变更单 CHG-002 第 4.1 节、用户 2026-11-25 选型决策 |
 | 更新日期 | 2026-12-08 |
 
 ## 修订记录
@@ -23,6 +23,7 @@
 | V1.4 | 2026-12-07 | 设计澄清（CR-T-004 第 1 轮待确认 1、3、4 与问题 2～4、9、12）：(1) 6-8 改写——查询金额由 `common/web` 的 `MoneyInputQueryInterceptor` 按原始字符串校验（不用格式化器，Spring 转换失败会回退 `CustomNumberEditor`），查询金额**只能用显式 `@RequestParam`** 接收，带 `@MoneyInput` 字段的类只能作 `@RequestBody`；拦截器顺序常量 `InterceptorOrders`（认证 100 → 查询金额 200），未登录带非法金额得 40101；对应 ArchUnit 规则；(2) 6-8 新增出参小数位：默认 2 位，例外字段用 `@DecimalScale(n)`（目前只有 `cost_amount`，6 位），默认规则遇到会改变数值的舍入时 HALF_UP 输出并记 ERROR，不报错；非金额小数不用 `BigDecimal`；(3) 新增 6-13「响应 DTO 的视图字段与三态」：视图外 Java `null` + `NON_NULL` 不输出、视图内可空字段 `Optional`，只经按视图 / 场景的静态工厂构造，标注 `@ViewShaped` 并由 ArchUnit 约束；(4) 新增 6-14 请求 DTO 字段一律包装类型；(5) 4.2 / 第 11 节：含完整手机号或地址的 record 必须覆盖 `toString()`；(6) 8.4 新增「以设计文档为期望的守卫测试」必须解析文档（限定 `database.md`、`api.md`、`api/*.md`），不得手抄 | 架构师 | 设计澄清（CR-T-004） |
 | V1.5 | 2026-12-07 | 设计澄清（CR-T-004 建议 14）：6-8 请求体子结构的金额约束——子结构优先写成请求类的嵌套类，需要跨请求复用时写成顶层 `XxxInput`；ArchUnit 规则 (b) 改为「从请求类出发**按字段类型可达**（含集合 / 数组元素与泛型实参）的所有项目内类型，其 `BigDecimal` 字段必须带 `@MoneyInput`」，并禁止请求中出现以金额为元素的容器（`List<BigDecimal>` 等）；规则 (d) 同步覆盖可达子结构；第 2 节 DTO 命名补 `Input`；规则改造归属 T-014（首个带金额请求体的后端任务） | 架构师 | 设计澄清（CR-T-004 建议 14） |
 | V1.6 | 2026-12-08 | 设计澄清（T-005 开发）：(1) 3.2 新增 `packages/admin-ui`（商家后台与运营后台共用的 Element Plus 组件与后台布局，含码点计数的字数限制输入组件），写明 shared / admin-ui / 各应用 components 的放置规则；(2) 3.2 新增「前端请求约定」：`Idempotency-Key` 只由调用方显式传入、非统一结构响应按 50301 + `is_network_error`、写操作不自动重试（api.md V1.7 1.4、1.8）；(3) 6-1 补后端 `Idempotency-Key` 只在 5 个声明接口读取与校验、其他接口忽略，不得用全局过滤器 / 拦截器校验；(4) 第 10 节前端依赖中 dayjs 改为可选——shared 的北京时间格式化用原生 `Date` + 固定 +8 实现，应用层确有需要时再引入（CR-T-005 建议） | 架构师 | 设计澄清（T-005 开发） |
+| V1.7 | 2026-12-08 | 设计澄清（CR-T-006）：(1) 6-1 新增幂等执行的有效期与失败处理——「处理中」占位 60 秒、首次结果 10 分钟（只在占位仍存在时写入），业务成功后结果序列化或写入失败时尽力删除占位，并列出必测场景（api.md V1.8 1.8）；(2) 7.2 第 5 条补「周期性重试与探测失败不记 WARN / ERROR」，新增第 7 条 Pub/Sub 订阅登记与恢复（先静默探测再登记、监听容器指数退避 5→60 秒不限次数、不得调低第三方日志级别，architecture.md V1.7 3.9.4）；(3) 第 11 节补：测试辅助令牌只读 `inkstone.test-support.token`，判定只有一份 | 架构师 | 设计澄清（CR-T-006） |
 
 ---
 
@@ -227,6 +228,7 @@ throw BizException.invalidField("reason", "REQUIRED", "请选择售后原因"); 
 ## 6. 接口实现
 1. **校验顺序**（R2，api.md 1.9）：认证与端 → 参数格式与枚举白名单 → 归属 → 状态与业务规则（按分册列出的顺序）→ 幂等 → 外部调用 → 写入与副作用。`Idempotency-Key` 占位不是副作用，**可以前置**到归属校验之后、业务校验之前（TL-B09），业务校验失败时删除占位。归属校验先无锁查询，通过后再按全局加锁顺序加锁复核。
    - **`Idempotency-Key` 的接收范围**（V1.6，api.md V1.7 1.8）：只在 API-148 / 231 / 237 / 271 / 303 的处理中读取与校验该头（经 `common/redis` 的 `IdempotencyStore`，T-006）；其他接口忽略该头——不读取、不校验、不占位、不返回 40001。**禁止**用全局过滤器 / 拦截器对所有写操作校验或占位该头；使用方式（显式 `@RequestHeader` 或方法级注解）由 T-006 定，但必须只作用于上述接口。
+   - **有效期与失败处理**（V1.7，api.md V1.8 1.8，CR-T-006 问题 6）：`IdempotencyStore` 的「处理中」占位 **60 秒**、首次结果 **10 分钟**（两个常量，不再共用一个 `TTL`）；`complete` 只在占位仍存在时写入。`IdempotentExecutor` 在业务成功之后：结果**序列化放进 `try`**，失败时先 `release` 再抛出（→ 50000）；`complete` 抛出异常时尽力 `release` 并吞掉异常、照常返回业务结果（`release` 也失败只记 WARN，由 60 秒过期兜底）。必测：序列化失败 → 占位被删除；`complete` 失败 → 返回业务结果且占位被删除；占位 TTL ≤ 60 秒、结果 TTL ≤ 600 秒（集成测试读 Redis TTL）。
    - 例 1（REQ-029，CHG-002 要点 2-3）：买家取消订单时，取消原因校验必须在加锁、向支付通道确认、关闭支付单、释放库存之前完成；原因无效返回 18001。
    - 例 2（REQ-034，CHG-002 要点 1-3）：售后原因校验排在凭证、金额、件数校验之前；原因不在可选范围时「先按订单状态分支」：待发货 → 21002，已发货 / 已完成的孤品 → 21001。
 2. **枚举白名单**（R1）：枚举入参用 `String` 接收后由 `XxxEnum.fromCode()` 严格转换（未知值抛参数错误），或在 service 用明确的允许集合校验（如买家取消原因只允许 `BUYER_NOT_WANTED` / `BUYER_WRONG_INFO` / `BUYER_OTHER`）；不要依赖 Jackson 对未知值的默认行为。
@@ -283,8 +285,9 @@ throw BizException.invalidField("reason", "REQUIRED", "请选择售后原因"); 
 2. **每个键都设过期时间**；键名用 `RedisKeys` 常量生成，格式 `ink:{env}:{模块}:{用途}:{标识}`。
 3. **原子性用 Lua 脚本**（滑动窗口限流、幂等占位）；禁止 `KEYS`；不在业务请求路径上用 `SCAN` 大范围遍历。
 4. **不用 Redis 分布式锁**保护业务一致性；并发控制只用数据库（第 5 节）。
-5. **每项能力都要有降级实现**：`common/redis` 中的接口（`RateLimiter`、`IdempotencyStore`、`BizNoGenerator`、`PresenceRegistry`、`PushBroadcaster`、`SessionCache` 等）各有 Redis 实现与进程内实现；连接失败时自动切换并记录 WARN。新增 Redis 用法必须同时提供降级实现与对应测试。
+5. **每项能力都要有降级实现**：`common/redis` 中的接口（`RateLimiter`、`IdempotencyStore`、`BizNoGenerator`、`PresenceRegistry`、`PushBroadcaster`、`SessionCache` 等）各有 Redis 实现与进程内实现；连接失败时自动切换并记录 WARN。新增 Redis 用法必须同时提供降级实现与对应测试。同一次故障只在进入降级时记 1 条 WARN、恢复时记 1 条 INFO；周期性重试与探测失败不记 WARN / ERROR（至多 DEBUG，architecture.md 6.3）。
 6. **缓存一致性**：先写数据库，事务提交后删除缓存键（不在事务中写缓存）；读缓存未命中时查库回填。
+7. **Pub/Sub 订阅**（V1.7，architecture.md 3.9.4，CR-T-006 问题 1 / 15）：订阅先登记本地分发器，再由后台线程登记到 `RedisMessageListenerContainer`；待登记频道每次重试**先静默探测**（`PING`，失败只记 DEBUG），探测失败不调用 `addMessageListener`；容器 `setRecoveryBackoff` 设为指数退避（初始 5 秒、倍数 2、最大间隔 60 秒、不限次数与总时长）。**禁止**调低 `org.springframework.data.redis` 相关 logger 的级别或用过滤器丢弃其日志。必测：探测失败期间不调用 `addMessageListener`（单元测试，替身计数）；容器退避序列为 5、10、20、40、60、60… 且永不返回 `STOP`；Redis 恢复后经 Redis 发布的消息只收到一次（已有 PushRecoveryIT）。
 
 ### 7.3 消息与事件规范（RabbitMQ）
 1. **发布只经事务外发表**：在业务事务内调用 `EventPublisher.publish(eventType, aggregateType, aggregateId, payload)`；不得在业务代码中直接发送 RabbitMQ 消息。事务回滚则事件不存在。
@@ -388,7 +391,7 @@ throw BizException.invalidField("reason", "REQUIRED", "请选择售后原因"); 
 - [ ] 导购：外部文本只进数据块；没有写操作能力；不输出系统提示；订单数据只按登录买家查询
 - [ ] 前端不使用 `v-html` 渲染任何商家、买家或模型产生的内容（商品描述按结构化块渲染）
 - [ ] Electron：`contextIsolation: true`、`nodeIntegration: false`、`sandbox: true`；预加载只暴露白名单 API；主窗口只允许导航到本站域名；`shell.openExternal` 只接受 http / https 链接
-- [ ] 测试辅助接口只在 `test` profile 注册
+- [ ] 测试辅助接口只在 `test` profile 注册；令牌只读配置项 `inkstone.test-support.token`（← `INKSTONE_TEST_SUPPORT_TOKEN`，只写在 `application-test.yml`），拦截器、`X-Test-Client-IP` 与通用限流豁免共用同一个常量时间比较的判定，不另读环境变量（api/system.md 第 1 节）
 - [ ] Redis、RabbitMQ 启用密码认证，按环境隔离（虚拟主机 / 键前缀）；演示 / 测试环境不把 MySQL、Redis、RabbitMQ 端口映射到本机，RabbitMQ 管理界面只绑定 127.0.0.1
 - [ ] 消息载荷与 Redis 中不存放密码、令牌、完整手机号与地址
 - [ ] 对外只经 cpolar 隧道暴露 Nginx；允许来源（`Origin`）按 profile 配置：test / demo 只含 `INKSTONE_PUBLIC_BASE_URL` 与本机 `localhost:8088`，dev 只含 `localhost:5173～5175` 与 `localhost:8080`（architecture.md 6.1、api.md 1.3）；应用只信任 Nginx 设置的 `X-Real-IP`、`X-Forwarded-Proto`、`X-Request-Id`

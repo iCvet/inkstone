@@ -3,10 +3,10 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.6 |
+| 版本 | V1.7 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
-| 依据 | PRD V1.4（含 CHG-001～CHG-004）、交互说明 V1.1（ux-spec.md 总册）、需求访谈记录、变更单 CHG-002 第 4 节、用户 2026-11-25 选型决策、用户 2026-11-26 对 Q-10～Q-13 的决策、P3 第二部分各包（database.md、api/ 15 个分册）与用户 2026-11-26 决策、技术评审记录 reviews/design-review-v0.4.md 与用户 2026-11-27 决策、设计澄清 PRE-10（test-cases.md 9.2 B 类、tasks.md R-11）、设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）、设计澄清（T-004 开发）、设计澄清（T-005 开发） |
+| 依据 | PRD V1.4（含 CHG-001～CHG-004）、交互说明 V1.1（ux-spec.md 总册）、需求访谈记录、变更单 CHG-002 第 4 节、用户 2026-11-25 选型决策、用户 2026-11-26 对 Q-10～Q-13 的决策、P3 第二部分各包（database.md、api/ 15 个分册）与用户 2026-11-26 决策、技术评审记录 reviews/design-review-v0.4.md 与用户 2026-11-27 决策、设计澄清 PRE-10（test-cases.md 9.2 B 类、tasks.md R-11）、设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）、设计澄清（T-004 开发）、设计澄清（T-005 开发）、设计澄清（CR-T-006） |
 | 更新日期 | 2026-12-08 |
 
 > 本文是 P3 第一部分（总体设计）的产出：技术选型、概要设计、外部能力适配、Redis 与消息队列职责、定时任务、非功能设计、部署、本地开发约定、ADR、需求覆盖和第二部分分包方案。数据库物理表结构见 `database.md`（第二部分补充），接口详情见 `api.md` 及 `api/*.md`（第二部分补充）。三份文档中的表名、枚举编码、事件类型、错误码段和接口编号段以本次定下的框架为准。
@@ -26,6 +26,7 @@
 | V1.4 | 2026-12-05 | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07；**不改模块划分、依赖方向、表与接口数量**）：(1) 2.1 Flyway 版本列更正为随 Boot（12.4.0），RabbitMQ / Redis 行改为已锁定标签，新增 2.1.1 已锁定版本表；运行时行备注重新生成锁文件需 npm ≥ 11.21；反向代理行去掉 `/ws`；(2) 3.1、第 4 节、8.1 统一 WebSocket 只在 `/api/v1/{端}/ws`，Vite 不再代理 `/ws`，登记 `INKSTONE_DEV_PROXY_TARGET`；(3) 3.2 / 3.3 / 3.5 自动确认暂停 / 恢复由 trade 的 `TradeOrderService.pauseAutoConfirm / resumeAutoConfirm` 承担、aftersale 直接调用（RISK-07 ①，tasks.md R-16）；(4) 3.4 文件存储根目录定名 `inkstone.storage.root` ← `INKSTONE_FILE_ROOT`，dev 由应用输出 `/files/pub/**`；(5) 6.1 Cookie Path 表述更正、`Origin` 校验口径与按 profile 的允许清单（含 dev 5173～5175）、`/healthz` 与转发头、GQ-04 验证结论（取得真实 IP，兜底不需要）；(6) 6.3 访问日志附加字段与 `request_id` 贯通（`X-Request-Id`）；(7) 6.4 网关生成的 41301 / 50301 与结构化 data 引用；(8) 6.5 环境变量全量清单与 dev 缺省口令约定；(9) 7.2 / 7.3 / 8.1 演示环境启动前先构建、健康检查与镜像标签；(10) 13.5 GQ-04 行、新增 13.11 登记 | 架构师 | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07） |
 | V1.5 | 2026-12-07 | 设计澄清（T-004 开发；**不改模块划分与依赖方向，ArchUnit 规则不变**，不改表与接口）：商品类目枚举 `ProductCategory` 由 product 下移到 `common/dict`——shop（入驻申请主营类目 `main_categories`）位于 product 下层，不能引用 product 的枚举；3.2 新增「跨模块共用的固定枚举」规则，3.3 common 行补职责，第 4 节目录补 `common/dict/`，新增 13.12 登记 | 架构师 | 设计澄清（T-004 开发） |
 | V1.6 | 2026-12-08 | 设计澄清（T-005 开发；**后端模块划分、依赖方向、表与接口数量不变**）：(1) 前端新增共享包 `packages/admin-ui`（商家后台与运营后台共用的 Element Plus 组件、后台布局、码点计数的字数限制输入组件），3.3 模块表与第 4 节目录结构补登，由 T-025 建立；(2) 风险表「长度按码点计」行的缓解措施更正；(3) 新增 13.13 登记本次 4 项结论（非统一结构响应、`Idempotency-Key` 发送范围、17004 `invalid_reason` 可空、后台公共组件包） | 架构师 | 设计澄清（T-005 开发） |
+| V1.7 | 2026-12-08 | 设计澄清（CR-T-006；**模块划分、依赖方向、表与接口数量不变**）：(1) 3.8、3.9.1、3.9.4 幂等键有效期拆分为「处理中」占位 60 秒 / 首次结果 10 分钟（api.md V1.8 1.8）；(2) 3.9.4 新增 Pub/Sub 订阅的登记与恢复口径（待登记频道先静默探测再登记；监听容器恢复改为指数退避 5 秒起、上限 60 秒、不限次数；不得调低容器日志级别）；6.3 写明基础设施故障期间的日志量口径与第三方容器恢复日志的例外（CR-T-006 问题 15）；(3) 6.5 新增「技术配置属性」表，补登 T-006 的 `inkstone.rate-limit.general.ip-per-minute`、`inkstone.redis.fallback.retry-interval`、`inkstone.redis.fallback.instance-count`、`inkstone.test-support.token`；(4) 6.6 写明带有效令牌的测试辅助接口不受通用 IP 限流（api.md V1.8 1.14，T-131 实现）；(5) 新增 13.14 登记 | 架构师 | 设计澄清（CR-T-006） |
 
 ---
 
@@ -421,7 +422,7 @@ notes: "否定语境中的「升值」允许（CHG-002 附带决策 1）"
 | 支付通知重复 / 晚到 / 金额不一致 | **支付结果统一处理**：验签 → 无锁读支付单与 `pay_payment_order` 取订单 ID → 按 ID 升序锁订单 → 锁支付单 → 查重（已有同「渠道 + 渠道交易号」即重复，不落库）→ 判定 → 插入通知行；不满足即生成异常款项退回单（TL-A01、TL-A04；database.md 4.37） | REQ-028 规则 4、6～8 |
 | 审核 / 结算 / 售后处理并发 | 条件更新 `WHERE 状态=原状态`，影响 0 行返回「已被处理」类错误码 | REQ-012、035、037、040 |
 | 手动确认与自动确认并发 | 同一方法 `TradeOrderService.completeReceipt` 的条件更新 + 结算记录「订单 ID」唯一约束；截止时刻起的手动确认在锁内按「系统自动确认」完成，结果与先后顺序无关（CHG-004） | REQ-033（AC5）、REQ-036 |
-| 双击 / 网络重试 | `Idempotency-Key` 存 Redis（10 分钟）；业务唯一约束兜底（api.md 1.8） | REQ-010、REQ-034 等 |
+| 双击 / 网络重试 | `Idempotency-Key` 存 Redis（「处理中」占位 60 秒、首次结果 10 分钟）；业务唯一约束兜底（api.md 1.8） | REQ-010、REQ-034 等 |
 | 事件重复投递 | 至少一次投递；每个消费者按业务唯一键或条件更新实现幂等（3.9.2） | ADR-015 |
 | 外部调用与事务 | 外部调用（通道、大模型、RabbitMQ 发布）不放在持有行锁的事务内 | NFR-002 |
 - **不使用 Redis 分布式锁替代数据库行锁**：一致性只由数据库事务、行锁、条件更新和唯一约束保证；Redis 只做加速与限流。
@@ -442,7 +443,7 @@ notes: "否定语境中的「升值」允许（CHG-002 附带决策 1）"
 | 业务参数、字典 | Redis 缓存（修改时删除）；行政区划等静态字典用进程内缓存 | 参数修改立即对新计时生效 | 直接查库 |
 | 导购三级限流（P-12）、通用 IP 限流 | Redis（Lua 原子滑动窗口） | 多实例共享计数 | 降级为进程内计数（多实例时每实例各自计数，门限按实例数折算，配置项） |
 | 导购月度费用（P-18） | 数据库（`gd_llm_call`）为准，汇总结果 Redis 缓存 60 秒 | 预算判断最多滞后 60 秒 | 进程内缓存 60 秒 |
-| 幂等键（`Idempotency-Key`） | Redis（`SET NX`，10 分钟） | 同键返回首次结果；处理中返回 40902 | 跳过幂等键检查，由业务唯一约束 / 条件更新兜底 |
+| 幂等键（`Idempotency-Key`） | Redis（`SET NX`；「处理中」占位 60 秒，首次结果 10 分钟） | 同键返回首次结果；处理中返回 40902 | 跳过幂等键检查，由业务唯一约束 / 条件更新兜底 |
 | 业务编号发号 | Redis `INCR`（按「前缀 + 秒」，5 秒过期） | 多实例不重号 | 进程内计数 + 唯一约束冲突重试 |
 | 商家在线状态 | Redis（连接登记，60 秒过期） | 3.7 | 进程内登记（单实例无损失） |
 | WebSocket 跨实例推送 | Redis Pub/Sub | 最多一次 | 只投本实例连接 |
@@ -477,10 +478,14 @@ notes: "否定语境中的「升值」允许（CHG-002 附带决策 1）"
 - 消费者手动确认：处理事务提交后再 `ack`；抛异常则 `nack` 重新投递，超过次数进死信。
 
 #### 3.9.4 Redis 使用规范
-- 键名：`ink:{env}:{模块}:{用途}:{标识}`，如 `ink:demo:guide:rl:user:123`、`ink:demo:idem:buyer:123:{key}`、`ink:demo:bizno:SH:20261125093000`。**所有键必须设置过期时间**（会话缓存 60 秒、幂等键 10 分钟、发号 5 秒、限流窗口 60 秒、在线状态 60 秒）。
+- 键名：`ink:{env}:{模块}:{用途}:{标识}`，如 `ink:demo:guide:rl:user:123`、`ink:demo:idem:buyer:123:{key}`、`ink:demo:bizno:SH:20261125093000`。**所有键必须设置过期时间**（会话缓存 60 秒、幂等键「处理中」占位 60 秒 / 首次结果 10 分钟（api.md 1.8）、发号 5 秒、限流窗口 60 秒、在线状态 60 秒）。
 - 原子操作用 Lua 脚本；禁止 `KEYS`、大范围 `SCAN` 用于业务路径。
 - 不开启持久化（AOF / RDB 关闭），`maxmemory 256mb` + `allkeys-lru`：Redis 重启只丢失可重建的数据。
-- 每个 Redis 能力都在 `common/redis` 中有一个接口和两个实现（Redis 实现、进程内降级实现），Redis 连接失败时自动切到降级实现并记录 WARN，恢复后切回。
+- 每个 Redis 能力都在 `common/redis` 中有一个接口和两个实现（Redis 实现、进程内降级实现），Redis 连接失败时自动切到降级实现并记录 WARN，恢复后切回。降级后每隔 `inkstone.redis.fallback.retry-interval`（5 秒）放一次请求试探 Redis，成功即切回（技术配置见 6.5）。
+- **Pub/Sub 订阅的登记与恢复**（V1.7，CR-T-006 问题 1 / 15）：订阅（`PushBroadcaster.subscribe`）先登记到本地分发器立即生效，再由后台线程把频道登记到 `RedisMessageListenerContainer`；Redis 恢复后本实例必须重新收到经 Redis 发布的消息。日志口径：
+  1. **待登记频道**：每次重试**先静默探测** Redis（经同一连接工厂 `PING`，沿用 2 秒命令超时；失败只记 DEBUG），探测失败**不调用** `addMessageListener`，按 `retry-interval` 再试；探测成功才登记（探测与登记之间恰好又断开时，容器记一次 ERROR，可以接受）。应用自己只在首次失败记 1 条 WARN、恢复时记 1 条 INFO。不以 `RedisFailover.isDown()` 作为登记条件——没有请求经过故障切换时它不会刷新，恢复后可能迟迟不登记。
+  2. **已建立的订阅在 Redis 中断后**由容器自身恢复：容器配置 `setRecoveryBackoff(...)` 为**指数退避，初始 5 秒、倍数 2、最大间隔 60 秒、不限次数与总时长**（退避一旦停止，本实例将永久收不到推送，与问题 1 同类）。
+  3. **不得**调低 `RedisMessageListenerContainer`（或 `org.springframework.data.redis` 包）的日志级别，也不得用日志过滤器丢弃它的消息——它的真实错误同样走这个 logger。容器在恢复过程中每次失败记录的 ERROR 属第三方行为，按上条退避后稳定在每分钟至多 1 次，作为 6.3「Redis 故障记 WARN」的登记例外。
 
 ---
 
@@ -832,6 +837,7 @@ sequenceDiagram
 ### 6.3 日志与监控
 - 后端日志（Logback）：控制台 + 滚动文件（按天，保留 30 天）；每行带 `request_id`、端、账号 ID；消费者日志带 `event_id`。
 - 级别：ERROR 未预期异常、外部调用最终失败、消息进入死信；WARN 越权尝试、验签失败、限流触发、Redis / MQ 连接失败并切换降级；INFO 关键状态变更、外部调用摘要、扫描批次结果、事件投递积压摘要；DEBUG 仅开发环境。
+  - **基础设施故障期间的日志量**（V1.7，CR-T-006 问题 15）：Redis / MQ 持续不可用时，应用代码对同一故障只在进入降级时记 1 条 WARN、恢复时记 1 条 INFO，周期性重试与探测失败不记 WARN / ERROR（至多 DEBUG）。第三方组件自身的恢复日志不改级别、不过滤，而是用退避把频率压到每分钟至多 1 次（Redis 监听容器见 3.9.4；RabbitMQ 连接恢复由引入 RabbitMQ 消费的任务按同一口径配置）。
 - 审计：关键操作写 `sys_operation_log`（NFR-014），在对象详情页展示。
 - **Nginx 访问日志**（PRE-10，NFR-002 数据来源）：`log_format` 使用 JSON 行（`escape=json`），字段 `time`（`$time_iso8601`）、`method`、`uri`（`$uri`，不含查询串）、`status`、`request_time`、`upstream_response_time`、`body_bytes_sent`、`client_ip`（`$remote_addr`，即经 real_ip 处理后的地址）；输出到容器标准输出（`docker compose logs nginx` 查看，Docker 日志按 `max-size: 20m`、`max-file: 5` 轮转）。
   - **附加字段**（V1.4 登记，T-003 已实现前 4 个；只增不减，前 8 个字段名与取值不变，`tests/perf` 解析不受影响）：`peer_ip`（`$realip_remote_addr`，实际 TCP 对端：cpolar 本地客户端或 Docker 网关）、`xff`（收到的原始 `X-Forwarded-For`）、`host`（`$host`）、`user_agent`（`$http_user_agent`）——用于真实 IP 与伪造验证排障（GQ-04、TC-235）；**`request_id`（`$request_id`，32 位十六进制，V1.4 新增）**。`xff`、`user_agent` 属个人信息范畴：只存在于 Docker 日志（随 20MB × 5 轮转自然淘汰），不导出、不入库、不随备份保存；测试报告引用时按 CR-T-003 补录的方式只保留 IP 前两段。
@@ -884,6 +890,17 @@ sequenceDiagram
   | `INKSTONE_IT_DB_URL` | 集成测试改用本机库时的 JDBC 地址（8.2，配合 `-Dinkstone.it.db=local`） | 缺省本机 3306 `inkstone_test` | — |
   | `INKSTONE_DEV_PROXY_TARGET` | 前端 Vite 开发代理目标（只在 Node 侧读取，不进入构建产物） | `http://localhost:8080` | — |
 
+- **技术配置属性**（V1.7 登记，设计澄清（CR-T-006）；`application*.yml` 中 `inkstone.*` 下的技术配置。新增属性须登记到本表并在代码 Javadoc 写明，走设计澄清；P-10～P-18 等技术配置在实现对应任务时补登）：
+
+  | 属性 | 缺省 | 来源 / 覆盖方式 | 用途 | 引入任务 |
+  |---|---|---|---|---|
+  | `inkstone.rate-limit.general.ip-per-minute` | `600` | `application.yml`；test 保持 600（TC-235），运行时由 API-406 覆盖（只在 test） | 通用 IP 限流每 IP 每分钟上限（api.md 1.14，42901）；须 ≥ 1，启动时校验 | T-006（覆盖入口 T-131） |
+  | `inkstone.redis.fallback.retry-interval` | `5s` | `application.yml` | Redis 降级后多久再试一次（3.9.4）；同时是待登记 Pub/Sub 频道的重试间隔 | T-006 |
+  | `inkstone.redis.fallback.instance-count` | `1` | `application.yml`；水平扩展时改为实例数 | Redis 不可用时进程内限流门限按 `ceil(门限 / 实例数)` 折算（3.9.1、api.md 1.14；通用限流与导购三级限流共用） | T-006 |
+  | `inkstone.test-support.token` | 空（= 一律无效） | **只写在 `application-test.yml`**，← 环境变量 `INKSTONE_TEST_SUPPORT_TOKEN`；非 test profile 即使配置也无效 | 测试辅助令牌（6.6）：测试辅助拦截器、`X-Test-Client-IP`、通用限流豁免**共用这一个属性与同一判定**，不另读环境变量 | T-006（拦截器 T-009 / T-131） |
+  | `inkstone.storage.root` | dev `./data/files` | ← `INKSTONE_FILE_ROOT`（见上表） | 文件存储根目录（3.4） | T-010 |
+  | `inkstone.security.allowed-origins` | 按 profile 组成 | 不经环境变量逐项配置（6.1） | `Origin` 校验允许清单 | T-011 |
+
 - **dev 缺省口令的约定**（V1.4 定稿，CR-T-001）：`application-dev.yml`、`backend/pom.xml` 的 dev profile（Flyway 插件）、`deploy/docker-compose.dev.yml` **允许**为本机开发依赖容器写缺省口令（当前为 `inkstone_dev` / `inkstone_dev_root`），条件同时满足：① 只出现在 dev 专用文件；② 对应容器端口只绑定 `127.0.0.1`；③ 可被同名环境变量或 `application-local.yml` 覆盖；④ test / demo 配置**不得**有任何口令缺省值（缺失即启动失败，Compose 用 `:?`）。种子账号密码与 API Key 不属于此例外，dev 也不设缺省。coding-standards.md 第 11 节据此登记例外。
 
 ### 6.6 可测试性
@@ -892,7 +909,7 @@ sequenceDiagram
 - **外部能力替身**：模拟支付可控制成功 / 失败 / 晚到 / 重复 / 金额不一致 / 下单不可用；模拟退款可配置失败（仅 `test`）；`FakeChatModel`；模拟短信可配置发送失败（仅 `test`，API-405）。支付宝沙箱无法构造的故障由模拟渠道代表（api/payment.md 7.1）。
 - **基础设施降级可测**：Redis 与事件发布的降级实现可在集成测试中强制启用；集成测试覆盖「Redis 停止时登录与下单正常」「RabbitMQ 停止时业务提交成功、恢复后事件补投」。
 - **测试数据**：测试数据工厂；`tests/` 使用 `db/seed/demo` 种子 + 测试前置接口；ux-spec 6.13 作为演示种子来源。
-- **测试辅助接口**：仅 `test` profile 注册 `/api/v1/test-support/**`；全部接口统一校验请求头 `X-Test-Support-Token` = 环境变量 `INKSTONE_TEST_SUPPORT_TOKEN`，缺失或不符返回 **HTTP 404 无响应体**（经穿透公网可达，不能暴露存在性，TL-B03）。重置（API-397）步骤见 database.md 8.1。共 10 个：API-397 重置为种子数据（可带 `clock_at` 与 test 专用夹具 `fixtures`）、API-398 运行时覆盖参数、API-399 导购故障注入、API-400 导购限流与预算调整、API-401 注入支付通知、API-402 模拟支付通道行为开关、API-403 模拟物流行为开关、API-404 可推进时钟、API-405 模拟短信行为开关、API-406 通用 IP 限流临时调整（api/system.md；API-404～406 由设计澄清 PRE-10 新增，结论汇总见 system.md 第 7 节）；API-407～409 保留。另有测试请求头 `X-Test-Client-IP`（6.1）。
+- **测试辅助接口**：仅 `test` profile 注册 `/api/v1/test-support/**`；全部接口统一校验请求头 `X-Test-Support-Token` = 环境变量 `INKSTONE_TEST_SUPPORT_TOKEN`，缺失或不符返回 **HTTP 404 无响应体**（经穿透公网可达，不能暴露存在性，TL-B03）。重置（API-397）步骤见 database.md 8.1。共 10 个：API-397 重置为种子数据（可带 `clock_at` 与 test 专用夹具 `fixtures`）、API-398 运行时覆盖参数、API-399 导购故障注入、API-400 导购限流与预算调整、API-401 注入支付通知、API-402 模拟支付通道行为开关、API-403 模拟物流行为开关、API-404 可推进时钟、API-405 模拟短信行为开关、API-406 通用 IP 限流临时调整（api/system.md；API-404～406 由设计澄清 PRE-10 新增，结论汇总见 system.md 第 7 节）；API-407～409 保留。另有测试请求头 `X-Test-Client-IP`（6.1）。带有效令牌的 `/api/v1/test-support/**` 请求**不受通用 IP 限流**（V1.7，api.md V1.8 1.14、api/system.md V1.5 第 1 节，T-131 实现），测试机流量超限时仍能调用 API-406 / API-397。
 
 ### 6.7 非功能需求对照
 | NFR | 设计落点 |
@@ -1362,3 +1379,11 @@ flowchart LR
 | `Idempotency-Key` 的发送范围 | 方案 (a)：只对 API-148 / 231 / 237 / 271 / 303 发送，由调用方显式传入，shared 不自动生成；网络失败或 40902 后的再次提交沿用同一个键。后端只在这 5 个接口读取与校验，其他接口忽略该头，不得全局校验（T-006 实现时遵守；现有 `GlobalExceptionHandler` 不涉及该头） | api.md 1.8；coding-standards.md 3.2、6-1 |
 | 17004 `invalid_reason` 类型 | 「string 枚举 \| null」，`state = LOCKED` 时为 `null`（以 trade.md 4.6 为准） | api.md 2.5 |
 | 后台公共 UI 组件放置（CR-T-002 建议 5） | 新增 `packages/admin-ui`，merchant / ops 共用；由 T-025 建立（含后台布局、页面不存在页、基础样式、字数限制输入组件），T-028 直接引用；buyer 不引用 | 3.3、第 4 节；coding-standards.md 3.2 |
+
+### 13.14 设计澄清登记（2026-12-08，CR-T-006）
+| 事项 | 结论 | 落实 |
+|---|---|---|
+| 待确认 1：测试辅助接口是否豁免通用 IP 限流 | **采纳**。test profile 下、路径 `/api/v1/test-support/**`、带有效 `X-Test-Support-Token` 的请求不计入且不受通用 IP 限流；其余（令牌无效、非 test profile、带令牌的业务接口）照常计数。令牌判定与 `ClientIpResolver` 共用一份 | api.md 1.14、api/system.md 第 1 节、6.6；实现归 T-131 |
+| 待确认 2 / 问题 6：「处理中」占位与首次结果的有效期 | **分开**：占位 60 秒（= Nginx 读超时，覆盖最慢的 API-231），首次结果 10 分钟（只在占位仍存在时写入）；业务成功但结果写不进去时尽力删除占位，删不掉由 60 秒兜底，之后按 Redis 不可用同口径由业务约束兜底 | api.md 1.8、trade.md 1.2.1、3.8、3.9.1、3.9.4；coding-standards.md 6-1；实现为 T-006 的后续修复 |
+| 待确认 3：技术配置属性登记 | 4 个属性名与 `application.yml` / `application-test.yml` 核对一致，登记到 6.5「技术配置属性」表（另补 `inkstone.storage.root`、`inkstone.security.allowed-origins` 的索引行） | 6.5 |
+| 问题 15：Redis 长时间宕机时监听容器 ERROR 刷屏 | 待登记频道先静默探测再登记（探测失败不调用容器）；容器恢复改为指数退避 5→60 秒、不限次数；不得调低容器日志级别或过滤；容器恢复期 ERROR 作为 6.3 的登记例外 | 3.9.4、6.3；coding-standards.md 7.2；实现为 T-006 的后续修复（可与问题 6、16、18 同批） |
