@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.inkstone.common.error.BizException;
 import com.inkstone.common.error.ErrorCode;
 import com.inkstone.support.MutableClock;
+import com.jayway.jsonpath.JsonPath;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -18,6 +19,7 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -57,6 +59,28 @@ class ApiResponseWebMvcTest {
                 .andReturn();
 
         assertThat(result.getResponse().getContentAsString()).contains("\"buyer_remark\":null");
+    }
+
+    @Test
+    @DisplayName("architecture.md 6.3 沿用 Nginx 的 X-Request-Id：响应 request_id 与处理请求时日志上下文（MDC）中的相同")
+    void responseRequestIdEqualsNginxIdAndMdc() throws Exception {
+        String nginxId = "0123456789abcdef0123456789abcdef";
+
+        mockMvc.perform(get("/test/mdc").header(RequestIdFilter.HEADER, nginxId))
+                .andExpect(jsonPath("$.request_id").value(nginxId))
+                .andExpect(jsonPath("$.data.request_id").value(nginxId));
+    }
+
+    @Test
+    @DisplayName("architecture.md 6.3 X-Request-Id 格式不符时响应 request_id 为新生成的 UUID，且与 MDC 中的相同")
+    void responseRequestIdIsGeneratedForInvalidHeader() throws Exception {
+        MvcResult result = mockMvc.perform(get("/test/mdc").header(RequestIdFilter.HEADER, "forged\nline"))
+                .andExpect(jsonPath("$.request_id").value(matchesPattern(UUID_PATTERN)))
+                .andReturn();
+
+        String body = result.getResponse().getContentAsString();
+        String requestId = JsonPath.read(body, "$.request_id");
+        assertThat((String) JsonPath.read(body, "$.data.request_id")).isEqualTo(requestId);
     }
 
     @Test
@@ -150,6 +174,8 @@ class ApiResponseWebMvcTest {
                 .doesNotContain("IllegalStateException");
     }
 
+    record MdcView(String requestId) {}
+
     record SampleView(String orderNo, String buyerRemark, OffsetDateTime paidAt) {}
 
     record SampleRequest(
@@ -161,6 +187,11 @@ class ApiResponseWebMvcTest {
         @GetMapping("/test/ok")
         SampleView ok() {
             return new SampleView("2026112114350101", null, OffsetDateTime.parse("2026-11-21T06:35:12.789Z"));
+        }
+
+        @GetMapping("/test/mdc")
+        MdcView mdc() {
+            return new MdcView(MDC.get(RequestContext.MDC_REQUEST_ID));
         }
 
         @GetMapping("/test/biz")
