@@ -1,6 +1,7 @@
 package com.inkstone.common.money;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
 import org.junit.jupiter.api.DisplayName;
@@ -35,5 +36,15 @@ class MoneyTest {
         assertThat(Money.commission(new BigDecimal(base), new BigDecimal(rate))).isEqualTo(new BigDecimal(commission));
         assertThat(Money.afterCommission(new BigDecimal(base), new BigDecimal(rate)))
                 .isEqualTo(new BigDecimal(net));
+    }
+
+    @Test
+    @DisplayName("应得的结算基数最多 2 位小数，超出时给出明确的参数错误（CR-T-006 建议 11）")
+    void afterCommissionRejectsMoreThanTwoDecimals() {
+        assertThatThrownBy(() -> Money.afterCommission(new BigDecimal("333.335"), new BigDecimal("5.00")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("at most 2 decimal places");
+        assertThat(Money.afterCommission(new BigDecimal("333.3300"), new BigDecimal("5.00")))
+                .isEqualTo(new BigDecimal("316.66"));
     }
 }

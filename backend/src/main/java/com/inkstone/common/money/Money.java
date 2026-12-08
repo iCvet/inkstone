@@ -29,8 +29,17 @@ public final class Money {
         return base.multiply(ratePercent).divide(HUNDRED, SCALE, RoundingMode.HALF_UP);
     }
 
-    /** 商家应得 = 结算基数 − 佣金（REQ-036 规则 3：333.33、5% → 316.66），2 位小数。 */
+    /**
+     * 商家应得 = 结算基数 − 佣金（REQ-036 规则 3：333.33、5% → 316.66），2 位小数。
+     *
+     * @param base 结算基数（元），最多 2 位小数（金额入参已按 api.md 1.7 校验）
+     * @throws IllegalArgumentException {@code base} 超过 2 位小数（调用方漏了金额校验，是编程错误）
+     */
     public static BigDecimal afterCommission(BigDecimal base, BigDecimal ratePercent) {
+        Objects.requireNonNull(base, "base");
+        if (base.stripTrailingZeros().scale() > SCALE) {
+            throw new IllegalArgumentException("base must have at most " + SCALE + " decimal places: " + base);
+        }
         return base.subtract(commission(base, ratePercent)).setScale(SCALE, RoundingMode.UNNECESSARY);
     }
 }
