@@ -17,7 +17,7 @@ function fail(message: string): never {
 /** 按 Markdown 表格行拆分单元格（`\|` 为转义的竖线）；不是表格行返回 null。 */
 export function tableCells(line: string): string[] | null {
   if (!line.startsWith('|')) return null
-  const escapedBar = '' // 私用区字符，临时替代转义的竖线
+  const escapedBar = String.fromCharCode(0xe000) // 私用区字符 U+E000，临时替代转义的竖线；源码只写 ASCII，防止不可见字符被编辑器吞掉
   const cells = line
     .replaceAll('\\|', escapedBar)
     .split('|')
@@ -63,7 +63,13 @@ export function documentedErrorCodes(): Map<number, DocumentedErrorCode> {
   for (const file of ['api.md', ...volumes]) {
     for (const line of readDoc(file)) {
       const m = row.exec(line)
-      if (!m) continue
+      if (!m) {
+        // 自检（CR-T-005 建议 5）：首列为 5 位码（可带反引号）、第二列为 HTTP 状态码的行即错误码登记行，
+        // 格式变化（码加反引号、HTTP 列带说明等）时不得被静默跳过；2.5 data 键目录第二列是键名，不受影响
+        if (/^\| *`?\d{5}`? *\| *`?\d{3}(?!\d)/.test(line))
+          fail(`${file} 中的错误码行格式无法解析：${line}`)
+        continue
+      }
       const code = Number(m[1])
       const raw = m[3]!.trim()
       const message = code >= 40000 ? raw.split('（')[0]! : raw

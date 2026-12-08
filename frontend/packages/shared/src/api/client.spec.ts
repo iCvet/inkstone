@@ -202,8 +202,16 @@ describe('请求头约定（api.md 1.3、1.8）', () => {
   it('传入键时原样带上，同一次操作的重发沿用同一个键；GET 即使传入也不带', async () => {
     const { client, call } = setup(() => Promise.resolve(jsonResponse(envelope(0, null))))
     const key = newIdempotencyKey()
-    await client.post('/buyer/payments', { order_nos: ['2026112114350001'] }, { idempotencyKey: key })
-    await client.post('/buyer/payments', { order_nos: ['2026112114350001'] }, { idempotencyKey: key })
+    await client.post(
+      '/buyer/payments',
+      { order_nos: ['2026112114350001'] },
+      { idempotencyKey: key },
+    )
+    await client.post(
+      '/buyer/payments',
+      { order_nos: ['2026112114350001'] },
+      { idempotencyKey: key },
+    )
     await client.get('/buyer/orders', undefined, { idempotencyKey: key })
     expect(call(0).headers['Idempotency-Key']).toBe(key)
     expect(call(1).headers['Idempotency-Key']).toBe(key)
