@@ -3,6 +3,8 @@ package com.inkstone.common.redis;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.lettuce.core.RedisCommandExecutionException;
+import io.lettuce.core.RedisException;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
@@ -10,6 +12,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.data.redis.RedisConnectionFailureException;
+import org.springframework.data.redis.RedisSystemException;
 
 class RedisFailoverTest {
 
@@ -84,5 +87,30 @@ class RedisFailoverTest {
 
         assertThatThrownBy(() -> echo.echo("a")).isInstanceOf(IllegalArgumentException.class);
         assertThat(failover.isDown()).isFalse();
+    }
+
+    @Test
+    @DisplayName("CR-T-006 问题 2 Redis 返回的命令执行错误（Lua 错误、WRONGTYPE）原样抛出，不降级")
+    void commandExecutionErrorsPropagate() {
+        FlakyRedis redis = new FlakyRedis();
+        redis.failure = () -> new RedisSystemException(
+                "Error in execution", new RedisCommandExecutionException("WRONGTYPE Operation against a key"));
+        Echo echo = failover.wrap(Echo.class, redis, value -> "local:" + value);
+
+        assertThatThrownBy(() -> echo.echo("a"))
+                .isInstanceOf(RedisSystemException.class)
+                .hasRootCauseInstanceOf(RedisCommandExecutionException.class);
+        assertThat(failover.isDown()).isFalse();
+    }
+
+    @Test
+    @DisplayName("其他 RedisSystemException（如连接被关闭）按 Redis 不可用处理并降级")
+    void connectionClosedFailsOver() {
+        FlakyRedis redis = new FlakyRedis();
+        redis.failure = () -> new RedisSystemException("closed", new RedisException("Connection closed"));
+        Echo echo = failover.wrap(Echo.class, redis, value -> "local:" + value);
+
+        assertThat(echo.echo("a")).isEqualTo("local:a");
+        assertThat(failover.isDown()).isTrue();
     }
 }

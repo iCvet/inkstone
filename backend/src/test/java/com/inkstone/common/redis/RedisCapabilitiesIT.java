@@ -1,6 +1,7 @@
 package com.inkstone.common.redis;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -64,6 +66,9 @@ class RedisCapabilitiesIT extends IntegrationTestBase {
 
     @Autowired
     private RedisKeys keys;
+
+    @Autowired
+    private RedisFailover failover;
 
     @Autowired
     private IdempotencyTestController controller;
@@ -179,6 +184,19 @@ class RedisCapabilitiesIT extends IntegrationTestBase {
 
         sessionCache.evict("digest-it");
         assertThat(sessionCache.get("digest-it")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("CR-T-006 问题 2 真实 Redis 返回 WRONGTYPE（Lua 脚本内）时原样抛出，不切到降级实现")
+    void commandErrorDoesNotFailOver() {
+        String key = keys.key("rl", "it-wrongtype", UUID.randomUUID().toString());
+        redis.opsForValue().set(key, "not-a-zset", Duration.ofSeconds(60));
+
+        assertThatThrownBy(() -> rateLimiter.tryAcquire(key, 2, Duration.ofSeconds(60)))
+                .isInstanceOf(DataAccessException.class)
+                .rootCause()
+                .hasMessageContaining("WRONGTYPE");
+        assertThat(failover.isDown()).isFalse();
     }
 
     @Test

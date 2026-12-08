@@ -1,5 +1,6 @@
 package com.inkstone.common.redis;
 
+import io.lettuce.core.RedisCommandExecutionException;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -15,9 +16,9 @@ import org.springframework.data.redis.RedisSystemException;
 /**
  * Redis 连接失败时自动切换到进程内降级实现（architecture.md 3.9.4、coding-standards 7.2-5）。
  *
- * <p>每项能力有一个接口和两个实现；{@link #wrap} 生成的代理先调 Redis 实现，遇到连接失败、命令超时（含连接中断）时记 WARN
+ * <p>每项能力有一个接口和两个实现；{@link #wrap} 生成的代理先调 Redis 实现，遇到连接失败、命令超时、连接中断（{@link RedisSystemException}，命令执行错误除外）时记 WARN
  * 并改调降级实现，此后 {@code retryInterval} 内直接走降级实现（避免每次请求都等连接超时），到期后再试 Redis，成功即切回并记
- * INFO。所有能力共用一个状态：Redis 是同一个服务，一处失败即视为整体不可用。其他异常（参数错误、脚本错误等编程问题）原样抛出。
+ * INFO。所有能力共用一个状态：Redis 是同一个服务，一处失败即视为整体不可用。其他异常（参数错误，以及 Redis 返回的命令执行错误如 Lua 脚本错误、{@code WRONGTYPE} 等编程问题）原样抛出，不降级。
  */
 public class RedisFailover {
 
@@ -68,7 +69,13 @@ public class RedisFailover {
         Object result;
         try {
             result = invoke(method, redis, args);
-        } catch (RedisConnectionFailureException | QueryTimeoutException | RedisSystemException e) {
+        } catch (RedisConnectionFailureException | QueryTimeoutException e) {
+            markDown(capability, e);
+            return invoke(method, fallback, args);
+        } catch (RedisSystemException e) {
+            if (isCommandError(e)) {
+                throw e;
+            }
             markDown(capability, e);
             return invoke(method, fallback, args);
         }
@@ -76,6 +83,19 @@ public class RedisFailover {
             markUp();
         }
         return result;
+    }
+
+    /**
+     * Redis 已执行命令并返回错误（Lua 脚本错误、{@code WRONGTYPE} 等，Lettuce 的 {@link RedisCommandExecutionException}）：
+     * 是编程问题而不是 Redis 不可用，原样抛出。其余 {@link RedisSystemException}（如连接被关闭）按不可用处理。
+     */
+    static boolean isCommandError(RedisSystemException e) {
+        for (Throwable cause = e.getCause(); cause != null; cause = cause.getCause()) {
+            if (cause instanceof RedisCommandExecutionException) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private synchronized void markDown(String capability, RuntimeException cause) {
