@@ -12,6 +12,7 @@ import com.inkstone.common.id.BizNoType;
 import com.inkstone.common.web.ClientIpResolver;
 import com.inkstone.support.IntegrationTestBase;
 import java.time.Duration;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -33,7 +34,12 @@ import org.springframework.web.bind.annotation.RestController;
 /** common/redis 各能力在真实 Redis 上的行为，以及依赖它们的通用 IP 限流与 Idempotency-Key（test profile）。 */
 @AutoConfigureMockMvc
 @Import(RedisCapabilitiesIT.IdempotencyTestController.class)
-@TestPropertySource(properties = "inkstone.test-support.token=" + RedisCapabilitiesIT.TOKEN)
+// IntegrationTestBase 把通用 IP 限流放大到不影响其他集成测试；本类验证限流本身，显式设回 test 环境的 600（api.md 1.14）
+@TestPropertySource(
+        properties = {
+            "inkstone.test-support.token=" + RedisCapabilitiesIT.TOKEN,
+            "inkstone.rate-limit.general.ip-per-minute=600"
+        })
 class RedisCapabilitiesIT extends IntegrationTestBase {
 
     static final String TOKEN = "it-test-support-token";
@@ -73,9 +79,21 @@ class RedisCapabilitiesIT extends IntegrationTestBase {
     @Autowired
     private IdempotencyTestController controller;
 
-    /** 每次运行用不同的 IP，避免与 60 秒内的上次运行共用计数。 */
-    private static String uniqueIp() {
-        return "198.18." + (int) (Math.random() * 250) + "." + (int) (Math.random() * 250 + 1);
+    /** 本次运行已用过的 IP：保证同一用例内各来源互不相同。 */
+    private final Set<String> usedIps = new HashSet<>();
+
+    /**
+     * 取一个本次运行未用过的 IP（198.18.0.0/15 测试网段，由 UUID 派生），并删除其通用限流计数，避免与 60 秒内的上次运行共用计数。
+     */
+    private String uniqueIp() {
+        String ip;
+        do {
+            UUID uuid = UUID.randomUUID();
+            int bits = (int) (uuid.getLeastSignificantBits() & 0x1FFFF);
+            ip = "198." + (18 + (bits >> 16)) + "." + ((bits >> 8) & 0xFF) + "." + (bits & 0xFF);
+        } while (!usedIps.add(ip));
+        redis.delete(keys.key("rl", "general", ip));
+        return ip;
     }
 
     @Test
