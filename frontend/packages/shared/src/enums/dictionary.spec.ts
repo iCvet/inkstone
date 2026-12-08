@@ -45,6 +45,56 @@ describe('字典：API-395 优先，本地兜底', () => {
   })
 })
 
+describe('取消原因按端取文字（ux-spec 5.7.1）', () => {
+  const dict = createDictionary()
+
+  it('买家端：两种系统下架原因都显示「商品已下架」，买家原因不带前缀', () => {
+    expect(dict.cancelReasonLabel('SYSTEM_PRODUCT_VIOLATION', 'buyer')).toBe('商品已下架')
+    expect(dict.cancelReasonLabel('SYSTEM_SHOP_FROZEN', 'buyer')).toBe('商品已下架')
+    expect(dict.cancelReasonLabel('SYSTEM_PAY_TIMEOUT', 'buyer')).toBe('超时未支付')
+    expect(dict.cancelReasonLabel('BUYER_NOT_WANTED', 'buyer')).toBe('不想买了')
+  })
+
+  it('商家端 / 运营端：能区分全部 6 项，与 label() 一致', () => {
+    const texts = dict
+      .entries('CANCEL_REASON')
+      .map((e) => dict.cancelReasonLabel(e.code, 'back_office'))
+    expect(new Set(texts).size).toBe(6)
+    expect(dict.cancelReasonLabel('SYSTEM_SHOP_FROZEN', 'back_office')).toBe('系统取消 · 店铺冻结')
+    expect(dict.cancelReasonLabel('BUYER_OTHER', 'back_office')).toBe(
+      dict.label('CANCEL_REASON', 'BUYER_OTHER'),
+    )
+  })
+
+  it('未知编码原样返回，空值返回空串；服务端 extra 缺对应写法时退回中文名', () => {
+    expect(dict.cancelReasonLabel('NEW_REASON', 'buyer')).toBe('NEW_REASON')
+    expect(dict.cancelReasonLabel(null, 'buyer')).toBe('')
+    expect(dict.cancelReasonLabel(undefined, 'back_office')).toBe('')
+    const remote = createDictionary()
+    remote.apply({ dicts: { CANCEL_REASON: [entry('BUYER_OTHER', '买家取消 · 其他', 1)] } })
+    expect(remote.cancelReasonLabel('BUYER_OTHER', 'buyer')).toBe('买家取消 · 其他')
+  })
+
+  it('应用服务端字典后按服务端 extra 取文字', () => {
+    const remote = createDictionary()
+    remote.apply({
+      dicts: {
+        CANCEL_REASON: [
+          {
+            code: 'SYSTEM_SHOP_FROZEN',
+            label: '系统取消 · 店铺已冻结',
+            sort: 1,
+            extra: { buyer_label: '商品已下架', merchant_label: '系统取消 · 店铺已冻结' },
+          },
+        ],
+      },
+    })
+    expect(remote.cancelReasonLabel('SYSTEM_SHOP_FROZEN', 'back_office')).toBe(
+      '系统取消 · 店铺已冻结',
+    )
+  })
+})
+
 describe('diffDicts：校对本地兜底与 API-395 输出', () => {
   it('两份一致时无差异', () => {
     expect(diffDicts(LOCAL_DICTS, { ...LOCAL_DICTS })).toEqual([])
@@ -62,6 +112,26 @@ describe('diffDicts：校对本地兜底与 API-395 输出', () => {
       { type: 'DRAINAGE_TYPE', code: 'DRAIN', kind: 'label', local: '排水式', remote: '排水' },
       { type: 'DRAINAGE_TYPE', code: 'NEW', kind: 'missing_local', remote: '新' },
       { type: 'DRAINAGE_TYPE', code: 'NONE', kind: 'missing_remote', local: '无' },
+    ])
+  })
+
+  it('报告 extra 不同（键顺序不同不算差异）', () => {
+    const local = LOCAL_DICTS.CANCEL_REASON.map((e) => ({
+      ...e,
+      extra: Object.fromEntries(Object.entries(e.extra).reverse()),
+    }))
+    local[5] = {
+      ...local[5]!,
+      extra: { buyer_label: '店铺已冻结', merchant_label: local[5]!.label },
+    }
+    expect(diffDicts(LOCAL_DICTS, { CANCEL_REASON: local })).toEqual([
+      {
+        type: 'CANCEL_REASON',
+        code: 'SYSTEM_SHOP_FROZEN',
+        kind: 'extra',
+        local: '{"buyer_label":"商品已下架","merchant_label":"系统取消 · 店铺冻结"}',
+        remote: '{"buyer_label":"店铺已冻结","merchant_label":"系统取消 · 店铺冻结"}',
+      },
     ])
   })
 })

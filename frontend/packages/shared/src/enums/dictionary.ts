@@ -10,13 +10,25 @@ export interface DictsResponse {
 export interface DictDifference {
   type: DictType
   code: string
-  /** `missing_local`：服务端有、本地无；`missing_remote`：本地有、服务端无；`label`：中文名不同 */
-  kind: 'missing_local' | 'missing_remote' | 'label'
+  /**
+   * `missing_local`：服务端有、本地无；`missing_remote`：本地有、服务端无；`label`：中文名不同；
+   * `extra`：附加展示文字不同（`local` / `remote` 为 extra 的 JSON，键按字母序）
+   */
+  kind: 'missing_local' | 'missing_remote' | 'label' | 'extra'
   local?: string
   remote?: string
 }
 
-/** 逐类型比对两份字典的编码与中文名（只比对服务端返回了的类型）。 */
+/** 键按字母序的 JSON，用于比较 extra（服务端与本地的键顺序可能不同）。 */
+function stableJson(value: unknown): string {
+  return JSON.stringify(value, (_key, v: unknown) =>
+    v !== null && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : v,
+  )
+}
+
+/** 逐类型比对两份字典的编码、中文名与 extra（只比对服务端返回了的类型）。 */
 export function diffDicts(
   local: Readonly<Dicts>,
   remote: Partial<Record<string, readonly DictEntry[]>>,
@@ -32,6 +44,18 @@ export function diffDicts(
       if (!l) differences.push({ type, code: r.code, kind: 'missing_local', remote: r.label })
       else if (l.label !== r.label)
         differences.push({ type, code: r.code, kind: 'label', local: l.label, remote: r.label })
+      else {
+        const localExtra = stableJson(l.extra ?? {})
+        const remoteExtra = stableJson(r.extra ?? {})
+        if (localExtra !== remoteExtra)
+          differences.push({
+            type,
+            code: r.code,
+            kind: 'extra',
+            local: localExtra,
+            remote: remoteExtra,
+          })
+      }
     }
     for (const l of local[type]) {
       if (!remoteByCode.has(l.code))
@@ -41,9 +65,20 @@ export function diffDicts(
   return differences
 }
 
+/**
+ * 取消原因的展示端（ux-spec 5.7.1）：买家端用 `extra.buyer_label`（两种系统下架原因都显示「商品已下架」），
+ * 商家端与运营端用 `extra.merchant_label`（能区分全部 6 项）。
+ */
+export type CancelReasonSide = 'buyer' | 'back_office'
+
 export interface Dictionary {
-  /** 中文名；未知编码原样返回编码（不吞掉数据），`null` / `undefined` 返回空串。 */
+  /**
+   * 中文名；未知编码原样返回编码（不吞掉数据），`null` / `undefined` 返回空串。
+   * 取消原因（`CANCEL_REASON`）的中文名是商家端 / 运营端写法，页面一律改用 `cancelReasonLabel` 按端取文字。
+   */
   label(type: DictType, code: string | null | undefined): string
+  /** 按展示端取取消原因文字；extra 缺对应写法时退回中文名，未知编码原样返回，空值返回空串。 */
+  cancelReasonLabel(code: string | null | undefined, side: CancelReasonSide): string
   /** 某类型的全部条目（按 `sort`），用于下拉选项等。 */
   entries(type: DictType): readonly DictEntry[]
   /** 单个条目（含 `extra`）；未知编码为 `undefined`。 */
@@ -66,6 +101,13 @@ export function createDictionary(local: Readonly<Dicts> = LOCAL_DICTS): Dictiona
     label(type, code) {
       if (code === null || code === undefined) return ''
       return entry(type, code)?.label ?? code
+    },
+    cancelReasonLabel(code, side) {
+      if (code === null || code === undefined) return ''
+      const found = entry('CANCEL_REASON', code)
+      if (!found) return code
+      const text = found.extra[side === 'buyer' ? 'buyer_label' : 'merchant_label']
+      return typeof text === 'string' && text !== '' ? text : found.label
     },
     entries,
     entry,
