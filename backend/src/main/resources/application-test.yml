@@ -2,3 +2,8 @@
 spring:
   flyway:
     locations: classpath:db/migration,classpath:db/seed/base,classpath:db/seed/demo
+
+inkstone:
+  test-support:
+    # 测试辅助令牌（api/system.md 第 1 节）：未配置时测试辅助接口与 X-Test-Client-IP 一律无效
+    token: ${INKSTONE_TEST_SUPPORT_TOKEN:}

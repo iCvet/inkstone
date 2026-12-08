@@ -1,12 +1,14 @@
 package com.inkstone.common.redis;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.inkstone.common.id.BizNoGenerator;
 import com.inkstone.common.id.BizNoType;
+import com.inkstone.common.web.ClientIpResolver;
 import com.inkstone.support.IntegrationTestBase;
 import java.time.Duration;
 import java.util.List;
@@ -20,15 +22,21 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** common/redis 各能力在真实 Redis 上的行为，以及依赖它们的 Idempotency-Key（test profile）。 */
+/** common/redis 各能力在真实 Redis 上的行为，以及依赖它们的通用 IP 限流与 Idempotency-Key（test profile）。 */
 @AutoConfigureMockMvc
 @Import(RedisCapabilitiesIT.IdempotencyTestController.class)
+@TestPropertySource(properties = "inkstone.test-support.token=" + RedisCapabilitiesIT.TOKEN)
 class RedisCapabilitiesIT extends IntegrationTestBase {
+
+    static final String TOKEN = "it-test-support-token";
+
+    private static final String MISSING_API = "/api/v1/common/__it-missing";
 
     @Autowired
     private MockMvc mockMvc;
@@ -59,6 +67,53 @@ class RedisCapabilitiesIT extends IntegrationTestBase {
 
     @Autowired
     private IdempotencyTestController controller;
+
+    /** 每次运行用不同的 IP，避免与 60 秒内的上次运行共用计数。 */
+    private static String uniqueIp() {
+        return "198.18." + (int) (Math.random() * 250) + "." + (int) (Math.random() * 250 + 1);
+    }
+
+    @Test
+    @DisplayName(
+            "api.md 1.14 通用 IP 限流：同一 IP 第 601 次返回 HTTP 429 + 42901；伪造 X-Forwarded-For / 不带令牌的 X-Test-Client-IP 不影响")
+    void generalIpRateLimit() throws Exception {
+        String ip = uniqueIp();
+        for (int i = 1; i <= 600; i++) {
+            mockMvc.perform(get(MISSING_API).header(ClientIpResolver.REAL_IP_HEADER, ip))
+                    .andExpect(status().isNotFound());
+        }
+        mockMvc.perform(get(MISSING_API).header(ClientIpResolver.REAL_IP_HEADER, ip))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value(42901))
+                .andExpect(jsonPath("$.message").value("操作太频繁，请稍后再试"))
+                .andExpect(jsonPath("$.data").isEmpty())
+                .andExpect(jsonPath("$.request_id").isNotEmpty());
+
+        mockMvc.perform(get(MISSING_API)
+                        .header(ClientIpResolver.REAL_IP_HEADER, ip)
+                        .header("X-Forwarded-For", uniqueIp()))
+                .andExpect(status().isTooManyRequests());
+        mockMvc.perform(get(MISSING_API)
+                        .header(ClientIpResolver.REAL_IP_HEADER, ip)
+                        .header(ClientIpResolver.TEST_CLIENT_IP_HEADER, uniqueIp()))
+                .andExpect(status().isTooManyRequests());
+        mockMvc.perform(get(MISSING_API)
+                        .header(ClientIpResolver.REAL_IP_HEADER, ip)
+                        .header(ClientIpResolver.TEST_SUPPORT_TOKEN_HEADER, "wrong")
+                        .header(ClientIpResolver.TEST_CLIENT_IP_HEADER, uniqueIp()))
+                .andExpect(status().isTooManyRequests());
+
+        // 其他来源不受影响；test profile 带有效令牌时 X-Test-Client-IP 作为来源 IP
+        mockMvc.perform(get(MISSING_API).header(ClientIpResolver.REAL_IP_HEADER, uniqueIp()))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get(MISSING_API)
+                        .header(ClientIpResolver.REAL_IP_HEADER, ip)
+                        .header(ClientIpResolver.TEST_SUPPORT_TOKEN_HEADER, TOKEN)
+                        .header(ClientIpResolver.TEST_CLIENT_IP_HEADER, uniqueIp()))
+                .andExpect(status().isNotFound());
+
+        assertThat(redis.getExpire(keys.key("rl", "general", ip))).isBetween(1L, 60L);
+    }
 
     @Test
     @DisplayName("api.md 1.8 声明的接口：同键返回首次结果并在 Redis 保存 10 分钟；未声明的写接口带非法头或不带头都正常处理且不产生占位键")
