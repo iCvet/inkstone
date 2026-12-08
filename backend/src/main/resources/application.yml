@@ -59,6 +59,18 @@ management:
     rabbit:
       enabled: false
 
+inkstone:
+  rate-limit:
+    general:
+      # 通用 IP 限流：每 IP 每分钟（api.md 1.14，超限 42901）；test 保持 600（TC-235），并发 / 性能用例用 API-406 临时放宽
+      ip-per-minute: 600
+  redis:
+    fallback:
+      # Redis 连接失败后多久再试（期间走进程内降级实现，architecture.md 3.9.4）
+      retry-interval: 5s
+      # 应用实例数：Redis 不可用时进程内限流门限按它折算（api.md 1.14）
+      instance-count: 1
+
 # 接口文档只在 dev 开启（architecture.md 6.1）
 springdoc:
   api-docs:

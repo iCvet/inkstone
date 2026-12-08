@@ -72,7 +72,7 @@ class AccountSharedJsonTest {
                 new Address(12L, null, "0758-1234567", null, null, null, null, null, null, null, false, null);
 
         assertThat(address.toString())
-                .contains("138****0001", "广东省肇庆市端州区")
+                .contains("138****0001", "广东省 肇庆市 端州区")
                 .doesNotContain("13800000001", "林小砚", "端州三路");
         assertThat(oddPhone.toString()).contains("receiverPhoneMasked=****").doesNotContain("1234567");
     }

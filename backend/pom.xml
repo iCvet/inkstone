@@ -154,6 +154,10 @@
                     </execution>
                 </executions>
             </plugin>
+            <!-- java.io.tmpdir 指向构建目录：Mockito inline mock maker 要在临时目录写引导 jar 并追加到启动类路径，路径含非 ASCII
+                 字符时在 Windows 上失败（用户临时目录常含中文用户名）。仓库路径本身含非 ASCII 时这一做法也无效：surefire 与 failsafe
+                 用同一 argLine，任何使用 Mockito 的测试（单元测试与集成测试）都会失败。HealthDegradedIT 已改为不依赖 Mockito
+                 （RISK-09 ①），但仓库仍须位于纯 ASCII 路径（RISK-09，CLAUDE.md）。 -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>

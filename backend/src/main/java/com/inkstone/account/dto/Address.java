@@ -1,5 +1,6 @@
 package com.inkstone.account.dto;
 
+import com.inkstone.common.mask.Masks;
 import java.time.OffsetDateTime;
 
 /**
@@ -22,20 +23,10 @@ public record Address(
         Boolean isDefault,
         OffsetDateTime updatedAt) {
 
-    private static final int PHONE_LENGTH = 11;
-
     /** 只含地址 ID、脱敏手机号（前 3 + **** + 后 4）与省市区；不含收货人、完整手机号与详细地址（coding-standards 4.2）。 */
     @Override
     public String toString() {
-        return "Address[addressId=" + addressId + ", receiverPhoneMasked=" + maskPhone(receiverPhone) + ", region="
-                + provinceName + cityName + districtName + "]";
-    }
-
-    /** 仅供 toString：非 11 位号码整体隐去，避免泄露（通用脱敏工具归 T-006 common/mask）。 */
-    private static String maskPhone(String phone) {
-        if (phone == null) {
-            return null;
-        }
-        return phone.length() == PHONE_LENGTH ? phone.substring(0, 3) + "****" + phone.substring(7) : "****";
+        return "Address[addressId=" + addressId + ", receiverPhoneMasked=" + Masks.phone(receiverPhone) + ", region="
+                + Masks.region(provinceName, cityName, districtName) + "]";
     }
 }

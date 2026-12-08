@@ -16,8 +16,12 @@ import org.testcontainers.utility.MountableFile;
  * <p>{@code -Dinkstone.it.db=local} 时数据库改用本机库（architecture.md 8.2），连接取环境变量
  * {@code INKSTONE_IT_DB_URL}（缺省本机 3306 的 inkstone_test）、{@code INKSTONE_DB_USERNAME}、{@code INKSTONE_DB_PASSWORD}；
  * Redis 与 RabbitMQ 仍用容器。
+ *
+ * <p>通用 IP 限流（api.md 1.14）对全部 {@code /api/} 请求生效，而 MockMvc 的来源固定为 127.0.0.1、Redis 容器在全部集成测试间共用：
+ * 这里把门限放大，避免与被测功能无关的 42901（CR-T-006 问题 3）。只影响后端集成测试，{@code application-test.yml} 与 test 环境
+ * 仍为 600；验证限流本身的测试用 {@code @TestPropertySource} 设回 600（优先级高于这里）。
  */
-@SpringBootTest
+@SpringBootTest(properties = "inkstone.rate-limit.general.ip-per-minute=1000000")
 @ActiveProfiles("test")
 public abstract class IntegrationTestBase {
 
