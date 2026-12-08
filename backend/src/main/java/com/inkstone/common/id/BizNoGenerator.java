@@ -85,23 +85,39 @@ public class BizNoGenerator {
     }
 
     /**
-     * 发号并插入；插入因唯一约束冲突（{@link DuplicateKeyException}）失败时换下一个号重试，最多 {@value #MAX_INSERT_ATTEMPTS} 次。
+     * 发号并插入；只有插入因<b>编号列的唯一索引</b>冲突失败时才换下一个号重试，最多 {@value #MAX_INSERT_ATTEMPTS} 次。撞上其他唯一约束
+     * （业务约束，如同一订单商品只能有 1 个进行中售后）的 {@link DuplicateKeyException} 立即原样抛出，由业务方按「已存在」处理
+     * （CR-T-006 问题 4）。判断依据是 MySQL 冲突信息中的索引名（{@code Duplicate entry '…' for key '表.索引名'}）。
      * {@code insert} 应只执行一条插入（同一事务内重试前一次失败的插入不留数据）。不适用于 TK（退款请求号只建普通索引）。
      *
+     * @param uniqueIndex 编号列唯一索引名（schema.sql，如 {@code uk_trd_order_order_no}）
      * @param insert 以编号执行插入，返回插入结果
      */
-    public <T> T insertWithRetry(BizNoType type, Function<String, T> insert) {
+    public <T> T insertWithRetry(BizNoType type, String uniqueIndex, Function<String, T> insert) {
+        if (uniqueIndex == null || uniqueIndex.isBlank()) {
+            throw new IllegalArgumentException("uniqueIndex is required");
+        }
         DuplicateKeyException last = null;
         for (int attempt = 1; attempt <= MAX_INSERT_ATTEMPTS; attempt++) {
             String no = next(type);
             try {
                 return insert.apply(no);
             } catch (DuplicateKeyException e) {
+                if (!isOnIndex(e, uniqueIndex)) {
+                    throw e;
+                }
                 log.warn("biz no {} already used, retrying with next sequence (attempt {})", no, attempt);
                 last = e;
             }
         }
         throw last;
+    }
+
+    /** MySQL 8 的冲突信息为 {@code for key 'trd_order.uk_trd_order_order_no'}（8.0.19 起带表名），也兼容不带表名的写法。 */
+    static boolean isOnIndex(DuplicateKeyException e, String uniqueIndex) {
+        String message = e.getMostSpecificCause().getMessage();
+        return message != null
+                && (message.contains("for key '" + uniqueIndex + "'") || message.contains("." + uniqueIndex + "'"));
     }
 
     private void sleepUntilNextSecond() {

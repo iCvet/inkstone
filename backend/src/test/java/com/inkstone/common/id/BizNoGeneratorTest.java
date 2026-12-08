@@ -7,6 +7,7 @@ import com.inkstone.common.redis.LocalSequenceCounter;
 import com.inkstone.common.redis.RedisKeys;
 import com.inkstone.common.redis.SequenceCounter;
 import com.inkstone.support.MutableClock;
+import java.sql.SQLIntegrityConstraintViolationException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -93,13 +94,13 @@ class BizNoGeneratorTest {
     }
 
     @Test
-    @DisplayName("ADR-014 唯一约束冲突时换下一个序号重试；超过次数抛出最后一次冲突")
-    void retriesOnDuplicateKey() {
+    @DisplayName("ADR-014 编号列唯一索引冲突时换下一个序号重试；超过次数抛出最后一次冲突")
+    void retriesOnBizNoDuplicate() {
         List<String> tried = new ArrayList<>();
-        String inserted = generator.insertWithRetry(BizNoType.ORDER, no -> {
+        String inserted = generator.insertWithRetry(BizNoType.ORDER, INDEX, no -> {
             tried.add(no);
             if (tried.size() < 3) {
-                throw new DuplicateKeyException("duplicate " + no);
+                throw duplicate(no, "trd_order." + INDEX);
             }
             return no;
         });
@@ -107,11 +108,35 @@ class BizNoGeneratorTest {
         assertThat(inserted).isEqualTo("2026112114351203");
 
         AtomicInteger attempts = new AtomicInteger();
-        assertThatThrownBy(() -> generator.insertWithRetry(BizNoType.ORDER, no -> {
+        assertThatThrownBy(() -> generator.insertWithRetry(BizNoType.ORDER, INDEX, no -> {
                     attempts.incrementAndGet();
-                    throw new DuplicateKeyException("duplicate " + no);
+                    throw duplicate(no, INDEX);
                 }))
                 .isInstanceOf(DuplicateKeyException.class);
         assertThat(attempts).hasValue(BizNoGenerator.MAX_INSERT_ATTEMPTS);
+    }
+
+    @Test
+    @DisplayName("CR-T-006 问题 4 撞上业务唯一约束（非编号索引）立即抛出，不换号重试")
+    void doesNotRetryOnOtherUniqueConstraints() {
+        AtomicInteger attempts = new AtomicInteger();
+        DuplicateKeyException business = duplicate("1-7", "as_aftersale.uk_as_aftersale_active_item");
+        assertThatThrownBy(() -> generator.insertWithRetry(BizNoType.AFTERSALE, "uk_as_aftersale_aftersale_no", no -> {
+                    attempts.incrementAndGet();
+                    throw business;
+                }))
+                .isSameAs(business);
+        assertThat(attempts).hasValue(1);
+        assertThatThrownBy(() -> generator.insertWithRetry(BizNoType.ORDER, " ", no -> no))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    private static final String INDEX = "uk_trd_order_order_no";
+
+    /** 与 MySQL 8 的冲突信息同格式。 */
+    private static DuplicateKeyException duplicate(String value, String key) {
+        return new DuplicateKeyException(
+                "insert failed",
+                new SQLIntegrityConstraintViolationException("Duplicate entry '" + value + "' for key '" + key + "'"));
     }
 }
