@@ -39,6 +39,11 @@ public class RedisFailover {
         this.nanoTime = nanoTime;
     }
 
+    /** 降级后再试 Redis 的间隔。 */
+    public Duration retryInterval() {
+        return Duration.ofNanos(retryIntervalNanos);
+    }
+
     /** 当前是否处于降级状态。 */
     public boolean isDown() {
         return down;

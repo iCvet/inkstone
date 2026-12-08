@@ -87,6 +87,7 @@ class RedisDownIT {
 
     @AfterAll
     static void cleanUp() throws Exception {
+        ((AutoCloseable) push).close();
         listenerContainer.destroy();
         connectionFactory.destroy();
     }
@@ -156,7 +157,10 @@ class RedisDownIT {
 
         List<String> received = new ArrayList<>();
         String channel = KEYS.key("ws", "push");
+        long start = System.nanoTime();
         push.subscribe(channel, received::add);
+        // 监听容器在连接被拒绝时会在调用线程上无限重试，订阅必须不被它卡住（CR-T-006 问题 1）
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofMillis(500));
         push.publish(channel, "local-only");
         assertThat(received).containsExactly("local-only");
     }

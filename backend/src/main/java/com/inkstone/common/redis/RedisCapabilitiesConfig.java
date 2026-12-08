@@ -12,7 +12,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 注册 {@code common/redis} 的各项能力（architecture.md 3.9.4）：每项能力是「Redis 实现 + 进程内降级实现」经 {@link RedisFailover}
- * 组成的代理，业务代码只注入接口。
+ * 组成的代理（推送只有发布经切换，订阅始终登记到 Redis 监听容器，见 {@link FailoverPushBroadcaster}），业务代码只注入接口。
  *
  * <p>技术配置：{@code inkstone.redis.fallback.retry-interval}（降级后多久再试 Redis，缺省 5 秒）、
  * {@code inkstone.redis.fallback.instance-count}（实例数，进程内限流门限按它折算，缺省 1）。
@@ -80,6 +80,7 @@ public class RedisCapabilitiesConfig {
     public PushBroadcaster pushBroadcaster(
             RedisFailover failover, StringRedisTemplate redis, RedisMessageListenerContainer container) {
         LocalPushBroadcaster local = new LocalPushBroadcaster();
-        return failover.wrap(PushBroadcaster.class, new RedisPushBroadcaster(redis, container, local), local);
+        return new FailoverPushBroadcaster(
+                failover, new RedisPushBroadcaster(redis, container, local, failover.retryInterval()), local);
     }
 }
