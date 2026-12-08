@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -193,7 +194,10 @@ class RedisCapabilitiesIT extends IntegrationTestBase {
         Set<String> all = redis.keys("*");
         assertThat(all).isNotEmpty().allSatisfy(key -> {
             assertThat(key).startsWith("ink:test:");
-            assertThat(redis.getExpire(key)).as("TTL of %s", key).isPositive();
+            // 按毫秒读：其他用例留下的 5 秒发号键可能不足 1 秒（按秒读为 0）或已在 KEYS 之后过期（-2）；-1 才是没有过期时间
+            assertThat(redis.getExpire(key, TimeUnit.MILLISECONDS))
+                    .as("TTL of %s", key)
+                    .isNotEqualTo(-1L);
         });
         assertThat(all)
                 .contains(
