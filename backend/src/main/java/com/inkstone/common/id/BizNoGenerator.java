@@ -113,11 +113,24 @@ public class BizNoGenerator {
         throw last;
     }
 
-    /** MySQL 8 的冲突信息为 {@code for key 'trd_order.uk_trd_order_order_no'}（8.0.19 起带表名），也兼容不带表名的写法。 */
+    /**
+     * MySQL 8 的冲突信息为 {@code Duplicate entry '<值>' for key 'trd_order.uk_trd_order_order_no'}（8.0.19 起带表名），也兼容不带表名的
+     * 写法。冲突的值可能来自用户输入，因此只取<b>最后一个</b> {@code for key '} 之后、结尾 {@code '} 之前的索引名精确比较
+     * （CR-T-006 建议 17），值中含索引名时不误判。
+     */
     static boolean isOnIndex(DuplicateKeyException e, String uniqueIndex) {
         String message = e.getMostSpecificCause().getMessage();
-        return message != null
-                && (message.contains("for key '" + uniqueIndex + "'") || message.contains("." + uniqueIndex + "'"));
+        if (message == null) {
+            return false;
+        }
+        String marker = "for key '";
+        int start = message.lastIndexOf(marker);
+        int end = message.lastIndexOf('\'');
+        if (start < 0 || end < start + marker.length()) {
+            return false;
+        }
+        String index = message.substring(start + marker.length(), end);
+        return index.equals(uniqueIndex) || index.endsWith("." + uniqueIndex);
     }
 
     private void sleepUntilNextSecond() {

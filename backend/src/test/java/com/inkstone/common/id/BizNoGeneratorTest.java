@@ -131,6 +131,33 @@ class BizNoGeneratorTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    @Test
+    @DisplayName("CR-T-006 建议 17 只按最后一个 for key ' 之后的索引名精确比较：冲突值中含编号索引名时不误判为编号冲突")
+    void matchesIndexNameOnly() {
+        assertThat(BizNoGenerator.isOnIndex(duplicate("x", "trd_order." + INDEX), INDEX))
+                .isTrue();
+        assertThat(BizNoGenerator.isOnIndex(duplicate("x", INDEX), INDEX)).isTrue();
+        assertThat(BizNoGenerator.isOnIndex(duplicate("x", "trd_order.x" + INDEX), INDEX))
+                .isFalse();
+        assertThat(BizNoGenerator.isOnIndex(duplicate("x", INDEX + "_v2"), INDEX))
+                .isFalse();
+
+        String crafted = "a.uk_trd_order_order_no' for key 'trd_order.uk_trd_order_order_no";
+        DuplicateKeyException business = duplicate(crafted, "trd_order.uk_trd_order_buyer_note");
+        assertThat(BizNoGenerator.isOnIndex(business, INDEX)).isFalse();
+
+        AtomicInteger attempts = new AtomicInteger();
+        assertThatThrownBy(() -> generator.insertWithRetry(BizNoType.ORDER, INDEX, no -> {
+                    attempts.incrementAndGet();
+                    throw business;
+                }))
+                .isSameAs(business);
+        assertThat(attempts).hasValue(1);
+
+        DuplicateKeyException noMessage = new DuplicateKeyException("insert failed");
+        assertThat(BizNoGenerator.isOnIndex(noMessage, INDEX)).isFalse();
+    }
+
     private static final String INDEX = "uk_trd_order_order_no";
 
     /** 与 MySQL 8 的冲突信息同格式。 */
