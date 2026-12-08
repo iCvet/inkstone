@@ -86,7 +86,7 @@ cd frontend; npm run dev:buyer       # 买家端 http://localhost:5173/
 cd frontend; npm run dev:merchant    # 商家后台 http://localhost:5174/merchant/
 cd frontend; npm run dev:ops         # 运营后台 http://localhost:5175/ops/
 ```
-- Vite 开发代理把 `/api`（含 `/api/v1/buyer/ws`、`/api/v1/merchant/ws` 的 WebSocket 升级）、`/ws`、`/files` 转发到后端，使三端与接口同源（architecture.md 6.x）。代理目标缺省 `http://localhost:8080`，可用环境变量覆盖：`$env:INKSTONE_DEV_PROXY_TARGET = 'http://localhost:9090'`。
+- Vite 开发代理把 `/api`（含 `/api/v1/buyer/ws`、`/api/v1/merchant/ws` 的 WebSocket 升级）与 `/files` 转发到后端，使三端与接口同源；不代理 `/ws`（architecture.md 8.1）。代理目标缺省 `http://localhost:8080`，可用环境变量覆盖：`$env:INKSTONE_DEV_PROXY_TARGET = 'http://localhost:9090'`。
 - `/actuator` 不经前端代理，健康检查直接访问后端 http://localhost:8080/actuator/health。
 
 ### 测试、检查与构建
