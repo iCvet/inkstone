@@ -222,7 +222,7 @@
 | T-129 | 沙箱收银台与「确认中」结果页 | 4 | 前端 | REQ-046（AC1～3） | PG-012、PG-013、PG-014 | T-127、T-073 | 1 | 待开发 | | |
 | T-130 | 客户端安装包发布与沙箱密钥挂载 | 4 | 运维 | REQ-044（下载）、REQ-046（规则 7） | Nginx /downloads/、密钥挂载、固定子域名评估（Q-12） | T-118、T-127、T-003 | 1 | 待开发 | | |
 | T-131 | 测试辅助扩展（测试工具缺口，PRE-10） | 1A-1 | 后端 | 横切（NFR-013、NFR-018；REQ-001 异常与边界、REQ-002-AC3、定时 / 绝对时刻 / 保留期类 AC、REQ-014-AC7 的可测性） | API-404 可推进时钟、API-397 `clock_at`（下限 `CLOCK_AT_MIN`）、第 3a 步回填 `sys_file` 摘要与夹具机制、API-405 模拟短信开关、API-406 通用限流临时调整、请求头 `X-Test-Client-IP`（system.md V1.3 第 7 节）；带有效令牌的 `/api/v1/test-support/**` 请求豁免通用 IP 限流（`GeneralIpRateLimitFilter` 复用 `ClientIpResolver` 令牌判定，api.md V1.8 1.14，设计澄清 CR-T-006） | T-008、T-009、T-012、T-006、T-011、T-010 | 1.9 | 待开发 |  |  |
-| T-132 | common 基础件后续修复：幂等有效期拆分与 Redis 订阅恢复日志（CR-T-006 遗留） | 1A-1 | 后端 | 横切（NFR-013；api.md 1.8 幂等，供 API-148 / 231 / 237 / 271 / 303） | common/redis（`IdempotencyStore`、`IdempotentExecutor`、`RedisPushBroadcaster`）、common/id（`BizNoGenerator`）；api.md V1.8 1.8、architecture.md V1.7 3.9.4 / 6.3 / 13.14、coding-standards.md V1.7 6-1 / 7.2；CR-T-006 建议 6、问题 15、建议 16～18 | T-006 | 0.3 | 开发中 | feature/T-132-common-followups |  |
+| T-132 | common 基础件后续修复：幂等有效期拆分与 Redis 订阅恢复日志（CR-T-006 遗留） | 1A-1 | 后端 | 横切（NFR-013；api.md 1.8 幂等，供 API-148 / 231 / 237 / 271 / 303） | common/redis（`IdempotencyStore`、`IdempotentExecutor`、`RedisPushBroadcaster`）、common/id（`BizNoGenerator`）；api.md V1.8 1.8、architecture.md V1.7 3.9.4 / 6.3 / 13.14、coding-standards.md V1.7 6-1 / 7.2；CR-T-006 建议 6、问题 15、建议 16～18 | T-006 | 0.3 | 已完成 | feature/T-132-common-followups | [CR-T-132](../05-dev/reviews/CR-T-132.md) |
 
 ---
 
