@@ -4,7 +4,10 @@ import java.util.List;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 
-/** {@link IdempotencyStore} 的 Redis 实现：值为 {@code P}（处理中）或 {@code D} + 首次结果 JSON。 */
+/**
+ * {@link IdempotencyStore} 的 Redis 实现：值为 {@code P}（处理中，{@link #PLACEHOLDER_TTL}）或 {@code D} + 首次结果 JSON
+ * （{@link #RESULT_TTL}）。写入首次结果用 {@code SET XX}，只在键仍存在时原子替换。
+ */
 public class RedisIdempotencyStore implements IdempotencyStore {
 
     static final String IN_PROGRESS = "P";
@@ -27,7 +30,7 @@ public class RedisIdempotencyStore implements IdempotencyStore {
 
     @Override
     public Claim claim(String key) {
-        String existing = redis.execute(CLAIM, List.of(key), IN_PROGRESS, String.valueOf(TTL.toMillis()));
+        String existing = redis.execute(CLAIM, List.of(key), IN_PROGRESS, String.valueOf(PLACEHOLDER_TTL.toMillis()));
         if (existing == null) {
             return Claim.acquired();
         }
@@ -39,7 +42,7 @@ public class RedisIdempotencyStore implements IdempotencyStore {
 
     @Override
     public void complete(String key, String resultJson) {
-        redis.opsForValue().setIfPresent(key, DONE_PREFIX + resultJson, TTL);
+        redis.opsForValue().setIfPresent(key, DONE_PREFIX + resultJson, RESULT_TTL);
     }
 
     @Override

@@ -8,6 +8,8 @@ import org.springframework.core.env.Environment;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.listener.RedisMessageListenerContainer;
+import org.springframework.util.backoff.BackOff;
+import org.springframework.util.backoff.ExponentialBackOff;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -69,11 +71,28 @@ public class RedisCapabilitiesConfig {
         return failover.wrap(PresenceRegistry.class, new RedisPresenceRegistry(redis), new LocalPresenceRegistry());
     }
 
+    /**
+     * 已建立的订阅在 Redis 中断后由容器按 {@link #recoveryBackOff()} 自行恢复（architecture.md 3.9.4 第 2 条）。容器恢复过程中每次
+     * 失败记录的 ERROR 属第三方行为，不调低其日志级别、不过滤，由退避把频率压到每分钟至多 1 次（architecture.md 6.3）。
+     */
     @Bean
     public RedisMessageListenerContainer redisMessageListenerContainer(RedisConnectionFactory connectionFactory) {
         RedisMessageListenerContainer container = new RedisMessageListenerContainer();
         container.setConnectionFactory(connectionFactory);
+        container.setRecoveryBackoff(recoveryBackOff());
         return container;
+    }
+
+    /**
+     * 监听容器的恢复退避：初始 5 秒、倍数 2、最大间隔 60 秒、不限次数与总时长（永不 {@code STOP}：退避一旦停止，本实例将永久收不到
+     * 推送）。
+     */
+    static BackOff recoveryBackOff() {
+        ExponentialBackOff backOff = new ExponentialBackOff(5_000, 2);
+        backOff.setMaxInterval(60_000);
+        backOff.setMaxElapsedTime(Long.MAX_VALUE);
+        backOff.setMaxAttempts(Long.MAX_VALUE);
+        return backOff;
     }
 
     @Bean
