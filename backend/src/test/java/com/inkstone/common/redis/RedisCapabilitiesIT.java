@@ -79,6 +79,9 @@ class RedisCapabilitiesIT extends IntegrationTestBase {
     @Autowired
     private IdempotencyTestController controller;
 
+    @Autowired
+    private IdempotencyStore idempotencyStore;
+
     /** 本次运行已用过的 IP：保证同一用例内各来源互不相同。 */
     private final Set<String> usedIps = new HashSet<>();
 
@@ -202,6 +205,29 @@ class RedisCapabilitiesIT extends IntegrationTestBase {
 
         sessionCache.evict("digest-it");
         assertThat(sessionCache.get("digest-it")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("api.md 1.8 占位 TTL ≤ 60 秒，首次结果 TTL ≤ 600 秒且 > 60 秒；占位过期后不写入结果，同键再请求按新请求执行")
+    void placeholderAndResultTtls() throws Exception {
+        String key = keys.key("idem", "buyer", "1", UUID.randomUUID().toString());
+        assertThat(idempotencyStore.claim(key).state()).isEqualTo(IdempotencyStore.State.ACQUIRED);
+        assertThat(redis.getExpire(key)).isBetween(1L, 60L);
+
+        idempotencyStore.complete(key, "{\"pay_no\":\"ZF-IT\"}");
+        assertThat(redis.getExpire(key)).isGreaterThan(60L).isLessThanOrEqualTo(600L);
+        assertThat(idempotencyStore.claim(key)).isEqualTo(IdempotencyStore.Claim.completed("{\"pay_no\":\"ZF-IT\"}"));
+
+        String expiring = keys.key("idem", "buyer", "1", UUID.randomUUID().toString());
+        assertThat(idempotencyStore.claim(expiring).state()).isEqualTo(IdempotencyStore.State.ACQUIRED);
+        redis.expire(expiring, Duration.ofMillis(50));
+        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (Boolean.TRUE.equals(redis.hasKey(expiring)) && System.nanoTime() < deadline) {
+            Thread.sleep(20);
+        }
+        idempotencyStore.complete(expiring, "{\"pay_no\":\"late\"}");
+        assertThat(redis.hasKey(expiring)).isFalse();
+        assertThat(idempotencyStore.claim(expiring).state()).isEqualTo(IdempotencyStore.State.ACQUIRED);
     }
 
     @Test
