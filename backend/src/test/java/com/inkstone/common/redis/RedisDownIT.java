@@ -28,10 +28,11 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.utility.DockerImageName;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Redis 停止时的降级（coding-standards 8.3-13、tasks.md T-006 DoD）：用独立的 Redis 容器（不影响其他集成测试共用的容器）按应用
- * 的装配方式组装各能力，先确认走 Redis，再停止容器，断言发号（并发不重复）、限流、缓存、在线登记与推送都能工作。
+ * 的装配方式组装各能力，先确认走 Redis，再停止容器，断言发号（并发不重复）、限流、幂等兜底、缓存、在线登记与推送都能工作。
  */
 class RedisDownIT {
 
@@ -41,6 +42,7 @@ class RedisDownIT {
 
     private static RedisFailover failover;
     private static RateLimiter rateLimiter;
+    private static IdempotentExecutor idempotentExecutor;
     private static BizNoGenerator bizNoGenerator;
     private static KeyValueCache cache;
     private static PresenceRegistry presence;
@@ -63,6 +65,10 @@ class RedisDownIT {
         RedisCapabilitiesConfig config = new RedisCapabilitiesConfig();
         failover = config.redisFailover(Duration.ofSeconds(30));
         rateLimiter = config.rateLimiter(failover, redis, 1);
+        idempotentExecutor = config.idempotentExecutor(
+                config.idempotencyStore(failover, redis),
+                KEYS,
+                JsonMapper.builder().build());
         bizNoGenerator = new BizNoGenerator(config.sequenceCounter(failover, redis), KEYS, BeijingTime.systemClock());
         cache = config.keyValueCache(failover, redis);
         presence = config.presenceRegistry(failover, redis);
@@ -125,6 +131,16 @@ class RedisDownIT {
                         rateLimiter.tryAcquire(key, 2, Duration.ofSeconds(60)),
                         rateLimiter.tryAcquire(key, 2, Duration.ofSeconds(60))))
                 .containsExactly(true, true, false);
+    }
+
+    @Test
+    @DisplayName("api.md 1.8 Redis 停止：跳过幂等键检查照常执行（由业务约束兜底），不报错")
+    void idempotencySkippedWhenRedisDown() {
+        IdempotencyKey key = new IdempotencyKey("0f8e7a1c-2b3d-4e5f-8a9b-0c1d2e3f4a5b");
+        AtomicInteger executions = new AtomicInteger();
+        idempotentExecutor.execute("buyer", 1, key, Integer.class, executions::incrementAndGet);
+        idempotentExecutor.execute("buyer", 1, key, Integer.class, executions::incrementAndGet);
+        assertThat(executions).hasValue(2);
     }
 
     @Test

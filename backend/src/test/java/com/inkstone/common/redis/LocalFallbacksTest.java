@@ -104,11 +104,17 @@ class LocalFallbacksTest {
     }
 
     @Test
-    @DisplayName("缓存降级为不缓存（直接查库）")
-    void noopCache() {
+    @DisplayName("缓存降级为不缓存（直接查库）；幂等降级为跳过检查")
+    void noopCacheAndSkippingIdempotency() {
         NoopKeyValueCache cache = new NoopKeyValueCache();
         cache.put("k", "v", Duration.ofSeconds(60));
         assertThat(cache.get("k")).isEmpty();
         cache.evict("k");
+
+        SkippingIdempotencyStore store = new SkippingIdempotencyStore();
+        assertThat(store.claim("k").state()).isEqualTo(IdempotencyStore.State.SKIPPED);
+        store.complete("k", "{}");
+        store.release("k");
+        assertThat(store.claim("k").state()).isEqualTo(IdempotencyStore.State.SKIPPED);
     }
 }

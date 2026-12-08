@@ -8,6 +8,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.listener.RedisMessageListenerContainer;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 注册 {@code common/redis} 的各项能力（architecture.md 3.9.4）：每项能力是「Redis 实现 + 进程内降级实现」经 {@link RedisFailover}
@@ -35,6 +36,17 @@ public class RedisCapabilitiesConfig {
             StringRedisTemplate redis,
             @Value("${inkstone.redis.fallback.instance-count:1}") int instanceCount) {
         return failover.wrap(RateLimiter.class, new RedisRateLimiter(redis), new LocalRateLimiter(instanceCount));
+    }
+
+    @Bean
+    public IdempotencyStore idempotencyStore(RedisFailover failover, StringRedisTemplate redis) {
+        return failover.wrap(IdempotencyStore.class, new RedisIdempotencyStore(redis), new SkippingIdempotencyStore());
+    }
+
+    @Bean
+    public IdempotentExecutor idempotentExecutor(
+            IdempotencyStore idempotencyStore, RedisKeys redisKeys, JsonMapper jsonMapper) {
+        return new IdempotentExecutor(idempotencyStore, redisKeys, jsonMapper);
     }
 
     @Bean
