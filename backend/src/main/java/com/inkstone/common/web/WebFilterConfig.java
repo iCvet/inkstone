@@ -37,9 +37,12 @@ public class WebFilterConfig {
             ApiResponses apiResponses,
             JsonMapper jsonMapper,
             @Value("${inkstone.rate-limit.general.ip-per-minute:600}") int limitPerMinute) {
+        if (limitPerMinute < 1) {
+            throw new IllegalArgumentException("inkstone.rate-limit.general.ip-per-minute must be >= 1");
+        }
         FilterRegistrationBean<GeneralIpRateLimitFilter> registration =
                 new FilterRegistrationBean<>(new GeneralIpRateLimitFilter(
-                        rateLimiter, redisKeys, clientIpResolver, apiResponses, jsonMapper, limitPerMinute));
+                        rateLimiter, redisKeys, clientIpResolver, apiResponses, jsonMapper, () -> limitPerMinute));
         registration.setOrder(GENERAL_IP_RATE_LIMIT_ORDER);
         return registration;
     }
