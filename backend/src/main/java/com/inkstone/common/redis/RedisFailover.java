@@ -1,0 +1,106 @@
+package com.inkstone.common.redis;
+
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
+import java.time.Duration;
+import java.util.function.LongSupplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.QueryTimeoutException;
+import org.springframework.data.redis.RedisConnectionFailureException;
+import org.springframework.data.redis.RedisSystemException;
+
+/**
+ * Redis 连接失败时自动切换到进程内降级实现（architecture.md 3.9.4、coding-standards 7.2-5）。
+ *
+ * <p>每项能力有一个接口和两个实现；{@link #wrap} 生成的代理先调 Redis 实现，遇到连接失败、命令超时（含连接中断）时记 WARN
+ * 并改调降级实现，此后 {@code retryInterval} 内直接走降级实现（避免每次请求都等连接超时），到期后再试 Redis，成功即切回并记
+ * INFO。所有能力共用一个状态：Redis 是同一个服务，一处失败即视为整体不可用。其他异常（参数错误、脚本错误等编程问题）原样抛出。
+ */
+public class RedisFailover {
+
+    private static final Logger log = LoggerFactory.getLogger(RedisFailover.class);
+
+    private final long retryIntervalNanos;
+    private final LongSupplier nanoTime;
+
+    private volatile boolean down;
+    private volatile long retryAtNanos;
+
+    public RedisFailover(Duration retryInterval) {
+        this(retryInterval, System::nanoTime);
+    }
+
+    RedisFailover(Duration retryInterval, LongSupplier nanoTime) {
+        this.retryIntervalNanos = retryInterval.toNanos();
+        this.nanoTime = nanoTime;
+    }
+
+    /** 当前是否处于降级状态。 */
+    public boolean isDown() {
+        return down;
+    }
+
+    /**
+     * 生成能力接口的故障切换代理。
+     *
+     * @param type 能力接口
+     * @param redis Redis 实现
+     * @param fallback 进程内降级实现
+     */
+    public <T> T wrap(Class<T> type, T redis, T fallback) {
+        InvocationHandler handler = (proxy, method, args) -> {
+            if (method.getDeclaringClass() == Object.class) {
+                return invoke(method, redis, args);
+            }
+            return call(type.getSimpleName(), method, redis, fallback, args);
+        };
+        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, handler));
+    }
+
+    private Object call(String capability, Method method, Object redis, Object fallback, Object[] args)
+            throws Throwable {
+        if (down && nanoTime.getAsLong() - retryAtNanos < 0) {
+            return invoke(method, fallback, args);
+        }
+        Object result;
+        try {
+            result = invoke(method, redis, args);
+        } catch (RedisConnectionFailureException | QueryTimeoutException | RedisSystemException e) {
+            markDown(capability, e);
+            return invoke(method, fallback, args);
+        }
+        if (down) {
+            markUp();
+        }
+        return result;
+    }
+
+    private synchronized void markDown(String capability, RuntimeException cause) {
+        retryAtNanos = nanoTime.getAsLong() + retryIntervalNanos;
+        if (!down) {
+            down = true;
+            log.warn(
+                    "redis unavailable, switching to in-process fallback (capability={}): {}",
+                    capability,
+                    cause.toString());
+        }
+    }
+
+    private synchronized void markUp() {
+        if (down) {
+            down = false;
+            log.info("redis recovered, switching back from in-process fallback");
+        }
+    }
+
+    private static Object invoke(Method method, Object target, Object[] args) throws Throwable {
+        try {
+            return method.invoke(target, args);
+        } catch (InvocationTargetException e) {
+            throw e.getCause();
+        }
+    }
+}

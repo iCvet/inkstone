@@ -59,6 +59,14 @@ management:
     rabbit:
       enabled: false
 
+inkstone:
+  redis:
+    fallback:
+      # Redis 连接失败后多久再试（期间走进程内降级实现，architecture.md 3.9.4）
+      retry-interval: 5s
+      # 应用实例数：Redis 不可用时进程内限流门限按它折算（api.md 1.14）
+      instance-count: 1
+
 # 接口文档只在 dev 开启（architecture.md 6.1）
 springdoc:
   api-docs:
