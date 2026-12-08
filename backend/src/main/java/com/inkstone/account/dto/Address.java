@@ -27,6 +27,6 @@ public record Address(
     @Override
     public String toString() {
         return "Address[addressId=" + addressId + ", receiverPhoneMasked=" + Masks.phone(receiverPhone) + ", region="
-                + provinceName + cityName + districtName + "]";
+                + Masks.region(provinceName, cityName, districtName) + "]";
     }
 }
