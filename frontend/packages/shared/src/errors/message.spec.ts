@@ -116,8 +116,8 @@ describe('字段级错误只按 field 回显 message（不依赖 errors[].code�
   it('字段名与对象原型上的属性同名时不丢提示（constructor、toString）', () => {
     expect(
       fieldErrorMessages([
-        { field: 'constructor', message: '提示 1' },
-        { field: 'toString', message: '提示 2' },
+        { field: 'constructor', code: 'REQUIRED', message: '提示 1' },
+        { field: 'toString', code: 'REQUIRED', message: '提示 2' },
       ]),
     ).toEqual({ constructor: '提示 1', toString: '提示 2' })
   })
