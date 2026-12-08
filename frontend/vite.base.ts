@@ -22,10 +22,10 @@ export function createAppConfig({ port, base, inlineDeps = [] }: AppConfigOption
     server: {
       port,
       strictPort: true,
-      // 同源三端：接口、WebSocket 与文件都经开发代理转发到后端（architecture.md 6.x、8.1）
+      // 同源三端：接口与文件经开发代理转发到后端（architecture.md 8.1）。WebSocket 在 /api/v1/{端}/ws，
+      // 随 /api 代理一并升级，不另设 /ws 代理（设计澄清 V1.4，CR-T-002 澄清 3）
       proxy: {
         '/api': { target, ws: true },
-        '/ws': { target, ws: true },
         '/files': { target },
       },
     },

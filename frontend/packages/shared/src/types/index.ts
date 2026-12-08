@@ -1,3 +1,11 @@
-// 与后端共享结构同名的接口类型（字段保持 snake_case）
-// 内容在 T-005 及后续任务实现；此处只建立导出入口（T-002）。
-export {}
+// 与后端共享结构同名的接口类型（字段保持 snake_case，以 api.md 与各分册为准）
+export type * from './common'
+export type * from './system'
+export type * from './account'
+export type * from './catalog'
+export type * from './culture'
+export type * from './trade'
+export type * from './payment'
+export type * from './fulfillment'
+export type * from './settlement'
+export type * from './aftersale'
