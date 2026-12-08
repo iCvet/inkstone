@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.5 |
+| 版本 | V1.6 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
-| 依据 | 设计澄清（CR-T-004 建议 14）；设计澄清（CR-T-004）：代码评审记录 docs/05-dev/reviews/CR-T-004.md 第 1 轮、api.md V1.6；设计澄清（T-004 开发）：architecture.md V1.5；设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）：architecture.md V1.4、api.md V1.4；CHG-004 联动：PRD V1.4、architecture.md V1.3、api/guide.md V1.2、api/trade.md V1.1；原依据：概要设计 architecture.md V0.5、数据库设计 database.md V0.5、接口设计 api.md V0.4、技术评审记录 reviews/design-review-v0.4.md、变更单 CHG-002 第 4.1 节、用户 2026-11-25 选型决策 |
-| 更新日期 | 2026-12-07 |
+| 依据 | 设计澄清（T-005 开发）：api.md V1.7、architecture.md V1.6；设计澄清（CR-T-004 建议 14）；设计澄清（CR-T-004）：代码评审记录 docs/05-dev/reviews/CR-T-004.md 第 1 轮、api.md V1.6；设计澄清（T-004 开发）：architecture.md V1.5；设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）：architecture.md V1.4、api.md V1.4；CHG-004 联动：PRD V1.4、architecture.md V1.3、api/guide.md V1.2、api/trade.md V1.1；原依据：概要设计 architecture.md V0.5、数据库设计 database.md V0.5、接口设计 api.md V0.4、技术评审记录 reviews/design-review-v0.4.md、变更单 CHG-002 第 4.1 节、用户 2026-11-25 选型决策 |
+| 更新日期 | 2026-12-08 |
 
 ## 修订记录
 | 版本 | 日期 | 修订内容 | 修订人 | 关联变更 |
@@ -22,6 +22,7 @@
 | V1.3 | 2026-12-07 | 设计澄清（T-004 开发）：3.1 domain 行与「模块依赖方向」段补跨模块共用枚举的放置规则——默认放所属模块 `domain`，最下层使用方低于所属模块时下移到 `common/dict`（目前只有 `ProductCategory`，architecture.md V1.5 3.2）；common 行补「只放纯枚举，不带业务规则」 | 架构师 | 设计澄清（T-004 开发） |
 | V1.4 | 2026-12-07 | 设计澄清（CR-T-004 第 1 轮待确认 1、3、4 与问题 2～4、9、12）：(1) 6-8 改写——查询金额由 `common/web` 的 `MoneyInputQueryInterceptor` 按原始字符串校验（不用格式化器，Spring 转换失败会回退 `CustomNumberEditor`），查询金额**只能用显式 `@RequestParam`** 接收，带 `@MoneyInput` 字段的类只能作 `@RequestBody`；拦截器顺序常量 `InterceptorOrders`（认证 100 → 查询金额 200），未登录带非法金额得 40101；对应 ArchUnit 规则；(2) 6-8 新增出参小数位：默认 2 位，例外字段用 `@DecimalScale(n)`（目前只有 `cost_amount`，6 位），默认规则遇到会改变数值的舍入时 HALF_UP 输出并记 ERROR，不报错；非金额小数不用 `BigDecimal`；(3) 新增 6-13「响应 DTO 的视图字段与三态」：视图外 Java `null` + `NON_NULL` 不输出、视图内可空字段 `Optional`，只经按视图 / 场景的静态工厂构造，标注 `@ViewShaped` 并由 ArchUnit 约束；(4) 新增 6-14 请求 DTO 字段一律包装类型；(5) 4.2 / 第 11 节：含完整手机号或地址的 record 必须覆盖 `toString()`；(6) 8.4 新增「以设计文档为期望的守卫测试」必须解析文档（限定 `database.md`、`api.md`、`api/*.md`），不得手抄 | 架构师 | 设计澄清（CR-T-004） |
 | V1.5 | 2026-12-07 | 设计澄清（CR-T-004 建议 14）：6-8 请求体子结构的金额约束——子结构优先写成请求类的嵌套类，需要跨请求复用时写成顶层 `XxxInput`；ArchUnit 规则 (b) 改为「从请求类出发**按字段类型可达**（含集合 / 数组元素与泛型实参）的所有项目内类型，其 `BigDecimal` 字段必须带 `@MoneyInput`」，并禁止请求中出现以金额为元素的容器（`List<BigDecimal>` 等）；规则 (d) 同步覆盖可达子结构；第 2 节 DTO 命名补 `Input`；规则改造归属 T-014（首个带金额请求体的后端任务） | 架构师 | 设计澄清（CR-T-004 建议 14） |
+| V1.6 | 2026-12-08 | 设计澄清（T-005 开发）：(1) 3.2 新增 `packages/admin-ui`（商家后台与运营后台共用的 Element Plus 组件与后台布局，含码点计数的字数限制输入组件），写明 shared / admin-ui / 各应用 components 的放置规则；(2) 3.2 新增「前端请求约定」：`Idempotency-Key` 只由调用方显式传入、非统一结构响应按 50301 + `is_network_error`、写操作不自动重试（api.md V1.7 1.4、1.8）；(3) 6-1 补后端 `Idempotency-Key` 只在 5 个声明接口读取与校验、其他接口忽略，不得用全局过滤器 / 拦截器校验；(4) 第 10 节前端依赖中 dayjs 改为可选——shared 的北京时间格式化用原生 `Date` + 固定 +8 实现，应用层确有需要时再引入（CR-T-005 建议） | 架构师 | 设计澄清（T-005 开发） |
 
 ---
 
@@ -100,7 +101,17 @@
 | composables | 可复用逻辑：倒计时（基于 `server_time`）、上传、SSE、码点计数、防重复点击 | 调用 shared 工具 | 持有全局状态 |
 | stores（Pinia） | 跨页面状态：当前用户、购物车角标、导购面板、未读数 | 调用 api | 缓存需要实时性的数据（价格、库存、订单状态） |
 | packages/shared | 接口客户端、类型、错误码映射、枚举中文名、金额 / 时间 / 脱敏格式化、WS / SSE 客户端 | 被三个应用与 desktop 引用 | 依赖任何应用或 UI 组件库 |
+| packages/admin-ui（V1.6） | 商家后台与运营后台共用的 Element Plus 组件：后台布局（顶栏 + 左侧菜单 + 面包屑）、通用「页面不存在」页、后台基础样式、**字数限制输入组件**（按 Unicode 码点计数并显示「已输入 / 上限」，替代 Element Plus `show-word-limit` 的 UTF-16 计数，NFR-017）；以后 merchant 与 ops 都要用的后台组件放这里 | 依赖 shared、vue、element-plus；被 merchant、ops 引用 | 被 buyer 或 desktop 引用；依赖任何应用；调用具体业务接口、写业务规则（只通过 props / emits 通信） |
 | apps/desktop | Electron 主进程与预加载脚本 | 窗口、托盘、通知、外链、本地设置 | 业务逻辑；向页面暴露 Node 能力（只通过白名单 API） |
+
+
+**放置规则**（V1.6）：与 UI 无关的逻辑（码点计数函数、格式化、错误码、接口客户端）放 `packages/shared`，三端共用；依赖 Element Plus 的后台组件放 `packages/admin-ui`；只有一个应用使用的组件放该应用的 `src/components`。买家端不用 Element Plus（自建响应式组件），其字数计数组件放 `apps/buyer/src/components`，计数调用 shared 的码点计数函数。同一组件在 merchant 与 ops 中出现第二份拷贝视为代码评审问题。
+
+**前端请求约定**（V1.6，api.md V1.7）：
+1. 所有接口调用经 shared 的 `createApiClient`；页面不直接用 `fetch` / `axios`。
+2. `Idempotency-Key` 只由调用方显式传入，且只用于 api.md 1.8 登记的 5 个接口（API-148 / 231 / 237 / 271 / 303），这 5 个接口的封装函数把键作为必填参数；其他请求不带该头。键的生成与沿用规则见 api.md 1.8。
+3. 拿不到统一结构的响应（断网、代理 / 穿透返回的 HTML 等）按 50301 抛 `ApiError`（`is_network_error = true`，`http_status` 为实际状态，未到达服务端为 0）；主动取消原样抛出、页面忽略（api.md 1.4）。
+4. 写操作与读操作都不自动重试；失败时恢复按钮、保留输入（ux-spec 6.6），由用户再次提交。
 
 ---
 
@@ -215,6 +226,7 @@ throw BizException.invalidField("reason", "REQUIRED", "请选择售后原因"); 
 
 ## 6. 接口实现
 1. **校验顺序**（R2，api.md 1.9）：认证与端 → 参数格式与枚举白名单 → 归属 → 状态与业务规则（按分册列出的顺序）→ 幂等 → 外部调用 → 写入与副作用。`Idempotency-Key` 占位不是副作用，**可以前置**到归属校验之后、业务校验之前（TL-B09），业务校验失败时删除占位。归属校验先无锁查询，通过后再按全局加锁顺序加锁复核。
+   - **`Idempotency-Key` 的接收范围**（V1.6，api.md V1.7 1.8）：只在 API-148 / 231 / 237 / 271 / 303 的处理中读取与校验该头（经 `common/redis` 的 `IdempotencyStore`，T-006）；其他接口忽略该头——不读取、不校验、不占位、不返回 40001。**禁止**用全局过滤器 / 拦截器对所有写操作校验或占位该头；使用方式（显式 `@RequestHeader` 或方法级注解）由 T-006 定，但必须只作用于上述接口。
    - 例 1（REQ-029，CHG-002 要点 2-3）：买家取消订单时，取消原因校验必须在加锁、向支付通道确认、关闭支付单、释放库存之前完成；原因无效返回 18001。
    - 例 2（REQ-034，CHG-002 要点 1-3）：售后原因校验排在凭证、金额、件数校验之前；原因不在可选范围时「先按订单状态分支」：待发货 → 21002，已发货 / 已完成的孤品 → 21001。
 2. **枚举白名单**（R1）：枚举入参用 `String` 接收后由 `XxxEnum.fromCode()` 严格转换（未知值抛参数错误），或在 service 用明确的允许集合校验（如买家取消原因只允许 `BUYER_NOT_WANTED` / `BUYER_WRONG_INFO` / `BUYER_OTHER`）；不要依赖 Jackson 对未知值的默认行为。
@@ -351,7 +363,7 @@ throw BizException.invalidField("reason", "REQUIRED", "请选择售后原因"); 
 
 ## 10. 依赖管理
 - 后端版本由 Spring Boot BOM 统一管理；BOM 之外的依赖在 `pom.xml` 的 `<properties>` 中集中声明版本。允许的主要依赖（坐标按 Spring Boot 4 的模块化 starter 写，T-001 以 Boot 4.1 官方 starter 列表核对，TL-A10）：`spring-boot-starter-webmvc`（Boot 4 中原 `starter-web` 的新名）、`spring-boot-starter-websocket`、`spring-boot-starter-validation`、`spring-boot-starter-jdbc`、`spring-boot-starter-actuator`、`spring-boot-starter-data-redis`（Lettuce）、`spring-boot-starter-amqp`、`spring-boot-starter-flyway`（Boot 4 起 Flyway 自动配置需要该 starter）+ `flyway-mysql`、mybatis-plus-spring-boot4-starter、mysql-connector-j、spring-security-crypto、caffeine、springdoc-openapi、alipay-sdk-java（Sprint 4）、thumbnailator、imageio-webp、isoparser、Lombok（只用 `@Getter/@Setter/@RequiredArgsConstructor/@Builder/@Slf4j`）；测试：`spring-boot-starter-test`（另按需 `spring-boot-starter-webmvc-test` 等 Boot 4 测试 starter）、Testcontainers 2.x（坐标为 `org.testcontainers:testcontainers-mysql`、`testcontainers-rabbitmq`、`testcontainers-junit-jupiter`；Redis 用通用容器 `redis:8.12.0-alpine`，与 Compose 锁定同一标签，实际锁定值见 architecture.md 2.1.1）、archunit-junit5。Maven 插件：`flyway-maven-plugin`（插件依赖 `flyway-mysql` 与 `mysql-connector-j`，连接参数从 `dev` profile 的 `INKSTONE_DB_URL` / `INKSTONE_DB_USERNAME` / `INKSTONE_DB_PASSWORD` 读取，缺省 `jdbc:mysql://127.0.0.1:3307/inkstone_dev`）、spotless-maven-plugin、jacoco-maven-plugin、maven-failsafe-plugin。
-- 前端：vue、vue-router、pinia、@vueuse/core、element-plus（仅 merchant / ops）、dayjs（时间格式化，在 shared 中封装）；开发：vite、@vitejs/plugin-vue、typescript、vue-tsc、vitest、@vitest/coverage-v8（Vitest v8 覆盖率，8.2）、@vue/test-utils、jsdom（锁 `~28.1.x`，组件测试 DOM 环境，保证与 Node 22.12 兼容）、eslint、@eslint/js（ESLint 9 flat 推荐规则）、typescript-eslint、eslint-plugin-vue、eslint-config-prettier（关闭与 Prettier 冲突的规则）、prettier、@types/node（锁 `~22.x`，与运行时 Node 22 主版本一致，只供 `vite.base.ts` 等 Node 侧配置的类型检查）（V1.2 补登 CR-T-002 的 7 个开发依赖，均为 MIT）；desktop：electron、electron-builder、electron-store。`frontend/.npmrc` 固定官方源（`registry=https://registry.npmjs.org/`）与 `engine-strict=true`；需要镜像时用环境变量 `npm_config_registry` 临时覆盖，锁文件中的 `resolved` 不变；重新生成锁文件需 npm ≥ 11.21（architecture.md 2.1）。
+- 前端：vue、vue-router、pinia、@vueuse/core、element-plus（仅 merchant / ops）、dayjs（**可选**；`packages/shared` 的北京时间格式化用原生 `Date` + 固定 +8 小时偏移实现（中国 1991 年后无夏令时），应用层确有需要时再引入，V1.6，CR-T-005）；开发：vite、@vitejs/plugin-vue、typescript、vue-tsc、vitest、@vitest/coverage-v8（Vitest v8 覆盖率，8.2）、@vue/test-utils、jsdom（锁 `~28.1.x`，组件测试 DOM 环境，保证与 Node 22.12 兼容）、eslint、@eslint/js（ESLint 9 flat 推荐规则）、typescript-eslint、eslint-plugin-vue、eslint-config-prettier（关闭与 Prettier 冲突的规则）、prettier、@types/node（锁 `~22.x`，与运行时 Node 22 主版本一致，只供 `vite.base.ts` 等 Node 侧配置的类型检查）（V1.2 补登 CR-T-002 的 7 个开发依赖，均为 MIT）；desktop：electron、electron-builder、electron-store。`frontend/.npmrc` 固定官方源（`registry=https://registry.npmjs.org/`）与 `engine-strict=true`；需要镜像时用环境变量 `npm_config_registry` 临时覆盖，锁文件中的 `resolved` 不变；重新生成锁文件需 npm ≥ 11.21（architecture.md 2.1）。
 - **新增依赖**须在任务的开发说明中写明理由（解决什么问题、为什么不用已有依赖、许可证），由代码评审把关；Windows 客户端不引入 GPL 许可证的依赖。
 - 禁止 SNAPSHOT 依赖；`package-lock.json` 必须提交，安装一律 `npm ci`；不在代码中动态下载执行脚本。
 - 大版本升级（Spring Boot、Vue、Vite、Electron）走设计澄清，不在业务任务中顺带升级。
