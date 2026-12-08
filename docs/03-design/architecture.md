@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.5 |
+| 版本 | V1.6 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
-| 依据 | PRD V1.4（含 CHG-001～CHG-004）、交互说明 V1.1（ux-spec.md 总册）、需求访谈记录、变更单 CHG-002 第 4 节、用户 2026-11-25 选型决策、用户 2026-11-26 对 Q-10～Q-13 的决策、P3 第二部分各包（database.md、api/ 15 个分册）与用户 2026-11-26 决策、技术评审记录 reviews/design-review-v0.4.md 与用户 2026-11-27 决策、设计澄清 PRE-10（test-cases.md 9.2 B 类、tasks.md R-11）、设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）、设计澄清（T-004 开发） |
-| 更新日期 | 2026-12-07 |
+| 依据 | PRD V1.4（含 CHG-001～CHG-004）、交互说明 V1.1（ux-spec.md 总册）、需求访谈记录、变更单 CHG-002 第 4 节、用户 2026-11-25 选型决策、用户 2026-11-26 对 Q-10～Q-13 的决策、P3 第二部分各包（database.md、api/ 15 个分册）与用户 2026-11-26 决策、技术评审记录 reviews/design-review-v0.4.md 与用户 2026-11-27 决策、设计澄清 PRE-10（test-cases.md 9.2 B 类、tasks.md R-11）、设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）、设计澄清（T-004 开发）、设计澄清（T-005 开发） |
+| 更新日期 | 2026-12-08 |
 
 > 本文是 P3 第一部分（总体设计）的产出：技术选型、概要设计、外部能力适配、Redis 与消息队列职责、定时任务、非功能设计、部署、本地开发约定、ADR、需求覆盖和第二部分分包方案。数据库物理表结构见 `database.md`（第二部分补充），接口详情见 `api.md` 及 `api/*.md`（第二部分补充）。三份文档中的表名、枚举编码、事件类型、错误码段和接口编号段以本次定下的框架为准。
 
@@ -25,6 +25,7 @@
 | V1.3 | 2026-12-03 | CHG-004 联动（已批准，PRD V1.4；**不改模块划分、依赖方向与技术栈**，不新增表与接口）：(1) 项 14：3.2 新增「完成订单的唯一入口」`TradeOrderService.completeReceipt`（fulfillment 扫描向下调用），3.3 trade / fulfillment 职责、3.5 自动确认收货行、3.8 并发行同步；(2) 项 4：3.6「版本锁定与评测」写明 `manifest.yaml` private / public 标注与 REQ-021-AC2 比对基线，第 4 节目录注释同步；(3) 项 5、6：3.6 第 4 步补 P-13 整体截止计时器、正文 500 字目标与 `max_tokens` / `finish_reason`；(4) 项 8、9：3.6 第 3 步推荐改为条件硬过滤 + 只放宽预算、追问旧价服务端固定回复；(5) 项 7：评测目录 `judge.ts` 注释补金额与字数口径；(6) 第 10 节 REQ-019、REQ-025、REQ-033 行，风险表补 2 条，新增 13.10 登记 CHG-004 设计口径 | 架构师 | CHG-004 |
 | V1.4 | 2026-12-05 | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07；**不改模块划分、依赖方向、表与接口数量**）：(1) 2.1 Flyway 版本列更正为随 Boot（12.4.0），RabbitMQ / Redis 行改为已锁定标签，新增 2.1.1 已锁定版本表；运行时行备注重新生成锁文件需 npm ≥ 11.21；反向代理行去掉 `/ws`；(2) 3.1、第 4 节、8.1 统一 WebSocket 只在 `/api/v1/{端}/ws`，Vite 不再代理 `/ws`，登记 `INKSTONE_DEV_PROXY_TARGET`；(3) 3.2 / 3.3 / 3.5 自动确认暂停 / 恢复由 trade 的 `TradeOrderService.pauseAutoConfirm / resumeAutoConfirm` 承担、aftersale 直接调用（RISK-07 ①，tasks.md R-16）；(4) 3.4 文件存储根目录定名 `inkstone.storage.root` ← `INKSTONE_FILE_ROOT`，dev 由应用输出 `/files/pub/**`；(5) 6.1 Cookie Path 表述更正、`Origin` 校验口径与按 profile 的允许清单（含 dev 5173～5175）、`/healthz` 与转发头、GQ-04 验证结论（取得真实 IP，兜底不需要）；(6) 6.3 访问日志附加字段与 `request_id` 贯通（`X-Request-Id`）；(7) 6.4 网关生成的 41301 / 50301 与结构化 data 引用；(8) 6.5 环境变量全量清单与 dev 缺省口令约定；(9) 7.2 / 7.3 / 8.1 演示环境启动前先构建、健康检查与镜像标签；(10) 13.5 GQ-04 行、新增 13.11 登记 | 架构师 | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07） |
 | V1.5 | 2026-12-07 | 设计澄清（T-004 开发；**不改模块划分与依赖方向，ArchUnit 规则不变**，不改表与接口）：商品类目枚举 `ProductCategory` 由 product 下移到 `common/dict`——shop（入驻申请主营类目 `main_categories`）位于 product 下层，不能引用 product 的枚举；3.2 新增「跨模块共用的固定枚举」规则，3.3 common 行补职责，第 4 节目录补 `common/dict/`，新增 13.12 登记 | 架构师 | 设计澄清（T-004 开发） |
+| V1.6 | 2026-12-08 | 设计澄清（T-005 开发；**后端模块划分、依赖方向、表与接口数量不变**）：(1) 前端新增共享包 `packages/admin-ui`（商家后台与运营后台共用的 Element Plus 组件、后台布局、码点计数的字数限制输入组件），3.3 模块表与第 4 节目录结构补登，由 T-025 建立；(2) 风险表「长度按码点计」行的缓解措施更正；(3) 新增 13.13 登记本次 4 项结论（非统一结构响应、`Idempotency-Key` 发送范围、17004 `invalid_reason` 可空、后台公共组件包） | 架构师 | 设计澄清（T-005 开发） |
 
 ---
 
@@ -305,6 +306,7 @@ guide → cs → supervise → settlement → aftersale → fulfillment → paym
 | 前端 ops | 运营后台（PG-201～PG-260） | 运营侧 | 后端接口 |
 | 前端 desktop | Electron 主进程与预加载脚本：窗口、托盘、通知、外链、断网页、版本提示、保持登录标识、站点地址配置 | REQ-044、REQ-045 | 买家端网页 |
 | 前端 shared | 接口客户端、类型、错误码映射、枚举中文名、金额 / 时间 / 脱敏格式化、WebSocket / SSE 客户端 | 横切 | — |
+| 前端 admin-ui（V1.6） | 商家后台与运营后台共用的 Element Plus 组件：后台布局（顶栏 + 左侧菜单 + 面包屑）、通用「页面不存在」页、后台基础样式、字数限制输入组件（按码点计数，NFR-017）；不含业务接口调用 | 横切（商家侧、运营侧；NFR-017） | 前端 shared |
 
 ### 3.4 外部能力适配层（NFR-010）
 每项外部能力 = 一个端口接口（`integration/<能力>/XxxPort`）+ 若干适配器，通过配置 `inkstone.<能力>.provider` 选择实现。业务模块只依赖端口接口；换成真实服务时，订单、售后、结算、导购的规则、状态流转与页面流程都不变。
@@ -547,7 +549,8 @@ inkstone-mall/
 │   │       ├── src/offline/                #   断网提示页（本地 HTML）
 │   │       └── electron-builder.yml        #   NSIS x64 安装包配置
 │   └── packages/
-│       └── shared/src/{api,types,errors,enums,format,realtime}
+│       ├── shared/src/{api,types,errors,enums,format,realtime}
+│       └── admin-ui/src/{layout,components,styles}   # 商家 / 运营后台共用（Element Plus）；买家端与 desktop 不引用（V1.6）
 ├── tests/                                  # 测试工程师维护（Playwright + TypeScript）
 │   ├── api/  e2e/  perf/  guide-eval/  fixtures/
 │   └── package.json · playwright.config.ts
@@ -1186,7 +1189,7 @@ flowchart LR
 | 本机发出的请求可携带被 Nginx 采信的 `X-Forwarded-For`（PRE-10 识别） | 低：只影响从演示机本机发起的请求；公网请求不受影响 | 本机视为受信；安全类用例（TC-235）经穿透地址执行；T-003 验证 cpolar 的 `X-Forwarded-For` 行为 |
 | 导购正文长度靠提示词控制，个别回答可能超过 600 字（CHG-004 项 6） | 中：REQ-018-AC9 每题 3 次中 1 次超限即不通过 | 提示词目标 500 字留余量；T-046 用评测集校准 `max_tokens` 与措辞；`finish_reason = length` 留痕便于定位 |
 | 「完成订单」由 trade 统一方法承担后并发路径变多（手动 / 扫描 / 售后提交，CHG-004 项 14） | 中：条件更新漏条件会重复完成或绕过售后暂停 | 一个方法、一个条件更新；结算记录 `order_id` 唯一约束兜底；4 个集成测试纳入 T-038 DoD（api/trade.md API-202「测试」） |
-| 长度按码点计与前端 `maxlength` 不一致 | 低 | shared 包码点计数组件；后端为准 |
+| 长度按码点计与前端 `maxlength` 不一致 | 低 | 码点计数函数在 shared；后台用 admin-ui 的字数限制输入组件（不用 Element Plus `show-word-limit` 的 UTF-16 计数），买家端自建组件调用同一函数；后端为准 |
 | 第二部分多人并行编写，命名、事件、错误码不一致 | 中 | 本次定下表名、枚举、事件类型、错误码段、编号段；第二部分完成后一致性核对（第 12 节） |
 
 ---
@@ -1351,3 +1354,11 @@ flowchart LR
 | 商品类目枚举归属（shop 位于 product 下层，入驻申请 `main_categories` 需要类目枚举） | `ProductCategory` 下移到 `com.inkstone.common.dict`；模块依赖方向与 ArchUnit 规则不变（common 在最底层，所有模块均可依赖） | 3.2、3.3、第 4 节；coding-standards.md 3.1 |
 | 档案参考依据的响应形态 | `references[]` 响应为 `{content, images: FileRef[]}`（与档案配图 `image_file_ids` → `images` 同一规则） | api/culture.md 4.1 |
 | 售后入口字段 | 以 aftersale.md 4.3 字段表为准（含 `apply_count` / `apply_limit`），trade.md API-200 示例补齐 | api/trade.md API-200 |
+
+### 13.13 设计澄清登记（2026-12-08，T-005 开发）
+| 事项 | 结论 | 落实 |
+|---|---|---|
+| 断网与非统一结构响应的前端处理 | 只剩真正拿不到统一结构的情形（断网、Vite 代理连不上后端、cpolar 离线 HTML 页、响应被截断）：shared 按 50301 抛 `ApiError`，`is_network_error = true`、`http_status`（未到达为 0）；主动取消原样抛出；不触发登录处理、不校准时钟；读写都不自动重试 | api.md 1.4；coding-standards.md 3.2 |
+| `Idempotency-Key` 的发送范围 | 方案 (a)：只对 API-148 / 231 / 237 / 271 / 303 发送，由调用方显式传入，shared 不自动生成；网络失败或 40902 后的再次提交沿用同一个键。后端只在这 5 个接口读取与校验，其他接口忽略该头，不得全局校验（T-006 实现时遵守；现有 `GlobalExceptionHandler` 不涉及该头） | api.md 1.8；coding-standards.md 3.2、6-1 |
+| 17004 `invalid_reason` 类型 | 「string 枚举 \| null」，`state = LOCKED` 时为 `null`（以 trade.md 4.6 为准） | api.md 2.5 |
+| 后台公共 UI 组件放置（CR-T-002 建议 5） | 新增 `packages/admin-ui`，merchant / ops 共用；由 T-025 建立（含后台布局、页面不存在页、基础样式、字数限制输入组件），T-028 直接引用；buyer 不引用 | 3.3、第 4 节；coding-standards.md 3.2 |

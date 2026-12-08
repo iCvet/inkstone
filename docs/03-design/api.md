@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.6 |
+| 版本 | V1.7 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
-| 依据 | PRD V1.4（含 CHG-001～CHG-004）、交互说明 V1.1、概要设计 architecture.md V0.5、数据库设计 database.md V0.5、技术评审记录 reviews/design-review-v0.4.md、用户 2026-11-25 选型决策、用户 2026-11-26 决策、设计澄清 PRE-10（test-cases.md 9.2 B 类）、设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）、设计澄清（CR-T-004） |
-| 更新日期 | 2026-12-07 |
+| 依据 | PRD V1.4（含 CHG-001～CHG-004）、交互说明 V1.1、概要设计 architecture.md V0.5、数据库设计 database.md V0.5、技术评审记录 reviews/design-review-v0.4.md、用户 2026-11-25 选型决策、用户 2026-11-26 决策、设计澄清 PRE-10（test-cases.md 9.2 B 类）、设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）、设计澄清（CR-T-004）、设计澄清（T-005 开发） |
+| 更新日期 | 2026-12-08 |
 
 > 本文是前后端的**唯一契约**的总纲。**第一部分（本次）**定下通用约定、错误码规则与通用错误码、接口分组目录（编号段、路径前缀、分册文件）。**第二部分**由三个接口包按第 4 节分组并行编写分册 `docs/03-design/api/<分组英文名>.md`，并补齐第 3 节接口总清单。分册必须遵守第 1、2 节；分组的编号段只能在本组内使用，未用完的编号保留，不跨组借用。
 
@@ -25,6 +25,7 @@
 | V1.4 | 2026-12-05 | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07；**接口数量不变（204 个），无新错误码**，不改任何接口的成功响应）：(1) 1.3 `Origin` 校验口径定稿（适用范围、缺失时看 `Referer`、二者都缺放行、按 profile 的允许清单，dev 含 `localhost:5173～5175`）；(2) 1.4 新增「失败响应的 `data`」规则（键 snake_case、文案占位符名 = 键名、40001 不带 `data`）与「字段级错误码」取值集合（`REQUIRED` / `LENGTH` / `INVALID_ENUM` / `INVALID` + 分册专用码），前端不依赖字段码；(3) 1.7 请求金额必须是 JSON 字符串；(4) 2.2 新增框架层错误归类（请求体字段类型错误 → 40001 + 字段；JSON 语法错误 → 40002；405 → 40401 / 404；应用内上传超限 → 41301；网关生成的 41301 / 50301）；(5) 新增 2.5 失败响应 `data` 键目录与示例；account.md 10001 文案占位符改名为 `{retry_after_seconds}`（文案不变） | 架构师 | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07） |
 | V1.5 | 2026-12-05 | 设计澄清 RQ-15（test-cases.md 9.8、TC-166；无新错误码，接口数量不变）：2.5 补登 25409 `current_value`、26007 `file_id`，写明 26006 不带 `data`；全量核对各分册失败 `data` 与 2.5 一一对应（另更正 trade.md API-197 18004 失败示例多写的 `sku_id`） | 架构师 | 设计澄清 RQ-15 |
 | V1.6 | 2026-12-07 | 设计澄清（CR-T-004；**接口数量不变（204 个），无新错误码，不改任何字段**）：1.7 写明查询参数金额只以普通查询参数传递、未登录时先返回 40101；新增「非 2 位小数的例外」——例外字段在本节登记（目前只有 `cost_amount`，6 位小数，api/guide.md 运营导购记录 `trace`），其余数值字段不会出现多于 2 位的小数（后端实现见 coding-standards.md 6-8） | 架构师 | 设计澄清（CR-T-004） |
+| V1.7 | 2026-12-08 | 设计澄清（T-005 开发；**接口数量不变（204 个），无新错误码，不改任何接口字段**）：(1) 1.4 新增「响应不是统一结构时（前端）」：断网 / 连接失败、响应体不是 JSON 或缺少 `code` / `message` 时，前端 shared 按 50301 处理并标记 `is_network_error`、`http_status`（未到达服务端为 0），主动取消（`AbortError`）原样抛出；不触发登录处理、不校准服务器时钟、写操作不自动重试；(2) 1.8 新增「`Idempotency-Key` 的发送与接收范围」：只对声明了该请求头的 5 个接口（API-148 / 231 / 237 / 271 / 303）发送，由调用方显式传入，shared 客户端不自动生成；同一次操作的重发沿用同一个键；后端只在这 5 个接口读取与校验该头，其他接口一律忽略（不得返回 40001）；(3) 2.5 17004 `invalid_reason` 类型更正为「string 枚举 \| null」（`state = LOCKED` 时为 `null`，与 trade.md 4.6 一致） | 架构师 | 设计澄清（T-005 开发） |
 
 ---
 
@@ -102,6 +103,16 @@
   | 分册专用码 | 自定义约束注解或 service 显式给出，**必须在分册参数表的「校验规则」列登记** | 已登记：`PHONE_FORMAT`、`PASSWORD_RULE`、`INVALID_REGION`（account.md）、`PATTERN`（fulfillment.md）、`PRICE_RANGE`（catalog.md）、`MIN_COUNT`（`data.problems` 中，product / culture / shop）、`CLOCK_BACKWARD`（system.md API-404） |
 
   `field` 为请求中的字段名（snake_case；嵌套用 JSON 路径，如 `specs[1].values[2].value`、`items[0].sku_id`）或请求头名（如 `Idempotency-Key`）。`message` 为该字段的中文提示（分册写了文案的用分册文案，否则用通用文案「不能为空」/「长度不符合要求」/「格式不正确」）。**前端只把 `errors[].message` 回显到对应字段下方，不依赖 `errors[].code` 的取值**（T-005 不做字段码 → 文案映射）；`code` 供测试判定与日志使用。
+- **响应不是统一结构时（前端处理，V1.7 定稿，设计澄清（T-005 开发））**：对 `/api/v1/` 的请求，后端与网关（Nginx，含 41301 / 50301，architecture.md 6.4）总是返回上面的统一结构；仍可能拿不到统一结构的只有：断网 / 连接被拒 / DNS 失败（`fetch` 抛错）、开发环境 Vite 代理连不上后端、穿透隧道（cpolar）离线时返回的 HTML 页、响应体被截断。前端 shared 请求封装统一按下表处理：
+
+  | 情形 | 前端得到的结果 |
+  |---|---|
+  | `fetch` 抛错且不是主动取消（含 `AbortSignal.timeout()` 产生的 `TimeoutError`） | `ApiError`：`code = 50301`、文案「服务暂不可用，请稍后重试」、`is_network_error = true`、`http_status = 0`、`request_id = null` |
+  | 收到响应，但响应体不能解析为 JSON，或解析后不是对象、缺少数值型 `code` / 字符串型 `message`（与 HTTP 状态无关，2xx 也一样） | 同上，`http_status` = 实际 HTTP 状态 |
+  | 调用方主动取消（`AbortError`，如切换页面、导购「停止生成」） | 原样抛出，不转换为 `ApiError`；页面忽略、不提示 |
+  | 统一结构（含网关生成的 41301 / 50301） | 按 `code` 处理（2.1）；`is_network_error = false` |
+
+  补充规则：(1) 上述 `is_network_error` 的情况**不触发**登录处理（40101 / 40102 回调）、**不**用来校准服务器时钟；(2) **写操作不自动重试**：这类失败时请求可能已被服务端处理，页面按 ux-spec 6.6 恢复按钮、保留输入并提示；用户再次提交时，带 `Idempotency-Key` 的接口沿用同一个键（1.8），其余接口由 `checkout_token` / `client_msg_id` / 条件更新兜底；读操作也不自动重试，由页面四态中的「加载失败 · 重试」处理（ux-spec 6.12）；(3) 客户端不设缺省超时；(4) 文案统一用 50301 的文案，不另设「网络异常」类文案（前端如需区分可读 `is_network_error`，但不新增错误码）；(5) 本条只约束 shared 请求封装；SSE（1.12）与 WebSocket（1.11）的断线处理按各自小节；Windows 客户端的断网页「网络连接已断开」（REQ-044 规则 5）由 desktop 主进程按 architecture.md ADR-010 处理，与本条并存。
 - 空值：可空字段返回 `null`，不省略；空列表返回 `[]`。
 - **类型写法**（TL-B15）：分册字段表的「类型」列只用 JSON 类型名 `string` / `integer` / `number` / `boolean` / `object` / `array`；对象与数组写作 `object（结构名）`、`array（元素类型）`，如 `object（ShopBrief）`、`array（OrderSummary）`、`array（string）`（与 A2 分册一致，全部分册统一此写法）；时间与金额按 1.6、1.7 为 `string`；可空写 `string \| null`。不写 `long`、`int`、`bool`、`decimal` 等语言类型。
 - **字段命名**（TL-B04）：与数据库列名同义的字段**与列名同名**（以库为准，如 `cs_hours`、`buyer_remark`、`invalid_at`、`failure_reason`、`settle_base_amount`、`completion_refunded_amount`、`made_settleable_at`、`reject_reason`、`is_photo_pledged`、`is_ever_ordered`）；只在接口出现的派生值在分册写明计算方法（如 `apply_seq` = 同一订单商品下按申请时间的序号，不落库）。
@@ -147,6 +158,10 @@
 | 支付通知 | 「渠道 + 渠道交易号」唯一 | 返回成功应答，不重复入账（REQ-028 规则 7） |
 - `Idempotency-Key` 存在 Redis（键 `ink:{env}:idem:{端}:{账号}:{key}`，10 分钟过期；先以「处理中」占位，完成后写入首次结果）。**Redis 不可用时跳过幂等键检查**，由上表中的业务唯一约束与条件更新兜底，保证不会生成重复的订单、售后单或支付成功处理（architecture.md 3.9.1）。
 - 幂等只针对同一账号；不同账号使用相同的键互不影响。
+- **`Idempotency-Key` 的发送与接收范围**（V1.7 定稿，设计澄清（T-005 开发））：
+  - **只有声明了该请求头的接口使用它**：API-148、API-231、API-237、API-271、API-303（以各分册参数表为准；新增使用方须在分册参数表与本节上表同时登记）。API-197 用 `checkout_token`，不用此头。
+  - **前端**：shared 请求封装**只在调用方显式传入键时**发送该头，不为其他写操作自动生成；上述 5 个接口的封装函数把键作为必填参数。键的生命周期：API-231 每次点击支付方式生成一个（本节上表）；其余 4 个接口在用户**第一次提交**这次操作时生成，若上一次提交以 `is_network_error`（1.4）或 40902 结束，再次提交**沿用同一个键**，其他结果（成功、业务校验失败）之后的再次提交生成新键。
+  - **后端**：只在这 5 个接口的处理中读取与校验该头（缺失或不是 UUID → 40001）；**其他接口一律忽略该头**（不读取、不校验、不返回 40001、不占位），不得用全局过滤器 / 拦截器对所有写操作校验它（coding-standards.md 6-1）。
 - **占位规则**（trade.md 1.2.1 落地）：请求头缺失或不是 UUID → 40001（`field=Idempotency-Key`）；命中「完成结果」→ 原样返回首次结果；命中「处理中」→ 40902；未命中 → `SET NX` 写「处理中」占位（10 分钟）后执行；成功写入首次结果；**业务校验失败删除占位、不缓存错误结果**。占位只是请求去重标记，不属于 1.9 所说的「副作用」，因此**可以前置**到归属校验之后、业务校验之前执行（TL-B09）。
 - 前端所有提交按钮点击后立即置为加载态（ux-spec 6.6），这只是体验层，不替代服务端幂等。
 
@@ -372,7 +387,7 @@
 | 13409 | `status`（string 枚举）、`reviewed_at`（string 时刻）、`reviewer_name`（string） | — | culture.md |
 | 13411 | `status`（string 枚举） | — | culture.md |
 | 17003 | `max_quantity`（integer） | — | trade.md |
-| 17004 | `state`（string 枚举）、`invalid_reason`（string 枚举） | — | trade.md 4.6 |
+| 17004 | `state`（string 枚举：`LOCKED` / `INVALID`）、`invalid_reason`（string 枚举 `SOLD` / `OFF_SHELF` / `SOLD_OUT` \| null；`state = LOCKED` 时为 `null`，V1.7） | — | trade.md 4.6 |
 | 18003 | `available`（integer） | `{available}` | trade.md |
 | 18004 | `current_price`（string 金额） | `{current_price}` | trade.md |
 | 18006 | `pending_count`（integer）、`limit`（integer） | `{pending_count}` | trade.md |
