@@ -58,6 +58,12 @@ describe('截止时刻判定（NFR-018：截止时刻起含当刻按到期处理
     expect(remainingMs(deadline, deadlineMs - 90 * S)).toBe(90 * S)
     expect(remainingMs(deadline, deadlineMs + S)).toBe(0)
   })
+
+  it('截止时刻无法解析时按已到期处理，倒计时显示 00 而不是 NaN', () => {
+    expect(remainingMs('not-a-time', deadlineMs)).toBe(0)
+    expect(isDeadlineReached('not-a-time', deadlineMs)).toBe(true)
+    expect(formatPayCountdown(remainingMs('not-a-time', deadlineMs))).not.toContain('NaN')
+  })
 })
 
 describe('支付剩余时间（PG-012 / PG-020 / PG-021）', () => {

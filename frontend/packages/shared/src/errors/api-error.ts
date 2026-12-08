@@ -75,7 +75,7 @@ export function fieldErrorMessages(
 ): Record<string, string> {
   const result: Record<string, string> = {}
   for (const item of items ?? []) {
-    if (!(item.field in result)) result[item.field] = item.message
+    if (!Object.hasOwn(result, item.field)) result[item.field] = item.message
   }
   return result
 }

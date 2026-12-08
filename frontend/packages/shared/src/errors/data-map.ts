@@ -47,7 +47,7 @@ export interface ErrorDataMap {
   13409: { status: ArchiveVersionStatus; reviewed_at: DateTime; reviewer_name: string }
   13411: { status: KnowledgeEntryStatus }
   17003: { max_quantity: number }
-  17004: { state: CartItemState; invalid_reason: CartInvalidReason | null }
+  17004: { state: Exclude<CartItemState, 'AVAILABLE'>; invalid_reason: CartInvalidReason | null }
   18003: { available: number }
   18004: { current_price: Money }
   18006: { pending_count: number; limit: number }

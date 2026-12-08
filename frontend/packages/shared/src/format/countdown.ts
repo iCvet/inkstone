@@ -41,14 +41,17 @@ export function createServerClock(localNow: () => number = () => Date.now()): Se
   }
 }
 
-/** 距截止时刻的剩余毫秒（已到期为 0）。 */
+/** 距截止时刻的剩余毫秒（已到期为 0；截止时刻无法解析时按已到期返回 0，不显示 NaN）。 */
 export function remainingMs(deadline: DateTime, nowMs: number): number {
-  return Math.max(0, toEpochMs(deadline) - nowMs)
+  const deadlineMs = toEpochMs(deadline)
+  if (Number.isNaN(deadlineMs)) return 0
+  return Math.max(0, deadlineMs - nowMs)
 }
 
-/** 截止时刻起（含）按已到期处理（api.md 1.6、NFR-018）。 */
+/** 截止时刻起（含）按已到期处理（api.md 1.6、NFR-018）；截止时刻无法解析时也按已到期处理。 */
 export function isDeadlineReached(deadline: DateTime, nowMs: number): boolean {
-  return nowMs >= toEpochMs(deadline)
+  const deadlineMs = toEpochMs(deadline)
+  return Number.isNaN(deadlineMs) || nowMs >= deadlineMs
 }
 
 const pad2 = (n: number) => String(n).padStart(2, '0')
