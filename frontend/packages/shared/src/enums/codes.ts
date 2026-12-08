@@ -1,66 +1,44 @@
 // 枚举编码（database.md 第 5 节）：接口、页面、测试一律使用这些编码；中文名见 local-dicts.ts（API-395 的本地兜底）。
-// 只登记前端共享结构与错误码 data 中用到的枚举；页面任务需要新的枚举时在此补充，编码必须与第 5 节一致。
+// API-395 字典类型对应的 24 个枚举由 local-dicts.ts 的本地字典推导（DictCode），编码只写一次；
+// 其余不在公共字典中的枚举在此直接列出。页面任务需要新的枚举时在此补充，编码必须与第 5 节一致。
+import type { DictCode } from './local-dicts'
 
 // 5.1 通用
 export type OperatorType = 'BUYER' | 'MERCHANT' | 'OPS' | 'SYSTEM'
-export type ExpressCompany = 'SF' | 'JD' | 'EMS' | 'ZTO' | 'YTO' | 'YUNDA' | 'STO' | 'JT' | 'OTHER'
+export type ExpressCompany = DictCode<'EXPRESS_COMPANY'>
 
 // 5.2 店铺与入驻
-export type ShopStatus = 'OPEN' | 'FROZEN'
-export type ApplicationStatus = 'DRAFT' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED'
-export type EntityType = 'INDIVIDUAL' | 'INDIVIDUAL_BUSINESS' | 'ENTERPRISE'
+export type ShopStatus = DictCode<'SHOP_STATUS'>
+export type ApplicationStatus = DictCode<'APPLICATION_STATUS'>
+export type EntityType = DictCode<'ENTITY_TYPE'>
 
 // 5.3 商品
-export type ProductType = 'UNIQUE' | 'STANDARD'
-export type ProductCategory = 'INKSTONE' | 'TEA_TRAY' | 'ORNAMENT'
-export type ProductStatus =
-  'DRAFT' | 'ON_SALE' | 'LOCKED' | 'SOLD' | 'OFF_SHELF' | 'VIOLATION_OFF' | 'DELETED'
-export type StoneType = 'DUAN' | 'SHE' | 'TAO' | 'CHENGNI' | 'WUJIN' | 'OTHER'
-export type DrainageType = 'STORAGE' | 'DRAIN' | 'NONE'
+export type ProductType = DictCode<'PRODUCT_TYPE'>
+export type ProductCategory = DictCode<'PRODUCT_CATEGORY'>
+export type ProductStatus = DictCode<'PRODUCT_STATUS'>
+export type StoneType = DictCode<'STONE_TYPE'>
+export type DrainageType = DictCode<'DRAINAGE_TYPE'>
 /** 买家端展示状态（database.md 5.18 派生，catalog.md 3.1）。 */
 export type ProductDisplayStatus =
   'NOT_FOUND' | 'OFF_SHELF' | 'SOLD' | 'LOCKED' | 'SOLD_OUT' | 'ON_SALE'
 
 // 5.4 文化档案
-export type ArchiveVersionStatus =
-  'DRAFT' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'EXPIRED' | 'OFFLINE' | 'VOIDED'
-export type ArchiveCheckpoint =
-  | 'A_CONSISTENT'
-  | 'B_EVIDENCE'
-  | 'C_NO_EXAGGERATION'
-  | 'D_NO_ANTIQUE'
-  | 'E_NO_INSTRUCTION_OR_ADS'
-  | 'F_LEGAL'
+export type ArchiveVersionStatus = DictCode<'ARCHIVE_VERSION_STATUS'>
+export type ArchiveCheckpoint = DictCode<'ARCHIVE_CHECKPOINT'>
 
 // 5.5 通用知识条目
-export type KnowledgeEntryStatus = 'DRAFT' | 'PUBLISHED' | 'OFFLINE'
-export type KnowledgeCategory =
-  | 'ORIGIN'
-  | 'PIT'
-  | 'STONE_PATTERN'
-  | 'SHAPE'
-  | 'CARVING_THEME'
-  | 'CRAFT'
-  | 'TEA_TRAY_ORNAMENT'
-  | 'CARE'
-  | 'HISTORY'
-export type KnowledgeSourceType = 'BOOK' | 'PAPER' | 'WEBSITE' | 'MUSEUM' | 'OTHER'
+export type KnowledgeEntryStatus = DictCode<'KNOWLEDGE_ENTRY_STATUS'>
+export type KnowledgeCategory = DictCode<'KNOWLEDGE_CATEGORY'>
+export type KnowledgeSourceType = DictCode<'KNOWLEDGE_SOURCE_TYPE'>
 
 // 5.6 知识库与导购
 export type ChunkSourceType = 'ARCHIVE' | 'ENTRY'
-export type FeedbackReason = 'INACCURATE' | 'NOT_ANSWERED' | 'UNTRUSTED_SOURCE' | 'OTHER'
+export type FeedbackReason = DictCode<'FEEDBACK_REASON'>
 
 // 5.9 订单
-export type OrderStatus =
-  'PENDING_PAYMENT' | 'PENDING_SHIPMENT' | 'SHIPPED' | 'COMPLETED' | 'CANCELLED' | 'CLOSED'
+export type OrderStatus = DictCode<'ORDER_STATUS'>
 export type CompleteMethod = 'BUYER_CONFIRMED' | 'AUTO_CONFIRMED'
-export type CancelReason =
-  | 'BUYER_NOT_WANTED'
-  | 'BUYER_WRONG_INFO'
-  | 'BUYER_OTHER'
-  | 'SYSTEM_PAY_TIMEOUT'
-  | 'SYSTEM_PRODUCT_VIOLATION'
-  | 'SYSTEM_SHOP_FROZEN'
+export type CancelReason = DictCode<'CANCEL_REASON'>
 /** 订单快照中的七天无理由属性（trade.md 4.1）。 */
 export type SevenDayReturn = 'SUPPORTED' | 'NOT_SUPPORTED'
 
@@ -69,9 +47,8 @@ export type CartItemState = 'AVAILABLE' | 'LOCKED' | 'INVALID'
 export type CartInvalidReason = 'SOLD' | 'OFF_SHELF' | 'SOLD_OUT'
 
 // 5.10 支付、异常款项退回与退款
-export type PayChannel = 'MOCK' | 'ALIPAY_SANDBOX'
-export type ReturnBackReason =
-  'ORDER_CANCELLED' | 'PAYMENT_INVALID' | 'DUPLICATE_PAYMENT' | 'AMOUNT_MISMATCH'
+export type PayChannel = DictCode<'PAY_CHANNEL'>
+export type ReturnBackReason = DictCode<'RETURN_BACK_REASON'>
 export type ReturnBackStatus = 'RETURNING' | 'RETURNED' | 'FAILED'
 export type RefundStatus = 'PROCESSING' | 'SUCCEEDED' | 'FAILED'
 export type RefundInitiatorType = 'SYSTEM' | 'OPS'
@@ -80,49 +57,15 @@ export type RefundInitiatorType = 'SYSTEM' | 'OPS'
 export type TraceNode = 'COLLECTED' | 'IN_TRANSIT' | 'ARRIVED_CITY' | 'DELIVERING' | 'SIGNED'
 
 // 5.12 售后
-export type AftersaleType = 'REFUND_ONLY' | 'RETURN_REFUND'
-export type AftersaleStatus =
-  | 'PENDING_MERCHANT'
-  | 'PENDING_RETURN'
-  | 'PENDING_RECEIPT'
-  | 'REFUNDING'
-  | 'REFUND_FAILED'
-  | 'REFUNDED'
-  | 'CANCELLED'
-  | 'CLOSED'
-  | 'REJECTED'
-export type AftersaleReason =
-  'SEVEN_DAYS' | 'NOT_AS_DESCRIBED' | 'DAMAGED' | 'MISSING_OR_WRONG' | 'NOT_RECEIVED' | 'OTHER'
+export type AftersaleType = DictCode<'AFTERSALE_TYPE'>
+export type AftersaleStatus = DictCode<'AFTERSALE_STATUS'>
+export type AftersaleReason = DictCode<'AFTERSALE_REASON'>
 
 // 5.13 结算
-export type SettlementStatus = 'PENDING' | 'SETTLEABLE' | 'SETTLED' | 'CANCELLED'
+export type SettlementStatus = DictCode<'SETTLEMENT_STATUS'>
 
 // 5.14 站内消息
-export type NoticeEventType =
-  | 'ORDER_PAID'
-  | 'ORDER_TIMEOUT_CANCELLED'
-  | 'ORDER_SHIPPED'
-  | 'ORDER_AUTO_CONFIRMED'
-  | 'AFTERSALE_AGREED'
-  | 'AFTERSALE_REJECTED'
-  | 'AFTERSALE_REFUNDED'
-  | 'AFTERSALE_REFUND_FAILED'
-  | 'AFTERSALE_CLOSED'
-  | 'RETURN_BACK_DONE'
-  | 'CS_REPLIED'
-  | 'NEW_PAID_ORDER'
-  | 'ORDER_CONFIRMED'
-  | 'NEW_AFTERSALE'
-  | 'AFTERSALE_DEADLINE_REMIND'
-  | 'RETURN_SHIPPED'
-  | 'NEW_LEAVE_MESSAGE'
-  | 'ARCHIVE_REVIEWED'
-  | 'APPLICATION_REVIEWED'
-  | 'PRODUCT_VIOLATION'
-  | 'SHOP_FROZEN'
-  | 'PRODUCT_VIOLATION_LIFTED'
-  | 'SHOP_UNFROZEN'
-  | 'SETTLEMENT_SETTLED'
+export type NoticeEventType = DictCode<'NOTICE_EVENT_TYPE'>
 
 // 5.15 文件
 export type FilePurpose =

@@ -1,10 +1,11 @@
 // 守卫测试：本地兜底字典以 database.md 第 5 节为期望（运行时解析文档，coding-standards 8.4；CR-T-004 建议 5(b)）
-import { describe, expect, it } from 'vitest'
+import { describe, expect, expectTypeOf, it } from 'vitest'
 import {
   documentedCancelReasons,
   documentedDict,
   documentedStoneTypesByCategory,
 } from '../../test/design-docs'
+import type { CancelReason, OrderStatus, ProductCategory } from './codes'
 import { DICT_TYPES, LOCAL_DICTS, type DictType } from './local-dicts'
 
 /** 字典类型 → 第 5 节中该字段所在行的首列锚点（取消原因另有专表）。 */
@@ -83,5 +84,25 @@ describe('本地兜底字典与 database.md 第 5 节一致', () => {
       expect(typeof entry.extra.full_text).toBe('string')
       expect((entry.extra.full_text as string).length).toBeGreaterThan(entry.label.length)
     }
+  })
+})
+
+describe('codes.ts 字典枚举由本地字典推导（CR-T-005 问题 2）', () => {
+  it('联合类型即本地字典编码（编译期检查，typecheck 时生效）', () => {
+    expectTypeOf<OrderStatus>().toEqualTypeOf<
+      'PENDING_PAYMENT' | 'PENDING_SHIPMENT' | 'SHIPPED' | 'COMPLETED' | 'CANCELLED' | 'CLOSED'
+    >()
+    expectTypeOf<ProductCategory>().toEqualTypeOf<'INKSTONE' | 'TEA_TRAY' | 'ORNAMENT'>()
+    expectTypeOf<CancelReason>().not.toEqualTypeOf<string>()
+    // 运行时：联合类型的取值与本地字典条目一一对应
+    const orderStatuses: OrderStatus[] = [
+      'PENDING_PAYMENT',
+      'PENDING_SHIPMENT',
+      'SHIPPED',
+      'COMPLETED',
+      'CANCELLED',
+      'CLOSED',
+    ]
+    expect(LOCAL_DICTS.ORDER_STATUS.map((e) => e.code)).toEqual(orderStatuses)
   })
 })

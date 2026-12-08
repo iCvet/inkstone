@@ -44,37 +44,47 @@ export interface DictEntry {
 
 export type Dicts = Record<DictType, readonly DictEntry[]>
 
-type Item = readonly [code: string, label: string, extra?: Record<string, unknown>]
+type Item<C extends string = string> = readonly [
+  code: C,
+  label: string,
+  extra?: Record<string, unknown>,
+]
 
-function entries(...items: Item[]): DictEntry[] {
+/** 编码保留字面量类型的字典条目，供 codes.ts 推导联合类型（CR-T-005 问题 2：编码单一来源）。 */
+export interface CodedDictEntry<C extends string> extends DictEntry {
+  code: C
+}
+
+function entries<const C extends string>(...items: Item<C>[]): readonly CodedDictEntry<C>[] {
   return items.map(([code, label, extra = {}], i) => ({ code, label, sort: i + 1, extra }))
 }
 
-const cancel = (code: string, buyerLabel: string, merchantLabel: string): Item => [
-  code,
-  merchantLabel,
-  { buyer_label: buyerLabel, merchant_label: merchantLabel },
-]
+const cancel = <const C extends string>(
+  code: C,
+  buyerLabel: string,
+  merchantLabel: string,
+): Item<C> => [code, merchantLabel, { buyer_label: buyerLabel, merchant_label: merchantLabel }]
 
-const checkpoint = (code: string, label: string, fullText: string): Item => [
+const checkpoint = <const C extends string>(code: C, label: string, fullText: string): Item<C> => [
   code,
   label,
   { full_text: fullText },
 ]
 
-const stone = (code: string, label: string, ...categories: string[]): Item => [
-  code,
-  label,
-  { allowed_categories: categories },
-]
+const PRODUCT_CATEGORY = entries(
+  ['INKSTONE', '砚台'],
+  ['TEA_TRAY', '石茶盘（茶海）'],
+  ['ORNAMENT', '案头摆件'],
+)
 
-/** 本地兜底字典，冻结后共享，调用方不得修改。 */
-export const LOCAL_DICTS: Readonly<Dicts> = Object.freeze({
-  PRODUCT_CATEGORY: entries(
-    ['INKSTONE', '砚台'],
-    ['TEA_TRAY', '石茶盘（茶海）'],
-    ['ORNAMENT', '案头摆件'],
-  ),
+const stone = <const C extends string>(
+  code: C,
+  label: string,
+  ...categories: (typeof PRODUCT_CATEGORY)[number]['code'][]
+): Item<C> => [code, label, { allowed_categories: categories }]
+
+const DICTS = {
+  PRODUCT_CATEGORY,
   PRODUCT_TYPE: entries(['UNIQUE', '孤品'], ['STANDARD', '标准品']),
   PRODUCT_STATUS: entries(
     ['DRAFT', '草稿'],
@@ -256,4 +266,18 @@ export const LOCAL_DICTS: Readonly<Dicts> = Object.freeze({
     ['UNTRUSTED_SOURCE', '来源不可信'],
     ['OTHER', '其他'],
   ),
-})
+} as const satisfies Dicts
+
+/**
+ * 字典类型的编码联合类型，由本地字典推导：codes.ts 中 24 个字典枚举都由此得出，
+ * 编码只在本文件写一次，与 database.md 第 5 节的一致性由 local-dicts.spec.ts 校验。
+ */
+export type DictCode<T extends DictType> = (typeof DICTS)[T][number]['code']
+
+// 编译期自检：任何字典的编码都不得被拓宽成 string（否则联合类型失去约束）。
+type WidenedDicts = { [T in DictType]: string extends DictCode<T> ? T : never }[DictType]
+const noWidenedDicts: [WidenedDicts] extends [never] ? true : WidenedDicts = true
+void noWidenedDicts
+
+/** 本地兜底字典，冻结后共享，调用方不得修改。 */
+export const LOCAL_DICTS: Readonly<Dicts> = Object.freeze(DICTS)
