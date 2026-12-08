@@ -1,3 +1,4 @@
-// 枚举中文名（API-395，带本地兜底）
-// 内容在 T-005 及后续任务实现；此处只建立导出入口（T-002）。
-export {}
+// 枚举编码与中文名（API-395，带本地兜底）
+export type * from './codes'
+export * from './local-dicts'
+export * from './dictionary'
