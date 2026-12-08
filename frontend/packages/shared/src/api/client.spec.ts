@@ -155,35 +155,59 @@ describe('失败响应抛 ApiError { code, message, data, errors, request_id }',
     const { client } = setup(() => Promise.reject(abort))
     await expect(client.get('/x')).rejects.toBe(abort)
   })
+
+  it('超时（AbortSignal.timeout 的 TimeoutError）按网络错误 50301 处理', async () => {
+    const { client } = setup(() => Promise.reject(new DOMException('timed out', 'TimeoutError')))
+    const error = (await client.get('/x').catch((e) => e)) as ApiError
+    expect(error).toBeInstanceOf(ApiError)
+    expect([error.code, error.is_network_error, error.http_status]).toEqual([50301, true, 0])
+    expect(error.request_id).toBeNull()
+  })
+
+  it('非统一结构响应：2xx 也按 50301，不校准时钟、不触发 onAuthError', async () => {
+    const onAuthError = vi.fn()
+    const clock = createServerClock(() => 1000)
+    const { client } = setup(new Response('<html>cpolar offline</html>', { status: 200 }), {
+      onAuthError,
+      clock,
+    })
+    const error = (await client.get('/x').catch((e) => e)) as ApiError
+    expect([error.code, error.http_status, error.is_network_error]).toEqual([50301, 200, true])
+    expect(clock.isSynced).toBe(false)
+    expect(onAuthError).not.toHaveBeenCalled()
+  })
+
+  it('失败后不自动重试（只请求一次）', async () => {
+    const { client, fetch } = setup(() => Promise.reject(new TypeError('Failed to fetch')))
+    await expect(client.post('/buyer/orders/1/cancel', {})).rejects.toBeInstanceOf(ApiError)
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('请求头约定（api.md 1.3、1.8）', () => {
-  it('写操作缺省自动带 Idempotency-Key（UUID，每次请求不同），JSON 请求体', async () => {
-    const { client, fetch, call } = setup(() => Promise.resolve(jsonResponse(envelope(0, null))))
-    await client.post('/buyer/payments', { order_nos: ['2026112114350001'] })
-    await client.post('/buyer/payments', { order_nos: ['2026112114350001'] })
-    expect(fetch).toHaveBeenCalledTimes(2)
-    const first = call(0).headers['Idempotency-Key']
-    expect(first).toMatch(UUID)
-    expect(call(1).headers['Idempotency-Key']).not.toBe(first)
-    expect(call(0).headers['Content-Type']).toBe('application/json')
-    expect(call(0).init.body).toBe('{"order_nos":["2026112114350001"]}')
-  })
-
-  it('同一用户操作的重试沿用调用方传入的键；传 false 不带；GET 从不带', async () => {
+  it('写操作缺省不带 Idempotency-Key（客户端不自动生成，api.md 1.8），JSON 请求体', async () => {
     const { client, call } = setup(() => Promise.resolve(jsonResponse(envelope(0, null))))
-    const key = newIdempotencyKey()
-    await client.post('/buyer/aftersales', {}, { idempotencyKey: key })
-    await client.put('/merchant/shop', {}, { idempotencyKey: false })
-    await client.get('/buyer/orders')
+    await client.post('/buyer/orders/2026112114350001/cancel', { reason: 'BUYER_OTHER' })
+    await client.put('/merchant/shop', {})
     await client.patch('/ops/params/P-01', { value: '30' })
     await client.delete('/buyer/addresses/1')
+    for (let i = 0; i < 4; i++) expect(call(i).headers['Idempotency-Key']).toBeUndefined()
+    expect(call(0).headers['Content-Type']).toBe('application/json')
+    expect(call(0).init.body).toBe('{"reason":"BUYER_OTHER"}')
+    expect(call(2).init.method).toBe('PATCH')
+    expect(call(3).init.method).toBe('DELETE')
+    expect(call(3).init.body).toBeUndefined()
+  })
+
+  it('传入键时原样带上，同一次操作的重发沿用同一个键；GET 即使传入也不带', async () => {
+    const { client, call } = setup(() => Promise.resolve(jsonResponse(envelope(0, null))))
+    const key = newIdempotencyKey()
+    await client.post('/buyer/payments', { order_nos: ['2026112114350001'] }, { idempotencyKey: key })
+    await client.post('/buyer/payments', { order_nos: ['2026112114350001'] }, { idempotencyKey: key })
+    await client.get('/buyer/orders', undefined, { idempotencyKey: key })
     expect(call(0).headers['Idempotency-Key']).toBe(key)
-    expect(call(1).headers['Idempotency-Key']).toBeUndefined()
+    expect(call(1).headers['Idempotency-Key']).toBe(key)
     expect(call(2).headers['Idempotency-Key']).toBeUndefined()
-    expect(call(3).init.method).toBe('PATCH')
-    expect(call(4).init.method).toBe('DELETE')
-    expect(call(4).init.body).toBeUndefined()
   })
 
   it('后台轮询带 X-Background-Request: 1；用户主动请求不带', async () => {
@@ -210,7 +234,7 @@ describe('请求头约定（api.md 1.3、1.8）', () => {
     const { client, call } = setup(jsonResponse(envelope(0, { file_id: 1 })))
     const form = new FormData()
     form.append('purpose', 'CS_IMAGE')
-    await client.post('/buyer/files', form, { idempotencyKey: false })
+    await client.post('/buyer/files', form)
     expect(call().init.body).toBe(form)
     expect(call().headers['Content-Type']).toBeUndefined()
   })

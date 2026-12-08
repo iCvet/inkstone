@@ -1,10 +1,10 @@
-// 请求封装（api.md 1.3～1.8）：统一响应解包、失败抛 ApiError、server_time 校准、写操作带 Idempotency-Key、
-// 后台轮询带 X-Background-Request、未登录 / 会话过期交给各端处理。接口地址由调用方注入，不写死主机。
+// 请求封装（api.md 1.3～1.8、coding-standards 3.2「前端请求约定」）：统一响应解包、失败抛 ApiError、server_time 校准、
+// 调用方显式传入时才带 Idempotency-Key、后台轮询带 X-Background-Request、未登录 / 会话过期交给各端处理。
+// 接口地址由调用方注入，不写死主机。读写都不自动重试（api.md 1.4）。
 import { ApiError } from '../errors/api-error'
 import { ERROR_CODES, ERROR_MESSAGES } from '../errors/catalog'
 import { createServerClock, type ServerClock } from '../format/countdown'
 import type { ApiEnvelope } from '../types/common'
-import { newIdempotencyKey } from './idempotency'
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 export type QueryValue = string | number | boolean | null | undefined
@@ -35,10 +35,11 @@ export interface RequestOptions {
   body?: unknown
   headers?: Record<string, string>
   /**
-   * Idempotency-Key（api.md 1.8）：写操作缺省每次请求生成新键；同一用户操作的重试请传入同一个键（`newIdempotencyKey()`）；
-   * 传 `false` 不带该请求头。GET 从不携带。
+   * Idempotency-Key（api.md 1.8）：只有传入时才发送该请求头，客户端不自动生成；只用于 1.8 登记的 5 个接口
+   * （API-148 / 231 / 237 / 271 / 303），其封装函数把键作为必填参数。键用 `newIdempotencyKey()` 生成，上一次提交以
+   * `is_network_error` 或 40902 结束时再次提交沿用同一个键。GET 从不携带。
    */
-  idempotencyKey?: string | false
+  idempotencyKey?: string
   /** 定时刷新、角标轮询等非用户主动的请求：带 `X-Background-Request: 1`，不刷新后台空闲计时（api.md 1.3） */
   background?: boolean
   signal?: AbortSignal
@@ -98,7 +99,10 @@ function isEnvelope(value: unknown): value is ApiEnvelope {
   )
 }
 
-/** 请求未到达服务端或响应不是统一结构（断网、开发代理连不上后端、网关 HTML 错误页）：按 50301 提示。 */
+/**
+ * 请求未到达服务端（含 `TimeoutError`）或响应不是统一结构（代理 / 穿透返回的 HTML、截断的响应体，与 HTTP 状态无关）：
+ * 按 50301 提示并标记 `is_network_error`；`request_id` 为 null，不校准时钟、不触发登录处理（api.md 1.4）。
+ */
 function unavailableError(httpStatus: number): ApiError {
   return new ApiError({
     code: ERROR_CODES.SERVICE_UNAVAILABLE,
@@ -108,7 +112,9 @@ function unavailableError(httpStatus: number): ApiError {
   })
 }
 
-const isAbort = (error: unknown) => error instanceof Error && error.name === 'AbortError'
+/** 只有主动取消原样抛出；`AbortSignal.timeout()` 产生的 `TimeoutError` 按网络错误处理（api.md 1.4）。 */
+const isAbort = (error: unknown) =>
+  typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'AbortError'
 
 export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   const baseUrl = options.baseUrl ?? DEFAULT_API_BASE_URL
@@ -129,8 +135,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       headers['Content-Type'] = 'application/json'
       body = JSON.stringify(req.body)
     }
-    if (method !== 'GET' && req.idempotencyKey !== false) {
-      headers[IDEMPOTENCY_KEY_HEADER] = req.idempotencyKey ?? newIdempotencyKey()
+    if (method !== 'GET' && req.idempotencyKey !== undefined) {
+      headers[IDEMPOTENCY_KEY_HEADER] = req.idempotencyKey
     }
     if (req.background) headers[BACKGROUND_REQUEST_HEADER] = '1'
 
