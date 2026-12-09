@@ -29,6 +29,7 @@ public class RedisFailover {
 
     private volatile boolean down;
     private volatile long retryAtNanos;
+    private volatile String lastFailure;
 
     public RedisFailover(Duration retryInterval) {
         this(retryInterval, System::nanoTime);
@@ -68,17 +69,14 @@ public class RedisFailover {
 
     private Object call(String capability, Method method, Object redis, Object fallback, Object[] args)
             throws Throwable {
-        if (down && nanoTime.getAsLong() - retryAtNanos < 0) {
+        if (!redisAttemptDue()) {
             return invoke(method, fallback, args);
         }
         Object result;
         try {
             result = invoke(method, redis, args);
-        } catch (RedisConnectionFailureException | QueryTimeoutException e) {
-            markDown(capability, e);
-            return invoke(method, fallback, args);
-        } catch (RedisSystemException e) {
-            if (isCommandError(e)) {
+        } catch (RuntimeException e) {
+            if (!isUnavailable(e)) {
                 throw e;
             }
             markDown(capability, e);
@@ -88,6 +86,40 @@ public class RedisFailover {
             markUp();
         }
         return result;
+    }
+
+    /** 现在是否该访问 Redis：未降级时总是；降级后只在 {@code retryInterval} 到期后。供 {@code redis} 健康指标共用（包内）。 */
+    boolean redisAttemptDue() {
+        return !down || nanoTime.getAsLong() - retryAtNanos >= 0;
+    }
+
+    /** 最近一次进入 / 维持降级的异常摘要（类名与消息）；未降级时为 {@code null}。供 {@code redis} 健康指标报告（包内）。 */
+    String lastFailure() {
+        return down ? lastFailure : null;
+    }
+
+    /**
+     * 健康探测的结果报告（包内）：与业务访问效果相同——不可用类异常进入 / 维持降级（首次记 WARN），成功即切回（记 INFO）。其他异常不改变
+     * 状态。
+     *
+     * @param failure 探测失败的异常；成功时为 {@code null}
+     */
+    void reportProbe(String source, RuntimeException failure) {
+        if (failure == null) {
+            if (down) {
+                markUp();
+            }
+        } else if (isUnavailable(failure)) {
+            markDown(source, failure);
+        }
+    }
+
+    /** 连接失败、命令超时、连接中断（命令执行错误除外）：Redis 不可用。 */
+    static boolean isUnavailable(RuntimeException e) {
+        if (e instanceof RedisConnectionFailureException || e instanceof QueryTimeoutException) {
+            return true;
+        }
+        return e instanceof RedisSystemException system && !isCommandError(system);
     }
 
     /**
@@ -105,6 +137,7 @@ public class RedisFailover {
 
     private synchronized void markDown(String capability, RuntimeException cause) {
         retryAtNanos = nanoTime.getAsLong() + retryIntervalNanos;
+        lastFailure = cause.toString();
         if (!down) {
             down = true;
             log.warn(
