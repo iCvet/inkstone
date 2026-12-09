@@ -23,7 +23,7 @@
 ## 迭代进度（P5 开发 → P6 测试 → P7 发布，每个迭代循环一次）
 | 迭代 | 目标 | 任务进度 | P5 开发 | P6 测试 | P7 发布 | 版本 |
 |---|---|---|---|---|---|---|
-| Sprint 1A | 交易链路 + 内容后台；验收 G-3、G-4（77.5 人天，tasks.md V1.6） | 8/47 | 进行中 | 未开始 | 未开始 | v0.1.0 |
+| Sprint 1A | 交易链路 + 内容后台；验收 G-3、G-4（77.95 人天，tasks.md V1.7） | 8/48 | 进行中 | 未开始 | 未开始 | v0.1.0 |
 
 ## 评审与决策记录
 | 日期 | 事项 | 结论 | 决策人 | 记录 |
@@ -56,6 +56,7 @@
 | 2026-12-08 | T-132 合入 | 代码评审 1 轮通过（无阻断 / 严重 / 一般问题）；Redis 中断时监听容器 ERROR 归零，订阅先探测后登记、容器指数退避；幂等占位 60 秒 / 结果 10 分钟分开；范围外修复 RedisCapabilitiesIT 键 TTL 偶发失败（评审同意）。遗留建议：1 业务失败分支删占位改用 releaseQuietly、2 IdempotentExecutor Javadoc 描述更正（约 0.05 人天，待排）；3 占位是否带请求标识待架构师确认；4 PushRecoveryIT 真实覆盖「探测失败→恢复→登记」移交 T-093 | 项目经理 | docs/05-dev/reviews/CR-T-132.md |
 | 2026-12-08 | 设计澄清（CR-T-007） | outbox 事件类型 CHECK 漏 2 个（product.violation_lifted、shop.unfrozen，V0.5 起遗漏）：新增迁移重建约束 + 目录守卫测试，并入 T-007 返工；Redis / RabbitMQ 健康检查纳入 6.3 日志口径（与 RedisFailover / RabbitConnectionRecovery 共用状态、退避期不连接、到期尝试只占用一次），任何健康指标不得抛异常；监听容器改为 AUTO 确认（首个消费任务显式配置并补死信测试）；健康详情键名登记 6.3。database.md V1.5、architecture V1.8、coding-standards V1.8。项目经理调度：Redis 健康指标并入 T-007 返工。tasks.md V1.6：T-007 1.6→2.0；1A 77.5 / 合计 209.75 人天，关键路径不变 | 项目经理 | docs/03-design/architecture.md 13.15；docs/05-dev/reviews/CR-T-007.md |
 | 2026-12-08 | T-007 合入 | 代码评审 2 轮通过（第 1 轮严重 1：outbox 健康指标异常外抛致 /actuator/health 500；第 2 轮 R2-1 故障边界误报恢复，合入前已修）；开发自查修复多实例取批间隙锁死锁（取批事务 READ COMMITTED）；新迁移补 outbox 事件类型 CHECK 2 个；Redis / RabbitMQ 健康指标与故障状态共用。待架构师：① Lettuce 重连退避（上限 60 秒，恢复后最长约 60 秒才重连），实现约 0.2 人天另立任务；② 6.3「同一故障只记 1 条 WARN」措辞改为按组件计；③ 登记取批事务用 READ COMMITTED 及原因；④ 健康详情键顺序不保证（可选） | 项目经理 | docs/05-dev/reviews/CR-T-007.md |
+| 2026-12-09 | 设计澄清（CR-T-008、CR-T-007 遗留） | 截止扫描自动运行开关 inkstone.scheduler.deadline-scan.auto-startup（集成测试基类关、扫描模板开）；日志行固定输出 [request_id] [client] [account_id] [job] [event_id]；截止扫描改键集续批（避免队首持续失败阻塞后续条目，并入 T-008 返工）；Lettuce 重连退避 5→60 秒（恢复后最长约 1 分钟才重连，可接受）；WARN 按组件计；outbox 取批 READ COMMITTED 登记；健康 JSON 键顺序不保证。architecture V1.9、coding-standards V1.9、database V1.6、system V1.6。项目经理调度：Lettuce 退避另立 T-133（0.2）。tasks.md V1.7：T-008 1→1.25，新增 T-133；1A 77.95 / 合计 210.2 人天，关键路径不变 | 项目经理 | docs/03-design/architecture.md 13.16；docs/05-dev/reviews/CR-T-008.md |
 
 ## 需求变更
 | 编号 | 标题 | 状态 | 纳入迭代 / 版本 |
