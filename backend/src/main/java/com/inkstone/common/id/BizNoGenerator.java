@@ -1,5 +1,6 @@
 package com.inkstone.common.id;
 
+import com.inkstone.common.error.DuplicateKeys;
 import com.inkstone.common.redis.RedisKeys;
 import com.inkstone.common.redis.SequenceCounter;
 import com.inkstone.common.time.BeijingTime;
@@ -87,7 +88,7 @@ public class BizNoGenerator {
     /**
      * 发号并插入；只有插入因<b>编号列的唯一索引</b>冲突失败时才换下一个号重试，最多 {@value #MAX_INSERT_ATTEMPTS} 次。撞上其他唯一约束
      * （业务约束，如同一订单商品只能有 1 个进行中售后）的 {@link DuplicateKeyException} 立即原样抛出，由业务方按「已存在」处理
-     * （CR-T-006 问题 4）。判断依据是 MySQL 冲突信息中的索引名（{@code Duplicate entry '…' for key '表.索引名'}）。
+     * （CR-T-006 问题 4）。判断依据是 MySQL 冲突信息中的索引名（{@link DuplicateKeys#isOnIndex}）。
      * {@code insert} 应只执行一条插入（同一事务内重试前一次失败的插入不留数据）。不适用于 TK（退款请求号只建普通索引）。
      *
      * @param uniqueIndex 编号列唯一索引名（schema.sql，如 {@code uk_trd_order_order_no}）
@@ -103,7 +104,7 @@ public class BizNoGenerator {
             try {
                 return insert.apply(no);
             } catch (DuplicateKeyException e) {
-                if (!isOnIndex(e, uniqueIndex)) {
+                if (!DuplicateKeys.isOnIndex(e, uniqueIndex)) {
                     throw e;
                 }
                 log.warn("biz no {} already used, retrying with next sequence (attempt {})", no, attempt);
@@ -111,26 +112,6 @@ public class BizNoGenerator {
             }
         }
         throw last;
-    }
-
-    /**
-     * MySQL 8 的冲突信息为 {@code Duplicate entry '<值>' for key 'trd_order.uk_trd_order_order_no'}（8.0.19 起带表名），也兼容不带表名的
-     * 写法。冲突的值可能来自用户输入，因此只取<b>最后一个</b> {@code for key '} 之后、结尾 {@code '} 之前的索引名精确比较
-     * （CR-T-006 建议 17），值中含索引名时不误判。
-     */
-    static boolean isOnIndex(DuplicateKeyException e, String uniqueIndex) {
-        String message = e.getMostSpecificCause().getMessage();
-        if (message == null) {
-            return false;
-        }
-        String marker = "for key '";
-        int start = message.lastIndexOf(marker);
-        int end = message.lastIndexOf('\'');
-        if (start < 0 || end < start + marker.length()) {
-            return false;
-        }
-        String index = message.substring(start + marker.length(), end);
-        return index.equals(uniqueIndex) || index.endsWith("." + uniqueIndex);
     }
 
     private void sleepUntilNextSecond() {
