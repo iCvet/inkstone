@@ -8,10 +8,14 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 
-/** 测试用可推进时钟：北京时间、整秒（与生产注入的 Clock 一致，coding-standards 8.4）。 */
+/**
+ * 测试用可推进时钟：北京时间、整秒（与生产注入的 Clock 一致，coding-standards 8.4）。
+ *
+ * <p>集成测试中由测试线程推进、由扫描器等后台线程读取，读数对其他线程立即可见。
+ */
 public final class MutableClock extends Clock {
 
-    private Instant instant;
+    private volatile Instant instant;
 
     private MutableClock(Instant instant) {
         this.instant = instant.truncatedTo(ChronoUnit.SECONDS);

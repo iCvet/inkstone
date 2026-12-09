@@ -26,11 +26,20 @@ import org.testcontainers.utility.MountableFile;
  * 这里把门限放大，避免与被测功能无关的 42901（CR-T-006 问题 3）。只影响后端集成测试，{@code application-test.yml} 与 test 环境
  * 仍为 600；验证限流本身的测试用 {@code @TestPropertySource} 设回 600（优先级高于这里）。
  *
+ * <p>截止扫描器不周期自动运行（{@code inkstone.scheduler.deadline-scan.auto-startup=false}，architecture.md 6.6）：缓存的各测试上下文
+ * 在整个 Failsafe 运行期间同时存活且共用同一个 MySQL，若都按系统时钟周期扫描，会抢先处理其他测试按测试时钟构造的到期数据。需要同步触发
+ * 扫描时直接调用 {@code DeadlineScanner.scanAll()}；需要周期运行的继承 {@link DeadlineScanIntegrationTestBase}。启动完整应用上下文的
+ * 集成测试必须继承二者之一，不得另写 {@code @SpringBootTest}。
+ *
  * <p>RabbitMQ 的 AMQP 端口固定映射到启动时选定的本机端口，{@link #stopRabbitMq()} / {@link #startRabbitMq()} 停止再启动后端口不变，
  * 已缓存的各测试上下文都能自行恢复连接（「RabbitMQ 停止」的集成测试，coding-standards 8.3-12）。停止期间所有上下文的投递器都连不上，
  * 不会有别的上下文把事件投到别处。
  */
-@SpringBootTest(properties = "inkstone.rate-limit.general.ip-per-minute=1000000")
+@SpringBootTest(
+        properties = {
+            "inkstone.rate-limit.general.ip-per-minute=1000000",
+            "inkstone.scheduler.deadline-scan.auto-startup=false"
+        })
 @ActiveProfiles("test")
 public abstract class IntegrationTestBase {
 

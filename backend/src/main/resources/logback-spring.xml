@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- 日志（architecture.md 6.3、coding-standards 4.2）：控制台 + 按天滚动文件保留 30 天；每行带 request_id、端、账号 ID -->
+<!-- 日志（architecture.md 6.3、coding-standards 4.2）：控制台 + 按天滚动文件保留 30 天。
+     行格式按 6.3「日志行格式」：5 个 MDC 字段 [request_id] [client] [account_id] [job] [event_id] 顺序固定、每行都输出，缺失为 -；
+     新增字段只能追加在 event_id 之后（走设计澄清） -->
 <configuration>
     <springProperty name="LOG_DIR" source="logging.file.path" defaultValue="logs"/>
     <property name="LOG_PATTERN"
-              value="%d{yyyy-MM-dd HH:mm:ss.SSS,Asia/Shanghai} %-5level [%thread] [%X{request_id:--}] [%X{client:--}] [%X{account_id:--}] %logger{40} - %msg%n"/>
+              value="%d{yyyy-MM-dd HH:mm:ss.SSS,Asia/Shanghai} %-5level [%thread] [%X{request_id:--}] [%X{client:--}] [%X{account_id:--}] [%X{job:--}] [%X{event_id:--}] %logger{40} - %msg%n"/>
 
     <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
         <encoder>
