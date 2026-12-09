@@ -20,21 +20,28 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.stereotype.Component;
 
 /**
- * 截止时刻扫描器（architecture.md 3.5，ADR-004，NFR-018）：每 5 秒按注册顺序依次运行全部 {@link DeadlineJob}。每个任务：无锁取一批到期 ID
- * （≤ {@value #BATCH_SIZE}）→ 逐条调用 {@link DeadlineJob#process}（各自独立短事务）；一批取满且有进展时继续取下一批，单次运行每个任务至多
- * {@value #MAX_BATCHES_PER_RUN} 批，同一 ID 在一次运行中只处理一次。
+ * 截止时刻扫描器（architecture.md 3.5，ADR-004，NFR-018）：每 5 秒按注册顺序依次运行全部 {@link DeadlineJob}。每个任务按
+ * {@code (截止列, id)} 升序<b>键集续批</b>（coding-standards 5-10）：取一批到期对象（≤ {@value #BATCH_SIZE}）→ 逐条调用
+ * {@link DeadlineJob#process}（各自独立短事务）→ 以本批末行为游标取下一批，不论本批是否有落库；某批不足 {@value #BATCH_SIZE} 条或满
+ * {@value #MAX_BATCHES_PER_RUN} 批即结束。同一 ID 在一次运行中只调用一次 {@code process}；失败或被其他实例锁住的条目本次不重试，留待之后的
+ * 周期，因而持续失败的条目不会挡住其后的到期条目。
  *
  * <p>当前时刻取注入的 {@link Clock}（每批读一次，取 ID 与处理用同一时刻），测试中由 {@code MutableClock} / {@code TestSupportClock}
  * 推进；调度周期本身按真实时间。每个实例一个扫描线程；多实例安全由任务的逐条 {@code SKIP LOCKED} 复核保证。
  * {@link #scanAll()} 也供同步调用（测试辅助 API-404 {@code run_jobs = DEADLINE_SCAN}），与周期运行在本实例内串行。
  *
- * <p>隔离与日志（architecture.md 6.3、coding-standards 4.2）：单条或单个任务的异常不影响其他条目与任务。取 ID 失败首次记 ERROR、持续失败
- * 记 DEBUG、恢复记 INFO；同一条目处理失败首次记 ERROR（带堆栈）、之后仍失败记 DEBUG（失败条目下个周期仍到期，会被反复重试）。有到期
- * 条目时以 INFO 记录批次结果，没有到期条目不记日志。运行期间 MDC 带 {@code job=<任务名>}。
+ * <p>周期自动运行受 {@code inkstone.scheduler.deadline-scan.auto-startup}（缺省 {@code true}）控制（architecture.md 3.5、6.5、6.6）：
+ * {@code false} 时不启动周期线程，{@link #scanAll()} 照常可用。该属性只由后端集成测试基类设置。
+ *
+ * <p>隔离与日志（architecture.md 6.3、coding-standards 4.2）：单条或单个任务的异常不影响其他条目与任务，周期执行体捕获 {@link Throwable}，
+ * 调度线程不会因 {@link Error} 停止后续周期。取 ID 失败首次记 ERROR、持续失败记 DEBUG、恢复记 INFO；同一条目处理失败首次记 ERROR
+ * （带堆栈）、之后仍失败记 DEBUG。批次结果：本次有落库记 INFO，只有跳过 / 失败记 DEBUG，没有到期条目不记日志。运行期间 MDC 带
+ * {@code job=<任务名>}（批次结果日志也在其内）。
  */
 @Component
 public class DeadlineScanner implements SmartLifecycle {
@@ -42,11 +49,14 @@ public class DeadlineScanner implements SmartLifecycle {
     /** 扫描周期（按真实时间）。 */
     static final Duration INTERVAL = Duration.ofSeconds(5);
 
-    /** 每批最多取的 ID 数。 */
+    /** 每批最多取的条数。 */
     public static final int BATCH_SIZE = 100;
 
     /** 单次运行每个任务最多取的批数（防止失控，API-404 {@code run_jobs} 同此上限）。 */
     public static final int MAX_BATCHES_PER_RUN = 20;
+
+    /** 周期自动运行开关的属性名（architecture.md 6.5）。 */
+    public static final String AUTO_STARTUP_PROPERTY = "inkstone.scheduler.deadline-scan.auto-startup";
 
     static final String MDC_JOB = "job";
 
@@ -55,17 +65,25 @@ public class DeadlineScanner implements SmartLifecycle {
 
     private final List<JobState> jobs;
     private final Clock clock;
+    private final boolean autoStartup;
     private final ReentrantLock runLock = new ReentrantLock();
     private final String threadName = "deadline-scanner-" + THREAD_SEQUENCE.incrementAndGet();
 
     private volatile ScheduledExecutorService executor;
 
     @Autowired
-    public DeadlineScanner(ObjectProvider<DeadlineJob> jobs, Clock clock) {
-        this(jobs.orderedStream().toList(), clock);
+    public DeadlineScanner(
+            ObjectProvider<DeadlineJob> jobs,
+            Clock clock,
+            @Value("${" + AUTO_STARTUP_PROPERTY + ":true}") boolean autoStartup) {
+        this(jobs.orderedStream().toList(), clock, autoStartup);
     }
 
     DeadlineScanner(List<DeadlineJob> jobs, Clock clock) {
+        this(jobs, clock, true);
+    }
+
+    private DeadlineScanner(List<DeadlineJob> jobs, Clock clock, boolean autoStartup) {
         Map<String, JobState> byName = new LinkedHashMap<>();
         for (DeadlineJob job : jobs) {
             if (byName.putIfAbsent(job.name(), new JobState(job)) != null) {
@@ -74,6 +92,12 @@ public class DeadlineScanner implements SmartLifecycle {
         }
         this.jobs = List.copyOf(byName.values());
         this.clock = clock;
+        this.autoStartup = autoStartup;
+    }
+
+    @Override
+    public boolean isAutoStartup() {
+        return autoStartup;
     }
 
     @Override
@@ -113,8 +137,8 @@ public class DeadlineScanner implements SmartLifecycle {
     }
 
     /**
-     * 按注册顺序运行一次全部任务，返回各任务的结果（同一顺序）。与周期运行串行：周期运行进行中时等待其结束。线程被中断
-     * 时尽快返回，未运行的任务不出现在结果中。
+     * 按注册顺序运行一次全部任务，返回各任务的结果（同一顺序）。与周期运行串行：周期运行进行中时等待其结束。线程被中断时尽快返回，未运行
+     * 的任务不出现在结果中。
      */
     public List<JobRunResult> scanAll() {
         runLock.lock();
@@ -132,11 +156,13 @@ public class DeadlineScanner implements SmartLifecycle {
         }
     }
 
-    /** 周期运行：异常不得逃逸，否则周期调度会被取消。 */
-    private void tick() {
+    /**
+     * 周期运行的执行体：任何 {@link Throwable} 都不得逃逸——{@code scheduleWithFixedDelay} 遇到异常会静默取消之后的全部周期。
+     */
+    void tick() {
         try {
             scanAll();
-        } catch (RuntimeException e) {
+        } catch (Throwable e) {
             log.error("deadline scan cycle failed", e);
         }
     }
@@ -151,34 +177,36 @@ public class DeadlineScanner implements SmartLifecycle {
         int failed = 0;
         boolean completed = false;
         try {
+            DueItem after = null;
             for (int batch = 0; batch < MAX_BATCHES_PER_RUN; batch++) {
                 LocalDateTime now = LocalDateTime.now(clock);
-                List<Long> ids = state.fetch(now);
-                if (ids == null) {
+                List<DueItem> items = state.fetch(now, after);
+                if (items == null) {
                     break;
                 }
-                int processedInBatch = 0;
-                for (long id : ids) {
+                for (DueItem item : items) {
                     if (Thread.currentThread().isInterrupted()) {
                         return result(name, attempted.size(), processed, skipped, failed, start);
                     }
-                    if (!attempted.add(id)) {
+                    if (!attempted.add(item.id())) {
                         continue;
                     }
-                    switch (state.process(id, now)) {
-                        case PROCESSED -> {
-                            processed++;
-                            processedInBatch++;
-                        }
+                    switch (state.process(item.id(), now)) {
+                        case PROCESSED -> processed++;
                         case SKIPPED -> skipped++;
                         case FAILED -> failed++;
                     }
                 }
-                completed = ids.size() < BATCH_SIZE || processedInBatch == 0 || batch == MAX_BATCHES_PER_RUN - 1;
-                if (completed) {
+                if (items.size() < BATCH_SIZE) {
+                    completed = true;
                     break;
                 }
+                after = items.getLast();
+                completed = batch == MAX_BATCHES_PER_RUN - 1;
             }
+            JobRunResult result = result(name, attempted.size(), processed, skipped, failed, start);
+            logResult(result);
+            return result;
         } finally {
             if (completed) {
                 // 本次未再取到的条目（已被处理或不再到期）移出「已记过 ERROR」，之后再失败重新记 ERROR
@@ -186,18 +214,27 @@ public class DeadlineScanner implements SmartLifecycle {
             }
             MDC.remove(MDC_JOB);
         }
-        JobRunResult result = result(name, attempted.size(), processed, skipped, failed, start);
-        if (result.due() > 0) {
-            log.info(
-                    "deadline job {}: due={}, processed={}, skipped={}, failed={}, duration={}ms",
-                    name,
-                    result.due(),
-                    processed,
-                    skipped,
-                    failed,
-                    result.duration().toMillis());
+    }
+
+    /** 有落库记 INFO；只有跳过 / 失败记 DEBUG；没有到期条目不记（architecture.md 6.3「扫描批次结果」）。 */
+    private static void logResult(JobRunResult result) {
+        if (result.due() == 0) {
+            return;
         }
-        return result;
+        String format = "deadline job {}: due={}, processed={}, skipped={}, failed={}, duration={}ms";
+        Object[] args = {
+            result.job(),
+            result.due(),
+            result.processed(),
+            result.skipped(),
+            result.failed(),
+            result.duration().toMillis()
+        };
+        if (result.processed() > 0) {
+            log.info(format, args);
+        } else {
+            log.debug(format, args);
+        }
     }
 
     private static JobRunResult result(String name, int due, int processed, int skipped, int failed, long start) {
@@ -226,34 +263,37 @@ public class DeadlineScanner implements SmartLifecycle {
             this.job = job;
         }
 
-        /** 取到期 ID；失败（含返回 {@code null} 或含 {@code null} 元素）返回 {@code null}。 */
-        List<Long> fetch(LocalDateTime now) {
+        /**
+         * 取一批到期对象；失败（含抛出 {@link LinkageError} / {@link AssertionError}，返回 {@code null} 或含 {@code null} 元素）返回
+         * {@code null}。
+         */
+        List<DueItem> fetch(LocalDateTime now, DueItem after) {
             try {
                 // List.copyOf 拒绝 null 列表与 null 元素：按取 ID 失败处理
-                List<Long> ids = List.copyOf(job.findDueIds(now, BATCH_SIZE));
+                List<DueItem> items = List.copyOf(job.findDue(now, after, BATCH_SIZE));
                 if (fetchFailing) {
                     fetchFailing = false;
                     log.info("deadline job {} recovered", job.name());
                 }
-                return ids;
-            } catch (RuntimeException e) {
+                return items;
+            } catch (Exception | LinkageError | AssertionError e) {
                 if (!fetchFailing) {
                     fetchFailing = true;
-                    log.error("deadline job {} failed to fetch due ids", job.name(), e);
+                    log.error("deadline job {} failed to fetch due items", job.name(), e);
                 } else {
-                    log.debug("deadline job {} still failing to fetch due ids: {}", job.name(), e.toString());
+                    log.debug("deadline job {} still failing to fetch due items: {}", job.name(), e.toString());
                 }
                 return null;
             }
         }
 
-        /** 处理一条；异常（含返回 {@code null}）计为失败。 */
+        /** 处理一条；异常（含 {@link LinkageError} / {@link AssertionError}、返回 {@code null}）计为失败。 */
         ItemResult process(long id, LocalDateTime now) {
             try {
                 DeadlineJob.Outcome outcome = Objects.requireNonNull(job.process(id, now), "process returned null");
                 failing.remove(id);
                 return outcome == DeadlineJob.Outcome.PROCESSED ? ItemResult.PROCESSED : ItemResult.SKIPPED;
-            } catch (RuntimeException e) {
+            } catch (Exception | LinkageError | AssertionError e) {
                 if (failing.add(id)) {
                     log.error("deadline job {} failed to process id {}", job.name(), id, e);
                 } else {

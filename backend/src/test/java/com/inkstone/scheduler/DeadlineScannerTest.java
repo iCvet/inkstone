@@ -7,16 +7,19 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import com.inkstone.scheduler.DeadlineJob.Outcome;
 import com.inkstone.support.MutableClock;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Consumer;
 import java.util.stream.LongStream;
@@ -26,9 +29,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.dao.DataAccessResourceFailureException;
 
-/** 截止时刻扫描器框架（architecture.md 3.5、6.3，coding-standards 5-10）。 */
+/** 截止时刻扫描器框架（architecture.md 3.5、6.3，coding-standards 5-10、8.3-8）。 */
 class DeadlineScannerTest {
 
     private static final LocalDateTime NOW = LocalDateTime.parse("2026-11-21T15:05:12");
@@ -113,13 +118,8 @@ class DeadlineScannerTest {
         scanner.scanAll();
 
         assertThat(next.done).containsExactly(9L);
-        assertThat(messages(Level.ERROR)).containsExactly("deadline job BROKEN failed to fetch due ids");
-        assertThat(logs.list.stream()
-                        .filter(e -> e.getLevel() == Level.ERROR)
-                        .findFirst()
-                        .orElseThrow()
-                        .getThrowableProxy())
-                .isNotNull();
+        assertThat(messages(Level.ERROR)).containsExactly("deadline job BROKEN failed to fetch due items");
+        assertThat(events(Level.ERROR).getFirst().getThrowableProxy()).isNotNull();
         assertThat(messages(Level.DEBUG)).anyMatch(m -> m.startsWith("deadline job BROKEN still failing to fetch"));
 
         broken.fetchFailure = null;
@@ -131,7 +131,7 @@ class DeadlineScannerTest {
     }
 
     @Test
-    @DisplayName("同一条目持续失败只记一次 ERROR；该条目成功或不再到期后再失败重新记 ERROR")
+    @DisplayName("同一条目持续失败只记一次 ERROR；该条目成功后再失败重新记 ERROR")
     void repeatedItemFailureLogsErrorOnce() {
         TableJob job = new TableJob("JOB").withDue(5).failingOn(5);
         DeadlineScanner scanner = scanner(job);
@@ -151,35 +151,85 @@ class DeadlineScannerTest {
     }
 
     @Test
-    @DisplayName("一批取满且有进展时继续取下一批，不足一批即停止；同一 ID 在一次运行中只处理一次")
-    void continuesWhileFullBatchesMakeProgress() {
+    @DisplayName("8.3-8 键集续批：续批传入的 after 等于上一批末行；某批不足 100 条即结束")
+    void continuesFromLastRowOfPreviousBatch() {
         TableJob job =
                 new TableJob("JOB").withDue(LongStream.rangeClosed(1, 250).toArray());
 
         JobRunResult result = scanner(job).scanAll().getFirst();
 
+        assertThat(job.afters)
+                .containsExactly(null, new DueItem(100, job.deadlineOf(100)), new DueItem(200, job.deadlineOf(200)));
         assertThat(job.done).hasSize(250);
-        assertThat(job.fetchCount).isEqualTo(3);
         assertThat(result)
                 .extracting(JobRunResult::due, JobRunResult::processed)
                 .containsExactly(250, 250);
     }
 
     @Test
-    @DisplayName("一批取满但没有任何条目落库（均被其他实例处理或均失败）时停止，不空转")
-    void stopsWhenFullBatchMakesNoProgress() {
+    @DisplayName("8.3-8 恰好取满一批后再取一次空批即结束")
+    void endsOnEmptyBatchAfterFullOne() {
         TableJob job =
                 new TableJob("JOB").withDue(LongStream.rangeClosed(1, 100).toArray());
-        job.skipAll = true;
 
-        JobRunResult result = scanner(job).scanAll().getFirst();
+        scanner(job).scanAll();
 
-        assertThat(job.fetchCount).isEqualTo(1);
-        assertThat(result).extracting(JobRunResult::due, JobRunResult::skipped).containsExactly(100, 100);
+        assertThat(job.fetchCount).isEqualTo(2);
+        assertThat(job.done).hasSize(100);
     }
 
     @Test
-    @DisplayName("API-404 单次运行每个任务至多 20 批，防止失控")
+    @DisplayName("8.3-8 队首 ≥ 100 条持续失败时，其后的到期条目在同一次 scanAll() 中被处理")
+    void failingHeadDoesNotBlockLaterItems() {
+        TableJob job =
+                new TableJob("JOB").withDue(LongStream.rangeClosed(1, 130).toArray());
+        LongStream.rangeClosed(1, 100).forEach(job.failOn::add);
+
+        JobRunResult result = scanner(job).scanAll().getFirst();
+
+        assertThat(job.done)
+                .containsExactlyElementsOf(
+                        LongStream.rangeClosed(101, 130).boxed().toList());
+        assertThat(result)
+                .extracting(JobRunResult::due, JobRunResult::processed, JobRunResult::failed)
+                .containsExactly(130, 30, 100);
+    }
+
+    @Test
+    @DisplayName("8.3-8 队首 ≥ 100 条均被跳过（被其他实例锁住）时，其后的到期条目在同一次 scanAll() 中被处理")
+    void skippedHeadDoesNotBlockLaterItems() {
+        TableJob job =
+                new TableJob("JOB").withDue(LongStream.rangeClosed(1, 120).toArray());
+        LongStream.rangeClosed(1, 100).forEach(job.skipOn::add);
+
+        JobRunResult result = scanner(job).scanAll().getFirst();
+
+        assertThat(job.done).hasSize(20).allMatch(id -> id > 100);
+        assertThat(result)
+                .extracting(JobRunResult::skipped, JobRunResult::processed)
+                .containsExactly(100, 20);
+    }
+
+    @Test
+    @DisplayName("8.3-8 同一 ID 一次运行只调用一次 process（即使续批再次取回该 ID）")
+    void processesEachIdAtMostOncePerRun() {
+        TableJob job =
+                new TableJob("JOB").withDue(LongStream.rangeClosed(1, 150).toArray());
+        job.failOn.add(7L);
+        // 模拟该行在两批之间截止时刻被顺延到续批范围内：第二批再次取回 ID 7
+        job.repeatInNextBatch = 7L;
+
+        JobRunResult result = scanner(job).scanAll().getFirst();
+
+        assertThat(job.processCalls.get(7L)).isEqualTo(1);
+        assertThat(job.done).hasSize(149);
+        assertThat(result)
+                .extracting(JobRunResult::due, JobRunResult::processed, JobRunResult::failed)
+                .containsExactly(150, 149, 1);
+    }
+
+    @Test
+    @DisplayName("API-404 单次运行每个任务至多 20 批，满 20 批即结束")
     void capsBatchesPerRun() {
         TableJob job =
                 new TableJob("JOB").withDue(LongStream.rangeClosed(1, 2500).toArray());
@@ -191,52 +241,72 @@ class DeadlineScannerTest {
     }
 
     @Test
-    @DisplayName("architecture.md 6.3 有到期条目时 INFO 记录批次结果，没有到期条目不记日志；运行期间 MDC 带 job")
-    void logsBatchResultOnlyWhenDue() {
+    @DisplayName("architecture.md 6.3 有落库时 INFO 记录批次结果且带 MDC job；只有跳过 / 失败记 DEBUG；没有到期条目不记日志")
+    void logsBatchResultByOutcome() {
         TableJob idle = new TableJob("IDLE");
         TableJob busy = new TableJob("BUSY").withDue(1, 2);
+        TableJob blocked = new TableJob("BLOCKED").withDue(3);
+        blocked.skipOn.add(3L);
         List<String> mdcJobs = new ArrayList<>();
         busy.onProcess = id -> mdcJobs.add(MDC.get("job"));
 
-        scanner(idle, busy).scanAll();
+        scanner(idle, busy, blocked).scanAll();
 
-        assertThat(messages(Level.INFO))
-                .singleElement()
-                .satisfies(m -> assertThat(m)
-                        .startsWith("deadline job BUSY: due=2, processed=2, skipped=0, failed=0, duration="));
+        assertThat(events(Level.INFO)).singleElement().satisfies(event -> {
+            assertThat(event.getFormattedMessage())
+                    .startsWith("deadline job BUSY: due=2, processed=2, skipped=0, failed=0, duration=");
+            assertThat(event.getMDCPropertyMap()).containsEntry("job", "BUSY");
+        });
+        assertThat(messages(Level.DEBUG))
+                .anyMatch(m -> m.startsWith("deadline job BLOCKED: due=1, processed=0, skipped=1, failed=0"))
+                .noneMatch(m -> m.startsWith("deadline job IDLE"));
         assertThat(mdcJobs).containsOnly("BUSY");
         assertThat(MDC.get("job")).isNull();
     }
 
     @Test
-    @DisplayName("任务返回 null 或含 null 元素按失败处理")
-    void nullResultsAreFailures() {
+    @DisplayName("任务返回 null、含 null 元素或抛 AssertionError / LinkageError 按失败处理，不影响其他任务")
+    void nullResultsAndErrorsAreFailures() {
         TableJob nullOutcome = new TableJob("NULL_OUTCOME").withDue(1);
         nullOutcome.nullOutcome = true;
-        DeadlineJob nullIds = new DeadlineJob() {
-            @Override
-            public String name() {
-                return "NULL_IDS";
-            }
+        TableJob assertion = new TableJob("ASSERTION").withDue(2);
+        assertion.processError = new AssertionError("broken invariant");
+        TableJob linkage = new TableJob("LINKAGE").withDue(3);
+        linkage.fetchError = new NoClassDefFoundError("Missing");
+        DeadlineJob nullItems = fixedJob("NULL_ITEMS", null);
+        TableJob next = new TableJob("NEXT").withDue(9);
 
-            @Override
-            public List<Long> findDueIds(LocalDateTime now, int limit) {
-                return null;
-            }
+        List<JobRunResult> results =
+                scanner(nullOutcome, assertion, linkage, nullItems, next).scanAll();
 
-            @Override
-            public Outcome process(long id, LocalDateTime now) {
-                throw new AssertionError("not called");
-            }
-        };
-
-        List<JobRunResult> results = scanner(nullOutcome, nullIds).scanAll();
-
-        assertThat(results.get(0).failed()).isEqualTo(1);
+        assertThat(results).extracting(JobRunResult::failed).containsExactly(1, 1, 0, 0, 0);
+        assertThat(next.done).containsExactly(9L);
         assertThat(messages(Level.ERROR))
                 .containsExactly(
                         "deadline job NULL_OUTCOME failed to process id 1",
-                        "deadline job NULL_IDS failed to fetch due ids");
+                        "deadline job ASSERTION failed to process id 2",
+                        "deadline job LINKAGE failed to fetch due items",
+                        "deadline job NULL_ITEMS failed to fetch due items");
+    }
+
+    @Test
+    @DisplayName("tick 健壮性：任务抛出 Error 逃出本次运行后记 ERROR，下一周期仍运行，其他任务照常处理")
+    void tickSurvivesErrors() {
+        TableJob fatal = new TableJob("FATAL").withDue(1);
+        fatal.processError = new StackOverflowError("deep");
+        TableJob next = new TableJob("NEXT").withDue(9);
+        DeadlineScanner scanner = scanner(fatal, next);
+
+        scanner.tick();
+        assertThat(messages(Level.ERROR)).containsExactly("deadline scan cycle failed");
+        assertThat(MDC.get("job")).isNull();
+
+        fatal.processError = null;
+        next.add(10, NOW);
+        scanner.tick();
+
+        assertThat(fatal.done).containsExactly(1L);
+        assertThat(next.done).containsExactly(9L, 10L);
     }
 
     @Test
@@ -261,28 +331,70 @@ class DeadlineScannerTest {
         assertThat(scanner.isRunning()).isFalse();
     }
 
+    @Test
+    @DisplayName("architecture.md 6.5 自动运行开关不写入任何 application*.yml（缺省 true，只由集成测试基类设置）")
+    void autoStartupPropertyNotInApplicationYaml() throws IOException {
+        Resource[] files = new PathMatchingResourcePatternResolver().getResources("classpath*:application*.yml");
+
+        assertThat(files).isNotEmpty();
+        for (Resource file : files) {
+            try (InputStream in = file.getInputStream()) {
+                String text = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+                assertThat(text).as(file.getFilename()).doesNotContain("deadline-scan");
+            }
+        }
+    }
+
     private DeadlineScanner scanner(DeadlineJob... jobs) {
         return new DeadlineScanner(List.of(jobs), clock);
     }
 
-    private List<String> messages(Level level) {
-        return logs.list.stream()
-                .filter(e -> e.getLevel() == level)
-                .map(ILoggingEvent::getFormattedMessage)
-                .toList();
+    private static DeadlineJob fixedJob(String name, List<DueItem> items) {
+        return new DeadlineJob() {
+            @Override
+            public String name() {
+                return name;
+            }
+
+            @Override
+            public List<DueItem> findDue(LocalDateTime now, DueItem after, int limit) {
+                return items;
+            }
+
+            @Override
+            public Outcome process(long id, LocalDateTime now) {
+                throw new AssertionError("not called");
+            }
+        };
     }
 
-    /** 内存中的「业务表」：ID → 截止时刻，处理即移出到期集合。 */
+    private List<ILoggingEvent> events(Level level) {
+        return logs.list.stream().filter(e -> e.getLevel() == level).toList();
+    }
+
+    private List<String> messages(Level level) {
+        return events(level).stream().map(ILoggingEvent::getFormattedMessage).toList();
+    }
+
+    /** 内存中的「业务表」：ID → 截止时刻，按 (截止时刻, ID) 键集续批取到期条目，处理即移出。 */
     private final class TableJob implements DeadlineJob {
 
+        private static final Comparator<DueItem> ORDER =
+                Comparator.comparing(DueItem::sortAt).thenComparingLong(DueItem::id);
+
         private final String name;
-        private final Map<Long, LocalDateTime> pending = new TreeMap<>();
+        private final Map<Long, LocalDateTime> pending = new HashMap<>();
         private final Set<Long> done = new TreeSet<>();
         private final Set<Long> failOn = new HashSet<>();
+        private final Set<Long> skipOn = new HashSet<>();
         private final Set<LocalDateTime> times = new HashSet<>();
+        private final List<DueItem> afters = new ArrayList<>();
+        private final Map<Long, Integer> processCalls = new HashMap<>();
         private RuntimeException fetchFailure;
-        private boolean skipAll;
+        private Error fetchError;
+        private Error processError;
         private boolean nullOutcome;
+        private Long repeatInNextBatch;
         private int fetchCount;
         private Consumer<Long> onProcess = id -> {};
 
@@ -290,9 +402,10 @@ class DeadlineScannerTest {
             this.name = name;
         }
 
+        /** 依次加入到期条目，截止时刻按 ID 递增（ID 1 最早），均已到期。 */
         TableJob withDue(long... ids) {
             for (long id : ids) {
-                add(id, NOW.minusMinutes(1));
+                add(id, NOW.minusDays(1).plusSeconds(id));
             }
             return this;
         }
@@ -306,38 +419,56 @@ class DeadlineScannerTest {
             pending.put(id, deadline);
         }
 
+        LocalDateTime deadlineOf(long id) {
+            return NOW.minusDays(1).plusSeconds(id);
+        }
+
         @Override
         public String name() {
             return name;
         }
 
         @Override
-        public List<Long> findDueIds(LocalDateTime now, int limit) {
+        public List<DueItem> findDue(LocalDateTime now, DueItem after, int limit) {
             fetchCount++;
+            afters.add(after);
             calls.add(name + " fetch");
             times.add(now);
             if (fetchFailure != null) {
                 throw fetchFailure;
             }
-            return pending.entrySet().stream()
-                    .filter(e -> !e.getValue().isAfter(now))
-                    .map(Map.Entry::getKey)
+            if (fetchError != null) {
+                throw fetchError;
+            }
+            List<DueItem> batch = new ArrayList<>(pending.entrySet().stream()
+                    .map(e -> new DueItem(e.getKey(), e.getValue()))
+                    .filter(item -> !item.sortAt().isAfter(now))
+                    .filter(item -> after == null || ORDER.compare(item, after) > 0)
+                    .sorted(ORDER)
                     .limit(limit)
-                    .toList();
+                    .toList());
+            if (after != null && repeatInNextBatch != null && pending.containsKey(repeatInNextBatch)) {
+                batch.addFirst(new DueItem(repeatInNextBatch, pending.get(repeatInNextBatch)));
+            }
+            return batch;
         }
 
         @Override
         public Outcome process(long id, LocalDateTime now) {
             calls.add(name + " " + id);
             times.add(now);
+            processCalls.merge(id, 1, Integer::sum);
             onProcess.accept(id);
+            if (processError != null) {
+                throw processError;
+            }
             if (failOn.contains(id)) {
                 throw new IllegalStateException("boom " + id);
             }
             if (nullOutcome) {
                 return null;
             }
-            if (skipAll) {
+            if (skipOn.contains(id)) {
                 return Outcome.SKIPPED;
             }
             pending.remove(id);

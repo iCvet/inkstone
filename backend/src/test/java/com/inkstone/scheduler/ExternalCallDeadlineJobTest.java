@@ -74,8 +74,8 @@ class ExternalCallDeadlineJobTest {
         }
 
         @Override
-        public List<Long> findDueIds(LocalDateTime now, int limit) {
-            return due;
+        public List<DueItem> findDue(LocalDateTime now, DueItem after, int limit) {
+            return after == null ? due.stream().map(id -> new DueItem(id, now)).toList() : List.of();
         }
 
         @Override

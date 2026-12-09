@@ -6,11 +6,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 测试用示例到期任务（tasks.md T-008「用一个测试用的示例任务验证框架」）：表 {@code status = 'PENDING' AND deadline_at <= now} 即到期，
- * 处理为 {@code DONE}。按 coding-standards 5-10 的写法：无锁取 ID，逐条独立短事务 {@code FOR UPDATE SKIP LOCKED} 复核后条件更新；
+ * 处理为 {@code DONE}。按 coding-standards 5-10 的写法：无锁按 {@code (deadline_at, id)} 键集续批取到期对象，逐条独立短事务
+ * {@code FOR UPDATE SKIP LOCKED} 复核后条件更新；
  * {@code process_count} 每处理一次 + 1，用于断言「只处理一次」。
  *
  * <p>真实任务的两步在所属模块 service 中（scheduler 不碰 mapper、不开事务）；这里为测试直接用 {@link JdbcTemplate} 与
@@ -87,12 +89,21 @@ final class SampleDeadlineJob implements DeadlineJob {
     }
 
     @Override
-    public List<Long> findDueIds(LocalDateTime now, int limit) {
-        return jdbc.queryForList(
-                "SELECT id FROM " + table + " WHERE status = 'PENDING' AND deadline_at <= ? ORDER BY deadline_at, id"
-                        + " LIMIT ?",
-                Long.class,
+    public List<DueItem> findDue(LocalDateTime now, DueItem after, int limit) {
+        RowMapper<DueItem> mapper = (rs, row) -> new DueItem(rs.getLong(1), rs.getObject(2, LocalDateTime.class));
+        String select =
+                "SELECT id, deadline_at AS sort_at FROM " + table + " WHERE status = 'PENDING' AND deadline_at <= ?";
+        String order = " ORDER BY deadline_at, id LIMIT ?";
+        if (after == null) {
+            return jdbc.query(select + order, mapper, now, limit);
+        }
+        return jdbc.query(
+                select + " AND (deadline_at > ? OR (deadline_at = ? AND id > ?))" + order,
+                mapper,
                 now,
+                after.sortAt(),
+                after.sortAt(),
+                after.id(),
                 limit);
     }
 

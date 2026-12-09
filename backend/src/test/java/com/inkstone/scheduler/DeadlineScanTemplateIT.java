@@ -11,17 +11,22 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 推进时钟后 ≤ 30 秒内完成处理（coding-standards 8.3-8、tasks.md T-008 DoD）：示例任务注册为 Bean，由上下文中真实的扫描器按 5 秒周期
- * 处理。到期业务任务按同一写法继承 {@link DeadlineScanIntegrationTestBase}。
+ * 处理。到期业务任务按同一写法继承 {@link DeadlineScanIntegrationTestBase}；「同一截止时刻 101 条跨批」见
+ * {@link DeadlineScannerManualRunIT}。
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@ExtendWith(OutputCaptureExtension.class)
 class DeadlineScanTemplateIT extends DeadlineScanIntegrationTestBase {
 
     private static final String TABLE = "it_deadline_template";
@@ -39,6 +44,26 @@ class DeadlineScanTemplateIT extends DeadlineScanIntegrationTestBase {
         // 先停扫描器，再删表，避免周期运行在上下文关闭前取 ID 失败
         scanner.stop();
         job.dropTable();
+    }
+
+    @Test
+    @DisplayName("architecture.md 6.6 模板上下文中扫描器周期自动运行")
+    void scannerRunsPeriodicallyInTemplateContext() {
+        assertThat(scanner.isRunning()).isTrue();
+    }
+
+    @Test
+    @DisplayName("architecture.md 6.3 日志行含 5 个 MDC 字段、缺失为 -：扫描批次结果行为 [-] [-] [-] [任务名] [-]")
+    void logLineCarriesJobMdcField(CapturedOutput output) {
+        LocalDateTime deadline = LocalDateTime.now(clock).plusMinutes(30);
+        job.insert(1, deadline);
+        clock.setTo(deadline.toString());
+
+        scanNow();
+
+        assertThat(output.getOut())
+                .containsPattern("INFO\\s+\\[[^\\]]+\\] \\[-\\] \\[-\\] \\[-\\] \\[SAMPLE\\] \\[-\\]"
+                        + " com\\.inkstone\\.scheduler\\.DeadlineScanner - deadline job SAMPLE: due=1, processed=1");
     }
 
     @Test
