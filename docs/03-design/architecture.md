@@ -3,10 +3,10 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.9 |
+| 版本 | V1.10 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
-| 依据 | PRD V1.4（含 CHG-001～CHG-004）、交互说明 V1.1（ux-spec.md 总册）、需求访谈记录、变更单 CHG-002 第 4 节、用户 2026-11-25 选型决策、用户 2026-11-26 对 Q-10～Q-13 的决策、P3 第二部分各包（database.md、api/ 15 个分册）与用户 2026-11-26 决策、技术评审记录 reviews/design-review-v0.4.md 与用户 2026-11-27 决策、设计澄清 PRE-10（test-cases.md 9.2 B 类、tasks.md R-11）、设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）、设计澄清（T-004 开发）、设计澄清（T-005 开发）、设计澄清（CR-T-006）、设计澄清（CR-T-007）、设计澄清（CR-T-008）、设计澄清（CR-T-007 遗留） |
+| 依据 | PRD V1.4（含 CHG-001～CHG-004）、交互说明 V1.1（ux-spec.md 总册）、需求访谈记录、变更单 CHG-002 第 4 节、用户 2026-11-25 选型决策、用户 2026-11-26 对 Q-10～Q-13 的决策、P3 第二部分各包（database.md、api/ 15 个分册）与用户 2026-11-26 决策、技术评审记录 reviews/design-review-v0.4.md 与用户 2026-11-27 决策、设计澄清 PRE-10（test-cases.md 9.2 B 类、tasks.md R-11）、设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）、设计澄清（T-004 开发）、设计澄清（T-005 开发）、设计澄清（CR-T-006）、设计澄清（CR-T-007）、设计澄清（CR-T-008）、设计澄清（CR-T-007 遗留）、设计澄清（CR-T-008 遗留、CR-T-132 遗留） |
 | 更新日期 | 2026-12-09 |
 
 > 本文是 P3 第一部分（总体设计）的产出：技术选型、概要设计、外部能力适配、Redis 与消息队列职责、定时任务、非功能设计、部署、本地开发约定、ADR、需求覆盖和第二部分分包方案。数据库物理表结构见 `database.md`（第二部分补充），接口详情见 `api.md` 及 `api/*.md`（第二部分补充）。三份文档中的表名、枚举编码、事件类型、错误码段和接口编号段以本次定下的框架为准。
@@ -29,6 +29,7 @@
 | V1.7 | 2026-12-08 | 设计澄清（CR-T-006；**模块划分、依赖方向、表与接口数量不变**）：(1) 3.8、3.9.1、3.9.4 幂等键有效期拆分为「处理中」占位 60 秒 / 首次结果 10 分钟（api.md V1.8 1.8）；(2) 3.9.4 新增 Pub/Sub 订阅的登记与恢复口径（待登记频道先静默探测再登记；监听容器恢复改为指数退避 5 秒起、上限 60 秒、不限次数；不得调低容器日志级别）；6.3 写明基础设施故障期间的日志量口径与第三方容器恢复日志的例外（CR-T-006 问题 15）；(3) 6.5 新增「技术配置属性」表，补登 T-006 的 `inkstone.rate-limit.general.ip-per-minute`、`inkstone.redis.fallback.retry-interval`、`inkstone.redis.fallback.instance-count`、`inkstone.test-support.token`；(4) 6.6 写明带有效令牌的测试辅助接口不受通用 IP 限流（api.md V1.8 1.14，T-131 实现）；(5) 新增 13.14 登记 | 架构师 | 设计澄清（CR-T-006） |
 | V1.8 | 2026-12-08 | 设计澄清（CR-T-007；**模块划分、依赖方向、表与接口数量不变**）：(1) 3.9.3 消费确认措辞由「手动确认」澄清为 Spring AMQP 容器 **`AUTO` 确认**，写明 4 条约束与首个消费任务的配置和集成测试要求，并登记监听容器工厂的唯一定制口径；(2) 6.3 日志口径扩展到**健康检查**：Redis / RabbitMQ 健康指标与业务访问共用 `RedisFailover` / `RabbitConnectionRecovery` 的故障状态与退避，退避期内直接报告不可用、不发起连接，健康指标自身不记 WARN / ERROR、不得向健康端点抛出异常；RabbitMQ 退避到期的那次尝试只由一个使用者发起；(3) 6.3「监控」补登健康详情组件与键名（`db`、`redis`、`rabbit`、`outbox` 的 `pending_count` / `oldest_pending_at` / `error`）；(4) 新增 13.15 登记。database.md V1.5、schema.sql 同步补事件类型 CHECK（CR-T-007 问题 1） | 架构师 | 设计澄清（CR-T-007） |
 | V1.9 | 2026-12-09 | 设计澄清（CR-T-008、CR-T-007 遗留；**模块划分、依赖方向、表结构与接口数量不变**）：(1) 3.5 截止扫描取批改为**键集续批**（按 `(排序时刻, id)` 升序，续批从上一批末行之后取），结束条件为「某批取不满」或「达到 20 批 / 任务」，消除持续失败条目造成的队首阻塞（CR-T-008 问题 6）；批次结果 INFO 只在本次有落库时记录（问题 7）；(2) 6.5 技术配置属性新增 `inkstone.scheduler.deadline-scan.auto-startup`（缺省 `true`，只控制周期自动运行，不经环境变量），6.6 写明集成测试基类的开关口径（问题 1）；(3) 6.3 登记应用日志行格式与 MDC 字段顺序、缺失占位 `-`（问题 4）；「同一故障 1 条 WARN」改为按具备独立恢复逻辑的组件计数并登记组件清单（CR-T-007 上报 ②）；Lettuce `ConnectionWatchdog` 重连日志列为第三方登记例外；健康详情键顺序不保证（上报 ③）；(4) 3.9.4 新增 Lettuce 客户端重连退避 5→60 秒及其代价（上报 ①）；(5) 新增 13.16 登记。同步：coding-standards.md V1.9、database.md V1.6（4.51 取批事务 READ COMMITTED、4.52 续批写法）、api/system.md V1.6（API-404 `run_jobs` 口径） | 架构师 | 设计澄清（CR-T-008）、设计澄清（CR-T-007 遗留） |
+| V1.10 | 2026-12-09 | 设计澄清（CR-T-008 遗留、CR-T-132 遗留；**模块划分、依赖方向、表结构与接口数量不变**）：(1) 3.9.1 幂等键行：「处理中」占位值带本请求标识，写首次结果 / 删除占位只作用于本请求自己的占位（api.md V1.9 1.8，CR-T-132 建议 3）；(2) 6.6「集成测试中的截止扫描器」补 ArchUnit 守卫（CR-T-008 第 2 轮问题 10）；(3) 新增 13.17 登记。同步：coding-standards.md V1.10 6-1 / 8.1、api.md V1.9、api/trade.md V1.6 | 架构师 | 设计澄清（CR-T-008 遗留、CR-T-132 遗留） |
 
 ---
 
@@ -447,7 +448,7 @@ notes: "否定语境中的「升值」允许（CHG-002 附带决策 1）"
 | 业务参数、字典 | Redis 缓存（修改时删除）；行政区划等静态字典用进程内缓存 | 参数修改立即对新计时生效 | 直接查库 |
 | 导购三级限流（P-12）、通用 IP 限流 | Redis（Lua 原子滑动窗口） | 多实例共享计数 | 降级为进程内计数（多实例时每实例各自计数，门限按实例数折算，配置项） |
 | 导购月度费用（P-18） | 数据库（`gd_llm_call`）为准，汇总结果 Redis 缓存 60 秒 | 预算判断最多滞后 60 秒 | 进程内缓存 60 秒 |
-| 幂等键（`Idempotency-Key`） | Redis（`SET NX`；「处理中」占位 60 秒，首次结果 10 分钟） | 同键返回首次结果；处理中返回 40902 | 跳过幂等键检查，由业务唯一约束 / 条件更新兜底 |
+| 幂等键（`Idempotency-Key`） | Redis（`SET NX`；「处理中」占位 60 秒、值带本请求标识，首次结果 10 分钟；写结果 / 删占位只作用于本请求自己的占位，V1.10） | 同键返回首次结果；处理中返回 40902 | 跳过幂等键检查，由业务唯一约束 / 条件更新兜底 |
 | 业务编号发号 | Redis `INCR`（按「前缀 + 秒」，5 秒过期） | 多实例不重号 | 进程内计数 + 唯一约束冲突重试 |
 | 商家在线状态 | Redis（连接登记，60 秒过期） | 3.7 | 进程内登记（单实例无损失） |
 | WebSocket 跨实例推送 | Redis Pub/Sub | 最多一次 | 只投本实例连接 |
@@ -941,7 +942,7 @@ sequenceDiagram
 ### 6.6 可测试性
 - **测试分层**：domain 单元测试 → service 单元测试（Mockito 替身，Redis / 事件发布用内存替身）→ 集成测试（Spring Boot Test + Testcontainers：MySQL 8.4、Redis 8、RabbitMQ 4）→ ArchUnit → 前端组件测试（Vitest）→ 接口 / E2E / 性能 / 导购评测（`tests/`）。
 - **时间可控**：所有「当前时间」从注入的 `Clock` 取。单元 / 集成测试用 `support/MutableClock`；**`test` profile 的运行环境**注入 `TestSupportClock`（`common/time`，`@Profile("test")`）：读数 = 真实时间 + 偏移，或冻结在某一时刻，截断到秒；只能经 API-404 前进、经 API-397 `clock_at` 在重置后设到过去，状态存 Redis `ink:test:clock`（PRE-10）。`dev` / `demo` 注入系统时钟，不存在调时能力。按真实时间运行的机制（Redis 键过期、外部调用超时、调度周期、cron 触发时刻）不随该时钟变化，清单见 api/system.md API-404。
-- **集成测试中的截止扫描器**（V1.9，CR-T-008 问题 1）：Spring 测试上下文缓存使多个集成测试上下文在整个 Failsafe 运行期间同时存活且共用同一个 MySQL，若每个上下文都周期运行扫描器，系统时钟的扫描器会抢先处理按 `MutableClock` 构造的到期数据，模板的「截止前不处理」「只处理一次」断言失效。因此：`support/IntegrationTestBase` 设置 `inkstone.scheduler.deadline-scan.auto-startup=false`（与已有的 `@SpringBootTest(properties)` 合并）；`support/DeadlineScanIntegrationTestBase` 以 `@TestPropertySource` 设回 `true`（它已是每类独立上下文、类结束即关闭）。**启动完整应用上下文的后端集成测试必须继承二者之一**，不得另写 `@SpringBootTest` 自建上下文（不启动 Spring 上下文、直接构造组件的集成测试如 `PushRecoveryIT` 不受此限）；需要同步触发扫描的普通集成测试直接调用 `DeadlineScanner.scanAll()`。必测：普通集成测试上下文中 `DeadlineScanner.isRunning() == false` 且 `scanAll()` 可用，模板上下文中 `isRunning() == true`。
+- **集成测试中的截止扫描器**（V1.9，CR-T-008 问题 1）：Spring 测试上下文缓存使多个集成测试上下文在整个 Failsafe 运行期间同时存活且共用同一个 MySQL，若每个上下文都周期运行扫描器，系统时钟的扫描器会抢先处理按 `MutableClock` 构造的到期数据，模板的「截止前不处理」「只处理一次」断言失效。因此：`support/IntegrationTestBase` 设置 `inkstone.scheduler.deadline-scan.auto-startup=false`（与已有的 `@SpringBootTest(properties)` 合并）；`support/DeadlineScanIntegrationTestBase` 以 `@TestPropertySource` 设回 `true`（它已是每类独立上下文、类结束即关闭）。**启动完整应用上下文的后端集成测试必须继承二者之一**，不得另写 `@SpringBootTest` 自建上下文（不启动 Spring 上下文、直接构造组件的集成测试如 `PushRecoveryIT` 不受此限）；需要同步触发扫描的普通集成测试直接调用 `DeadlineScanner.scanAll()`。该约定由 ArchUnit 守卫（V1.10，CR-T-008 第 2 轮问题 10）：导入测试类的单独规则类，带 `@SpringBootTest`（直接、元注解或继承）的类必须是 `IntegrationTestBase` 或其子类，口径见 coding-standards.md V1.10 8.1。必测：普通集成测试上下文中 `DeadlineScanner.isRunning() == false` 且 `scanAll()` 可用，模板上下文中 `isRunning() == true`。
 - **外部能力替身**：模拟支付可控制成功 / 失败 / 晚到 / 重复 / 金额不一致 / 下单不可用；模拟退款可配置失败（仅 `test`）；`FakeChatModel`；模拟短信可配置发送失败（仅 `test`，API-405）。支付宝沙箱无法构造的故障由模拟渠道代表（api/payment.md 7.1）。
 - **基础设施降级可测**：Redis 与事件发布的降级实现可在集成测试中强制启用；集成测试覆盖「Redis 停止时登录与下单正常」「RabbitMQ 停止时业务提交成功、恢复后事件补投」。
 - **测试数据**：测试数据工厂；`tests/` 使用 `db/seed/demo` 种子 + 测试前置接口；ux-spec 6.13 作为演示种子来源。
@@ -1445,3 +1446,11 @@ flowchart LR
 | CR-T-007 上报 ②：「同一故障 1 条 WARN」措辞 | 改为「每个具备独立恢复逻辑的组件各 1 WARN + 1 INFO，总量有界」并登记组件清单（`RedisFailover`、`RedisPushBroadcaster`、`RabbitConnectionRecovery`）；代码不改 | 6.3；coding-standards.md V1.9 7.2-5 |
 | CR-T-007 重点核对 2：outbox 取批事务隔离级别 | 登记：`lease()` 的取批事务固定 **READ COMMITTED**（REPEATABLE READ 下范围 `FOR UPDATE` 的间隙 / next-key 锁与推后租约的插入意向锁在多实例间互等导致死锁）；不得「统一隔离级别」回退；其他事务保持默认 REPEATABLE READ | database.md V1.6 4.51；coding-standards.md V1.9 5-15 |
 | CR-T-007 上报 ③：健康 JSON 键顺序 | 注明顺序不保证，按名取值 | 6.3「监控」 |
+
+### 13.17 设计澄清登记（2026-12-09，CR-T-008 遗留与 CR-T-132 遗留）
+| 事项 | 结论 | 落实 |
+|---|---|---|
+| CR-T-008 第 2 轮问题 10：完整上下文集成测试必须继承基类 | **采纳**。启动完整应用上下文的集成测试必须继承 `IntegrationTestBase` 体系，不得另写 `@SpringBootTest`；由导入测试类（`OnlyIncludeTests`）的单独 ArchUnit 规则类守卫，排除切片测试与 `architecture/fixture` 样例。**时机**：必须在第一个注册真实 `DeadlineJob` Bean 的任务合入之前（违反后的危害只在存在真实到期任务时显现）；建议随 T-133 一起做（同为 1A-1 早期横切小修、无后继，约 +0.1 人天），否则至迟作为 T-034 / T-035 中先开工者的 DoD | 6.6；coding-standards.md V1.10 8.1、第 9 节 |
+| CR-T-132 建议 3：幂等占位是否带请求标识 | **采纳**。占位值 `P` + 本请求 UUID；`complete` / `release` 用 Lua 比较后替换 / 比较后删除，只作用于自己的占位。理由：现状下首个请求超过 60 秒时，完成会用首次结果覆盖后来请求的占位（第三个同键请求拿到首个结果，而第二个仍在执行），失败则会**删除**后来请求的占位（第三个同键请求绕过 40902 与第二个并发执行）；虽有业务唯一约束兜底，但幂等存储本身的语义应当正确，且改动只在 `common/redis` 内部（两段 Lua + 接口加 token），`IdempotentExecutor.execute` 签名与对外行为不变，现在尚无调用方，成本最低。超过 60 秒的请求在 MySQL 锁等待（`innodb_lock_wait_timeout` 默认 50 秒）+ 外部调用 5 秒的组合下并非不可能 | api.md V1.9 1.8；api/trade.md V1.6 1.2.1；3.9.1；coding-standards.md V1.10 6-1 |
+| CR-T-132 建议 1：业务失败分支删占位 | **采纳**：改用 `releaseQuietly`，删除失败只记 WARN、原业务异常照常抛出 | coding-standards.md V1.10 6-1；api/trade.md V1.6 1.2.1 |
+| CR-T-132 建议 2：`IdempotentExecutor` Javadoc | **采纳评审措辞**：Redis 中断时由故障切换转为跳过实现、静默不写不删；故障切换不吸收的异常（如命令执行错误）→ WARN + 尽力删除；两种情况都由 60 秒过期兜底 | coding-standards.md V1.10 6-1 |

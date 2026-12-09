@@ -3,10 +3,10 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.9 |
+| 版本 | V1.10 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
-| 依据 | 设计澄清（CR-T-008、CR-T-007 遗留）：代码评审记录 docs/05-dev/reviews/CR-T-008.md 第 1 轮、CR-T-007.md 第 2 轮与补充复核、architecture.md V1.9、database.md V1.6；设计澄清（CR-T-007）：代码评审记录 docs/05-dev/reviews/CR-T-007.md 第 1 轮、architecture.md V1.8、database.md V1.5；设计澄清（CR-T-006）：代码评审记录 docs/05-dev/reviews/CR-T-006.md、api.md V1.8、architecture.md V1.7；设计澄清（T-005 开发）：api.md V1.7、architecture.md V1.6；设计澄清（CR-T-004 建议 14）；设计澄清（CR-T-004）：代码评审记录 docs/05-dev/reviews/CR-T-004.md 第 1 轮、api.md V1.6；设计澄清（T-004 开发）：architecture.md V1.5；设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）：architecture.md V1.4、api.md V1.4；CHG-004 联动：PRD V1.4、architecture.md V1.3、api/guide.md V1.2、api/trade.md V1.1；原依据：概要设计 architecture.md V0.5、数据库设计 database.md V0.5、接口设计 api.md V0.4、技术评审记录 reviews/design-review-v0.4.md、变更单 CHG-002 第 4.1 节、用户 2026-11-25 选型决策 |
+| 依据 | 设计澄清（CR-T-008 遗留、CR-T-132 遗留）：代码评审记录 docs/05-dev/reviews/CR-T-008.md 第 2 轮问题 10、CR-T-132.md 第 1 轮建议 1～3、api.md V1.9、architecture.md V1.10；设计澄清（CR-T-008、CR-T-007 遗留）：代码评审记录 docs/05-dev/reviews/CR-T-008.md 第 1 轮、CR-T-007.md 第 2 轮与补充复核、architecture.md V1.9、database.md V1.6；设计澄清（CR-T-007）：代码评审记录 docs/05-dev/reviews/CR-T-007.md 第 1 轮、architecture.md V1.8、database.md V1.5；设计澄清（CR-T-006）：代码评审记录 docs/05-dev/reviews/CR-T-006.md、api.md V1.8、architecture.md V1.7；设计澄清（T-005 开发）：api.md V1.7、architecture.md V1.6；设计澄清（CR-T-004 建议 14）；设计澄清（CR-T-004）：代码评审记录 docs/05-dev/reviews/CR-T-004.md 第 1 轮、api.md V1.6；设计澄清（T-004 开发）：architecture.md V1.5；设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）：architecture.md V1.4、api.md V1.4；CHG-004 联动：PRD V1.4、architecture.md V1.3、api/guide.md V1.2、api/trade.md V1.1；原依据：概要设计 architecture.md V0.5、数据库设计 database.md V0.5、接口设计 api.md V0.4、技术评审记录 reviews/design-review-v0.4.md、变更单 CHG-002 第 4.1 节、用户 2026-11-25 选型决策 |
 | 更新日期 | 2026-12-09 |
 
 ## 修订记录
@@ -26,6 +26,7 @@
 | V1.7 | 2026-12-08 | 设计澄清（CR-T-006）：(1) 6-1 新增幂等执行的有效期与失败处理——「处理中」占位 60 秒、首次结果 10 分钟（只在占位仍存在时写入），业务成功后结果序列化或写入失败时尽力删除占位，并列出必测场景（api.md V1.8 1.8）；(2) 7.2 第 5 条补「周期性重试与探测失败不记 WARN / ERROR」，新增第 7 条 Pub/Sub 订阅登记与恢复（先静默探测再登记、监听容器指数退避 5→60 秒不限次数、不得调低第三方日志级别，architecture.md V1.7 3.9.4）；(3) 第 11 节补：测试辅助令牌只读 `inkstone.test-support.token`，判定只有一份 | 架构师 | 设计澄清（CR-T-006） |
 | V1.8 | 2026-12-08 | 设计澄清（CR-T-007）：(1) 4.2 新增「健康指标」规则——不得向健康端点抛出异常；Redis / RabbitMQ 健康指标共用故障状态与退避、退避期内不连接、自身不记 WARN / ERROR（architecture.md V1.8 6.3）；(2) 7.3-5 确认时机明确为容器 `AUTO` 确认并写明约束，新增 7.3-9 监听容器工厂与定制器唯一口径（architecture.md V1.8 3.9.3）；(3) 7.3-2 补「新增事件类型同时新增迁移重建 CHECK」，8.3-12 补事件类型目录守卫测试，8.3-13 补健康检查必测场景 | 架构师 | 设计澄清（CR-T-007） |
 | V1.9 | 2026-12-09 | 设计澄清（CR-T-008、CR-T-007 遗留）：(1) 4.2 MDC 改为 5 个固定字段与行格式（architecture.md V1.9 6.3），扫描批次结果有落库才记 INFO；(2) 5-10 取 ID 统一 `ORDER BY 截止列, id` 并改为键集续批、结束条件「取不满或 20 批」，`DeadlineJob` 契约随之调整；自动运行开关 `inkstone.scheduler.deadline-scan.auto-startup`；(3) 5-15 登记取批事务 READ COMMITTED 及原因，禁止回退；(4) 7.2-5 日志量按「具备独立恢复逻辑的组件」计数，新增 7.2-8 Lettuce 重连退避 5→60 秒；(5) 8.3-8 补扫描器续批与开关必测场景 | 架构师 | 设计澄清（CR-T-008）、设计澄清（CR-T-007 遗留） |
+| V1.10 | 2026-12-09 | 设计澄清（CR-T-008 遗留、CR-T-132 遗留）：(1) 8.1 新增「完整上下文集成测试的基类」——启动完整应用上下文的集成测试必须继承 `IntegrationTestBase` 体系，不得另写 `@SpringBootTest`，由单独的 ArchUnit 测试类（`ImportOption.OnlyIncludeTests`）守卫；第 9 节 ArchUnit 行同步（CR-T-008 第 2 轮问题 10）；(2) 6-1 幂等占位改为**带本请求标识**：占位值 `P` + UUID，写首次结果与删除占位用 Lua 比较后替换 / 比较后删除，只作用于本请求自己的占位（api.md V1.9 1.8，CR-T-132 建议 3）；业务失败分支删除占位改用 `releaseQuietly`，不让 Redis 命令错误盖掉业务错误码（建议 1）；写结果失败两类路径的 Javadoc 口径（建议 2）；补必测场景 | 架构师 | 设计澄清（CR-T-008 遗留、CR-T-132 遗留） |
 
 ---
 
@@ -241,7 +242,11 @@ throw BizException.invalidField("reason", "REQUIRED", "请选择售后原因"); 
 ## 6. 接口实现
 1. **校验顺序**（R2，api.md 1.9）：认证与端 → 参数格式与枚举白名单 → 归属 → 状态与业务规则（按分册列出的顺序）→ 幂等 → 外部调用 → 写入与副作用。`Idempotency-Key` 占位不是副作用，**可以前置**到归属校验之后、业务校验之前（TL-B09），业务校验失败时删除占位。归属校验先无锁查询，通过后再按全局加锁顺序加锁复核。
    - **`Idempotency-Key` 的接收范围**（V1.6，api.md V1.7 1.8）：只在 API-148 / 231 / 237 / 271 / 303 的处理中读取与校验该头（经 `common/redis` 的 `IdempotencyStore`，T-006）；其他接口忽略该头——不读取、不校验、不占位、不返回 40001。**禁止**用全局过滤器 / 拦截器对所有写操作校验或占位该头；使用方式（显式 `@RequestHeader` 或方法级注解）由 T-006 定，但必须只作用于上述接口。
-   - **有效期与失败处理**（V1.7，api.md V1.8 1.8，CR-T-006 问题 6）：`IdempotencyStore` 的「处理中」占位 **60 秒**、首次结果 **10 分钟**（两个常量，不再共用一个 `TTL`）；`complete` 只在占位仍存在时写入。`IdempotentExecutor` 在业务成功之后：结果**序列化放进 `try`**，失败时先 `release` 再抛出（→ 50000）；`complete` 抛出异常时尽力 `release` 并吞掉异常、照常返回业务结果（`release` 也失败只记 WARN，由 60 秒过期兜底）。必测：序列化失败 → 占位被删除；`complete` 失败 → 返回业务结果且占位被删除；占位 TTL ≤ 60 秒、结果 TTL ≤ 600 秒（集成测试读 Redis TTL）。
+   - **有效期与失败处理**（V1.7，api.md V1.8 1.8，CR-T-006 问题 6）：`IdempotencyStore` 的「处理中」占位 **60 秒**、首次结果 **10 分钟**（两个常量，不再共用一个 `TTL`）；`complete` 只在**本请求自己的**占位仍存在时写入（V1.10，见下条）。`IdempotentExecutor` 在业务成功之后：结果**序列化放进 `try`**，失败时先 `release` 再抛出（→ 50000）；`complete` 抛出异常时尽力 `release` 并吞掉异常、照常返回业务结果（`release` 也失败只记 WARN，由 60 秒过期兜底）。必测：序列化失败 → 占位被删除；`complete` 失败 → 返回业务结果且占位被删除；占位 TTL ≤ 60 秒、结果 TTL ≤ 600 秒（集成测试读 Redis TTL）。
+   - **占位只属于本请求**（V1.10，api.md V1.9 1.8，CR-T-132 建议 3）：`RedisIdempotencyStore` 的「处理中」占位值为 `P` + 本请求标识（`claim` 内生成的随机 UUID，经 `Claim` 返回，只有 `ACQUIRED` 带标识）；接口改为 `complete(key, token, resultJson)`、`release(key, token)`，Redis 实现各用一段 Lua：**值等于 `P` + token 才**替换为 `D` + 首次结果（`PX` 10 分钟）/ 才 `DEL`，否则什么也不做；不再使用 `SET XX` 与无条件 `DEL`。效果：首个请求超过 60 秒、同键已被后来的请求重新占位时，首个请求完成**不写入**首次结果（与「占位已过期」同一口径）、失败也**不删除**后来请求的占位。降级实现（`SkippingIdempotencyStore`）忽略 token；`IdempotentExecutor.execute(...)` 的签名与对外行为不变，调用方无需改动。不新增日志（超过 60 秒的请求已由网关 50301 与访问日志体现）。
+   - **业务失败分支**（V1.10，CR-T-132 建议 1）：`action` 抛出任何异常后删除占位也经 `releaseQuietly`——删除失败只记 WARN，**原异常照常抛出**，不得被 Redis 命令错误盖成 50000（trade.md 1.2.1「业务校验失败返回该错误码」）。
+   - **写结果失败的两类路径**（V1.10，CR-T-132 建议 2，`IdempotentExecutor` Javadoc 按此写）：Redis 中断时 `store` 已由故障切换转为跳过实现，`complete` / `release` **静默不写、不删、不抛异常**；故障切换不吸收的异常（如命令执行错误）→ 记 WARN、尽力删除本请求的占位、照常返回业务结果。两种情况下占位都由 60 秒过期兜底，之后同键重发按新请求执行。
+   - **必测**（V1.10）：真实 Redis 集成测试——A 占位并使其过期（沿用 `placeholderAndResultTtls` 的 50 毫秒写法）→ B 占位 → A `complete` 后键仍是 B 的占位、B 随后 `complete` 成功写入首次结果；A `release` 后 B 的占位仍在；占位值以 `P` 开头且两次 `claim` 的 token 不同。单元测试——业务异常且删除占位抛异常 → 抛出的仍是原业务异常（错误码不变）、记 1 条 WARN；已有的序列化失败 / `complete` 失败用例改为断言删除的是本请求 token。
    - 例 1（REQ-029，CHG-002 要点 2-3）：买家取消订单时，取消原因校验必须在加锁、向支付通道确认、关闭支付单、释放库存之前完成；原因无效返回 18001。
    - 例 2（REQ-034，CHG-002 要点 1-3）：售后原因校验排在凭证、金额、件数校验之前；原因不在可选范围时「先按订单状态分支」：待发货 → 21002，已发货 / 已完成的孤品 → 21001。
 2. **枚举白名单**（R1）：枚举入参用 `String` 接收后由 `XxxEnum.fromCode()` 严格转换（未知值抛参数错误），或在 service 用明确的允许集合校验（如买家取消原因只允许 `BUYER_NOT_WANTED` / `BUYER_WRONG_INFO` / `BUYER_OTHER`）；不要依赖 Jackson 对未知值的默认行为。
@@ -327,6 +332,12 @@ throw BizException.invalidField("reason", "REQUIRED", "请选择售后原因"); 
 | 前端单元 / 组件测试 | Vitest + @vue/test-utils | 与源码同目录 `*.spec.ts` | 前端开发 |
 | 接口 / E2E / 性能 / 导购评测 | Playwright（TypeScript）；导购评测见 architecture.md 3.6 | `tests/api`、`tests/e2e`、`tests/perf`、`tests/guide-eval` | 测试工程师 |
 
+**完整上下文集成测试的基类**（V1.10，CR-T-008 第 2 轮问题 10，architecture.md V1.10 6.6）：启动完整应用上下文的集成测试**必须继承 `support/IntegrationTestBase` 体系**（`IntegrationTestBase` 或其子类 `DeadlineScanIntegrationTestBase`），不得另写 `@SpringBootTest` 自建上下文——否则截止扫描开关保持缺省 `true`，该上下文按系统时钟周期扫描、抢先处理其他测试的数据，症状是别的测试随机失败。不启动 Spring 上下文、直接构造组件的集成测试（如 `PushRecoveryIT`）和 `@WebMvcTest` 等切片测试不受此限。**ArchUnit 守卫**：
+- `architecture/` 下**单独一个测试类**（如 `IntegrationTestBaseArchTest`），导入 `com.inkstone` 的测试类（`ImportOption.OnlyIncludeTests`）；不得改动现有 `ArchitectureArchTest` 的 `DoNotIncludeTests`。
+- 规则：被 `@SpringBootTest` 标注的类——**直接标注、经元注解（自定义组合注解）标注、或经继承得到**（`@SpringBootTest` 是 `@Inherited`，需沿父类链检查）——必须是 `IntegrationTestBase` 本身或其子类（`isAssignableTo(IntegrationTestBase.class)`）。
+- 排除：`com.inkstone.architecture.fixture..` 下的样例；切片测试（`@WebMvcTest`、`@JsonTest` 等，它们不以 `@SpringBootTest` 为元注解，按上述判定本来就不命中；若实现方式会把它们算入，须显式排除）。
+- 夹具自检：`fixture` 下一个另写 `@SpringBootTest` 的违规样例（单独导入断言规则失败）与一个继承 `IntegrationTestBase` 的合规样例；违规信息写出类名与「改为继承 `IntegrationTestBase` 或 `DeadlineScanIntegrationTestBase`」。
+
 ### 8.2 覆盖率目标（JaCoCo / Vitest v8）
 | 范围 | 行覆盖 | 分支覆盖 |
 |---|---|---|
@@ -370,7 +381,7 @@ throw BizException.invalidField("reason", "REQUIRED", "请选择售后原因"); 
 |---|---|---|---|
 | Spotless + palantir-java-format | Java 格式化（含 import 排序、去除未用 import） | `backend/pom.xml` | 检查 `.\mvnw.cmd spotless:check`；修复 `.\mvnw.cmd spotless:apply` |
 | javac `-Xlint:all` | 编译告警 | `backend/pom.xml` | 随 `.\mvnw.cmd compile`；新增告警须在评审中说明 |
-| ArchUnit | 分层、模块依赖方向、金额字段类型、禁止 `java.util.Date` | `backend/src/test/java/com/inkstone/architecture/` | 随 `.\mvnw.cmd test` |
+| ArchUnit | 分层、模块依赖方向、金额字段类型、禁止 `java.util.Date`；完整上下文集成测试必须继承 `IntegrationTestBase` 体系（8.1，V1.10，导入测试类的单独规则类） | `backend/src/test/java/com/inkstone/architecture/` | 随 `.\mvnw.cmd test` |
 | JaCoCo | 覆盖率与阈值 | `backend/pom.xml` | `.\mvnw.cmd verify` |
 | ESLint 9（flat config）+ eslint-plugin-vue + typescript-eslint | 前端 lint | `frontend/eslint.config.js` | `cd frontend; npm run lint`（修复 `npm run lint -- --fix`） |
 | Prettier 3 | 前端格式化 | `frontend/.prettierrc` | `npm run format:check`（修复 `npm run format`） |
