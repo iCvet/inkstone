@@ -1,9 +1,12 @@
 -- =====================================================================
 -- 砚台文化电商平台（inkstone-mall）数据库 DDL 快照
--- 版本：与 docs/03-design/database.md V1.0 第 4 节一致（51 张表；V0.5 按技术评审 design-review-v0.4
+-- 版本：与 docs/03-design/database.md V1.5 第 4 节一致（51 张表；V0.5 按技术评审 design-review-v0.4
 --       修订：pay_notify 去掉 DUPLICATE、pay_payment.next_query_at、pay_refund.channel_refund_no 非空、
 --       gd_session.streaming_answer_id / recommend_followup_count、gd_message.is_source_fallback、
 --       msg_notice 增加解除违规 / 解除冻结两类消息）
+--       V1.5 设计澄清（CR-T-007）：sys_outbox_event 事件类型 CHECK 补 product.violation_lifted、shop.unfrozen
+--       （5.19 的 22 个类型；V0.5 起 5.19 已登记、此处漏改）。已合入的基线迁移不改，由新增迁移
+--       V{yyyyMMddHHmm}__fix_sys_outbox_event_event_type_check.sql 重建该约束（database.md 9 节）。
 -- 方言：MySQL 8.4 LTS（InnoDB，utf8mb4 / utf8mb4_0900_ai_ci，时区 +08:00）
 -- 用途：设计评审与一次性建库验证；首个 Flyway 迁移 V{yyyyMMddHHmm}__baseline.sql
 --       由后端开发在 T-001 从本文件生成（database.md 第 9 节；V1.2 设计澄清 PRE-10 更正任务归属，DDL 未变）。
@@ -1305,7 +1308,8 @@ CREATE TABLE sys_outbox_event (
     'order.paid','order.timeout_cancelled','order.shipped','order.confirmed','order.auto_confirmed','order.pay_reminder',
     'aftersale.created','aftersale.status_changed','aftersale.deadline_reminder','aftersale.return_shipped',
     'refund.requested','return_back.returned','cs.leave_message.created','cs.merchant_replied',
-    'archive.reviewed','application.reviewed','product.violation_off','shop.frozen','settlement.settled','kb.chunks.created')),
+    'archive.reviewed','application.reviewed','product.violation_off','shop.frozen',
+    'product.violation_lifted','shop.unfrozen','settlement.settled','kb.chunks.created')),
   CONSTRAINT ck_sys_outbox_event_aggregate_type CHECK (aggregate_type IN ('ORDER','AFTERSALE','CS_CONVERSATION','PRODUCT','ARCHIVE','APPLICATION','SETTLEMENT','SHOP','PAYMENT','RETURN_BACK','KB_CHUNK')),
   CONSTRAINT ck_sys_outbox_event_status CHECK (status IN ('PENDING','SENT')),
   CONSTRAINT ck_sys_outbox_event_sent CHECK (status <> 'SENT' OR sent_at IS NOT NULL),

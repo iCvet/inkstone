@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.4 |
+| 版本 | V1.5 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
-| 依据 | PRD V1.4（含 CHG-001～CHG-004）、交互说明 V1.1、概要设计 architecture.md V0.4、接口设计 api.md V0.3、用户 2026-11-25 选型决策、用户 2026-11-26 决策、技术评审记录 reviews/design-review-v0.4.md、设计澄清 PRE-10 |
-| 更新日期 | 2026-12-05 |
+| 依据 | PRD V1.4（含 CHG-001～CHG-004）、交互说明 V1.1、概要设计 architecture.md V0.4、接口设计 api.md V0.3、用户 2026-11-25 选型决策、用户 2026-11-26 决策、技术评审记录 reviews/design-review-v0.4.md、设计澄清 PRE-10、设计澄清（CR-T-007） |
+| 更新日期 | 2026-12-08 |
 
 > 本文分两部分编写。**第一部分（V0.1～V0.2）**定下：数据库与命名规范、公共字段与类型约定、概念模型、全量表清单、统一枚举与状态字典（含事件类型）、业务编号规则。**第二部分（V0.3，数据库包）**补充第 4 节物理表结构与索引、5.17 操作日志动作、第 7～9 节，并同步编写 `schema.sql`（建表）与 `seed.sql`（种子）；第二部分没有改动第一部分定下的表名、枚举编码和编号格式，需要调整框架的事项另行提出。
 
@@ -24,6 +24,7 @@
 | V1.2 | 2026-12-03 | 设计澄清 PRE-10（**不改表结构、CHECK 与种子数据**；schema.sql / seed.sql 只改注释中的任务归属）：(1) 第 8、9 节任务归属与任务计划一致（tasks.md R-11）：种子拆分与 Flyway 基线为 T-001（原写「T-001 / T-002」）、完整行政区划为 T-013（seed.sql 原写 T-002）、演示图片为 T-003（原写 T-001）；(2) 8.1 新增 test 专用夹具层 `db/seed/test-fixtures/`（只由 API-397 `fixtures` 在 test profile 执行，首个 `REQ014_SHOP_STORY`），测试环境重置补时钟与 `clock_at`；8.2 / 8.3 D-Q2 写明可推进时钟即 API-404；(3) 5.10 注明 API-401 响应中的 `DUPLICATE` 不是库表枚举 | 架构师 | 设计澄清 PRE-10 |
 | V1.3 | 2026-12-03 | CHG-004 联动（已批准，PRD V1.4；**不改表结构、CHECK 与种子数据**，schema.sql / seed.sql 不变）：(1) 项 6：4.25 `gd_message.gen_params` 写明 JSON 内容含 `temperature`、`max_tokens` 与 `finish_reason`（`length` 时回答仍为 `COMPLETED`、评测按不通过）；(2) 项 16（修正设计缺口）：5.18 购物车「已失效」增加「条目 SKU 可售库存 = 0」（按条目 SKU 判定，新增派生状态行），商品级「已售罄」口径不变；(3) 项 14：5.19 `order.auto_confirmed` 生产模块改为 trade（`TradeOrderService.completeReceipt`，由自动确认扫描或截止后买家点击触发），`order.confirmed` 触发限定为截止时刻之前；5.17 `ORDER_CONFIRM` 注明截止后由买家触发时操作人为系统 | 架构师 | CHG-004 |
 | V1.4 | 2026-12-05 | 设计澄清（RISK-07 ②、CR-T-003 偏差 ⑧；**不改表结构、CHECK 与种子数据**，schema.sql / seed.sql 不变）：8.1「测试环境重置」——`clock_at` 下限改为 `2026-10-01T00:00:00+08:00`（允许早于种子最晚时刻），`DEMO` 重置后按实际文件回填 `sys_file` 演示图片的 `sha256` / `size_bytes`；与 api/system.md V1.3 API-397 一致 | 架构师 | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07） |
+| V1.5 | 2026-12-08 | 设计澄清（CR-T-007 需转架构师的问题 1；**只改一条 CHECK，不改表结构与种子数据**）：`ck_sys_outbox_event_event_type` 补 `product.violation_lifted`、`shop.unfrozen`，与 5.19 的 22 个事件类型一致。这两个类型在 V0.5（PM-D05）登记到 5.19 时只同步了 `msg_notice` 的 CHECK，漏改本约束；V1.1（CHG-003）写「不改 CHECK」沿用了这一遗漏。4.51「约束与备注」改为「5.19 的 22 个类型」并写明守卫测试；schema.sql 同步。已合入的基线迁移不修改，按第 9 节新增迁移重建该约束（T-007 返工实现） | 架构师 | 设计澄清（CR-T-007）；CHG-003 遗留 |
 
 ---
 
@@ -1681,7 +1682,8 @@ erDiagram
 | idx_sys_outbox_event_status_sent_at | status, sent_at | 普通 | 每日清理：`status = 'SENT' AND sent_at < now − 7 天` |
 | idx_sys_outbox_event_aggregate_type_aggregate_id | aggregate_type, aggregate_id | 普通 | 按聚合排查事件（如某订单发过哪些事件） |
 
-约束与备注：CHECK `ck_sys_outbox_event_event_type`（5.19 的 20 个类型）、`ck_sys_outbox_event_aggregate_type`、`ck_sys_outbox_event_status`、`ck_sys_outbox_event_sent`（`SENT` 时 `sent_at` 非空）、`ck_sys_outbox_event_attempt_count`（`>= 0`）。标记已投递用条件更新 `WHERE id = ? AND status = 'PENDING'`，多实例重复发布只会造成至少一次投递（消费者幂等）。
+约束与备注：CHECK `ck_sys_outbox_event_event_type`（5.19 的 **22** 个类型；V1.5 补 `product.violation_lifted`、`shop.unfrozen`，由迁移 `V{yyyyMMddHHmm}__fix_sys_outbox_event_event_type_check.sql` 重建，T-007）、`ck_sys_outbox_event_aggregate_type`、`ck_sys_outbox_event_status`、`ck_sys_outbox_event_sent`（`SENT` 时 `sent_at` 非空）、`ck_sys_outbox_event_attempt_count`（`>= 0`）。标记已投递用条件更新 `WHERE id = ? AND status = 'PENDING'`，多实例重复发布只会造成至少一次投递（消费者幂等）。
+- **目录与约束一致的守卫**（V1.5）：`EventType` 的每个值都必须能插入本表（集成测试，真实 MySQL 执行全部迁移后逐个插入），`EventAggregateType` 同理；新增事件类型时 5.19、`EventType`、本 CHECK（新迁移）三处同时改，守卫测试保证不漏。
 
 ### 4.52 扫描任务与索引对照（汇总）
 architecture.md 3.5 的每个扫描任务都有「状态 + 截止列」复合索引。查询写法（TL-A02）：① **无锁**取到期 ID：`SELECT id … ORDER BY 截止列 LIMIT 100`；② 每个 ID 在**独立短事务**中 `SELECT … WHERE id = ? AND status = ? AND 截止列 <= ? FOR UPDATE SKIP LOCKED` 复核并加锁（取不到即被他人处理，跳过；需要锁订单时按全局加锁顺序）；③ 需要外部调用的（取消前向通道确认、退款、补查）在事务外调用，再开短事务复核落库。
