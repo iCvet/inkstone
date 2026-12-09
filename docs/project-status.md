@@ -23,7 +23,7 @@
 ## 迭代进度（P5 开发 → P6 测试 → P7 发布，每个迭代循环一次）
 | 迭代 | 目标 | 任务进度 | P5 开发 | P6 测试 | P7 发布 | 版本 |
 |---|---|---|---|---|---|---|
-| Sprint 1A | 交易链路 + 内容后台；验收 G-3、G-4（77.5 人天，tasks.md V1.6） | 7/47 | 进行中 | 未开始 | 未开始 | v0.1.0 |
+| Sprint 1A | 交易链路 + 内容后台；验收 G-3、G-4（77.5 人天，tasks.md V1.6） | 8/47 | 进行中 | 未开始 | 未开始 | v0.1.0 |
 
 ## 评审与决策记录
 | 日期 | 事项 | 结论 | 决策人 | 记录 |
@@ -55,6 +55,7 @@
 | 2026-12-08 | 设计澄清（CR-T-006） | 带有效令牌的 test-support 请求豁免通用 IP 限流（T-131 实现）；幂等「处理中」占位 60 秒、首次结果 10 分钟分开；4 个技术配置属性登记 architecture 6.5；Redis 订阅恢复：登记前静默探测、容器指数退避 5→60 秒不停止、不许调低日志级别（容器 ERROR 例外登记 6.3）。architecture V1.7、api.md V1.8、system/trade V1.5、coding-standards V1.7。tasks.md V1.5：新增 T-132（0.3，T-033 等 9 个幂等接口任务依赖它），T-131 1.85→1.9，T-007 1.5→1.6；1A 77.1 / 合计 209.35 人天，关键路径不变；新增 tasks R-19（T-132 为 T-033 硬前置，约 10 人天余量） | 项目经理 | docs/03-design/architecture.md 13.14；docs/04-plan/tasks.md V1.5 |
 | 2026-12-08 | T-132 合入 | 代码评审 1 轮通过（无阻断 / 严重 / 一般问题）；Redis 中断时监听容器 ERROR 归零，订阅先探测后登记、容器指数退避；幂等占位 60 秒 / 结果 10 分钟分开；范围外修复 RedisCapabilitiesIT 键 TTL 偶发失败（评审同意）。遗留建议：1 业务失败分支删占位改用 releaseQuietly、2 IdempotentExecutor Javadoc 描述更正（约 0.05 人天，待排）；3 占位是否带请求标识待架构师确认；4 PushRecoveryIT 真实覆盖「探测失败→恢复→登记」移交 T-093 | 项目经理 | docs/05-dev/reviews/CR-T-132.md |
 | 2026-12-08 | 设计澄清（CR-T-007） | outbox 事件类型 CHECK 漏 2 个（product.violation_lifted、shop.unfrozen，V0.5 起遗漏）：新增迁移重建约束 + 目录守卫测试，并入 T-007 返工；Redis / RabbitMQ 健康检查纳入 6.3 日志口径（与 RedisFailover / RabbitConnectionRecovery 共用状态、退避期不连接、到期尝试只占用一次），任何健康指标不得抛异常；监听容器改为 AUTO 确认（首个消费任务显式配置并补死信测试）；健康详情键名登记 6.3。database.md V1.5、architecture V1.8、coding-standards V1.8。项目经理调度：Redis 健康指标并入 T-007 返工。tasks.md V1.6：T-007 1.6→2.0；1A 77.5 / 合计 209.75 人天，关键路径不变 | 项目经理 | docs/03-design/architecture.md 13.15；docs/05-dev/reviews/CR-T-007.md |
+| 2026-12-08 | T-007 合入 | 代码评审 2 轮通过（第 1 轮严重 1：outbox 健康指标异常外抛致 /actuator/health 500；第 2 轮 R2-1 故障边界误报恢复，合入前已修）；开发自查修复多实例取批间隙锁死锁（取批事务 READ COMMITTED）；新迁移补 outbox 事件类型 CHECK 2 个；Redis / RabbitMQ 健康指标与故障状态共用。待架构师：① Lettuce 重连退避（上限 60 秒，恢复后最长约 60 秒才重连），实现约 0.2 人天另立任务；② 6.3「同一故障只记 1 条 WARN」措辞改为按组件计；③ 登记取批事务用 READ COMMITTED 及原因；④ 健康详情键顺序不保证（可选） | 项目经理 | docs/05-dev/reviews/CR-T-007.md |
 
 ## 需求变更
 | 编号 | 标题 | 状态 | 纳入迭代 / 版本 |
