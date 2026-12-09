@@ -28,3 +28,5 @@ springdoc:
 logging:
   level:
     com.inkstone: DEBUG
+    # 投递器每秒取批，其 SQL 日志会淹没其他调试输出（CR-T-007 建议 8；本项目自己的 logger，不属于 6.3 禁止调整的第三方 logger）
+    com.inkstone.common.event.OutboxEventMapper: INFO

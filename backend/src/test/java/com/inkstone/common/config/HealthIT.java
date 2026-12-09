@@ -18,13 +18,15 @@ class HealthIT extends IntegrationTestBase {
     private MockMvc mockMvc;
 
     @Test
-    @DisplayName("architecture.md 6.3 健康检查：数据库、Redis、RabbitMQ 均可用时整体 UP")
+    @DisplayName("architecture.md 6.3 健康检查：数据库、Redis、RabbitMQ 均可用时整体 UP；详情含事务外发表待投递积压数")
     void healthIsUpWithAllDependencies() throws Exception {
         mockMvc.perform(get("/actuator/health"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"))
                 .andExpect(jsonPath("$.components.db.status").value("UP"))
                 .andExpect(jsonPath("$.components.redis.status").value("UP"))
-                .andExpect(jsonPath("$.components.rabbit.status").value("UP"));
+                .andExpect(jsonPath("$.components.rabbit.status").value("UP"))
+                .andExpect(jsonPath("$.components.outbox.status").value("UP"))
+                .andExpect(jsonPath("$.components.outbox.details.pending_count").isNumber());
     }
 }

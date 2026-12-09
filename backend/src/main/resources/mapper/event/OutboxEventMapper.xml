@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.inkstone.common.event.OutboxEventMapper">
+
+    <!-- 待投递积压（健康详情 outbox，architecture.md 6.3）：一条语句取数量与最早发生时刻 -->
+    <select id="selectBacklog" resultType="java.util.Map">
+        SELECT COUNT(*) AS pending_count, MIN(occurred_at) AS oldest_occurred_at
+        FROM sys_outbox_event
+        WHERE status = 'PENDING'
+    </select>
+</mapper>

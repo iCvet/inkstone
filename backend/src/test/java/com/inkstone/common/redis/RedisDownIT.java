@@ -1,11 +1,23 @@
 package com.inkstone.common.redis;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import com.github.dockerjava.api.exception.NotModifiedException;
 import com.inkstone.common.id.BizNoGenerator;
 import com.inkstone.common.id.BizNoType;
-import com.inkstone.common.time.BeijingTime;
 import com.inkstone.support.ContainerImages;
+import com.inkstone.support.IntegrationTestBase;
+import com.inkstone.support.Poll;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.ServerSocket;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -20,79 +32,113 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.TestMethodOrder;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceClientConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.listener.RedisMessageListenerContainer;
+import org.springframework.test.context.bean.override.convention.TestBean;
+import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.utility.DockerImageName;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Redis 停止时的降级（coding-standards 8.3-13、tasks.md T-006 DoD）：用独立的 Redis 容器（不影响其他集成测试共用的容器）按应用
- * 的装配方式组装各能力，先确认走 Redis，再停止容器，断言发号（并发不重复）、限流、幂等兜底、缓存、在线登记与推送都能工作。
+ * Redis 停止时的降级与健康检查（coding-standards 8.3-13、architecture.md 3.9.1 / 6.3，tasks.md T-006 / T-007 DoD）：本上下文的 Redis
+ * 换成独立容器（端口固定，停止再启动后不变；不影响其他集成测试共用的容器），经应用的真实装配：先确认走 Redis，再停止容器，断言发号
+ * （并发不重复）、限流、幂等兜底、缓存、在线登记与推送都能工作；停机期间反复请求 {@code /actuator/health} 为 200、{@code redis}
+ * DEGRADED，重启后 UP。
+ *
+ * <p>日志断言覆盖全部 logger（不只应用代码）：从停止前到恢复，应用对该故障只记 1 条 WARN、恢复 1 条 INFO，没有 Boot 健康指标的 WARN，
+ * 也没有其他应用 WARN / ERROR。测试方法按顺序执行，最后一个重启 Redis。
  */
-class RedisDownIT {
+@AutoConfigureMockMvc
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+class RedisDownIT extends IntegrationTestBase {
 
-    private static GenericContainer<?> container;
-    private static LettuceConnectionFactory connectionFactory;
-    private static RedisMessageListenerContainer listenerContainer;
+    private static final int REDIS_PORT = freePort();
+    private static final GenericContainer<?> REDIS =
+            new GenericContainer<>(DockerImageName.parse(ContainerImages.REDIS)).withExposedPorts(6379);
 
-    private static RedisFailover failover;
-    private static RateLimiter rateLimiter;
-    private static IdempotentExecutor idempotentExecutor;
-    private static BizNoGenerator bizNoGenerator;
-    private static KeyValueCache cache;
-    private static PresenceRegistry presence;
-    private static PushBroadcaster push;
-    private static final RedisKeys KEYS = new RedisKeys("test");
+    static {
+        REDIS.setPortBindings(List.of(REDIS_PORT + ":6379"));
+        REDIS.start();
+    }
+
+    /** 本上下文的 Redis 连接工厂指向独立容器；超时同 {@code application.yml}（2 秒）。 */
+    @TestBean
+    private LettuceConnectionFactory redisConnectionFactory;
+
+    static LettuceConnectionFactory redisConnectionFactory() {
+        return new LettuceConnectionFactory(
+                new RedisStandaloneConfiguration(REDIS.getHost(), REDIS_PORT),
+                LettuceClientConfiguration.builder()
+                        .commandTimeout(Duration.ofSeconds(2))
+                        .build());
+    }
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private StringRedisTemplate redis;
+
+    @Autowired
+    private RedisKeys keys;
+
+    @Autowired
+    private RedisFailover failover;
+
+    @Autowired
+    private RateLimiter rateLimiter;
+
+    @Autowired
+    private IdempotentExecutor idempotentExecutor;
+
+    @Autowired
+    private BizNoGenerator bizNoGenerator;
+
+    @Autowired
+    private KeyValueCache cache;
+
+    @Autowired
+    private PresenceRegistry presence;
+
+    @Autowired
+    private PushBroadcaster push;
+
+    private final Logger root = (Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
+    private final ListAppender<ILoggingEvent> logs = new ListAppender<>();
 
     @BeforeAll
-    static void startRedisAndWireCapabilities() {
-        container = new GenericContainer<>(DockerImageName.parse(ContainerImages.REDIS)).withExposedPorts(6379);
-        container.start();
-        connectionFactory = new LettuceConnectionFactory(
-                new RedisStandaloneConfiguration(container.getHost(), container.getMappedPort(6379)),
-                LettuceClientConfiguration.builder()
-                        .commandTimeout(Duration.ofSeconds(1))
-                        .build());
-        connectionFactory.afterPropertiesSet();
-        connectionFactory.start();
-        StringRedisTemplate redis = new StringRedisTemplate(connectionFactory);
-
-        RedisCapabilitiesConfig config = new RedisCapabilitiesConfig();
-        failover = config.redisFailover(Duration.ofSeconds(30));
-        rateLimiter = config.rateLimiter(failover, redis, 1);
-        idempotentExecutor = config.idempotentExecutor(
-                config.idempotencyStore(failover, redis),
-                KEYS,
-                JsonMapper.builder().build());
-        bizNoGenerator = new BizNoGenerator(config.sequenceCounter(failover, redis), KEYS, BeijingTime.systemClock());
-        cache = config.keyValueCache(failover, redis);
-        presence = config.presenceRegistry(failover, redis);
-        listenerContainer = config.redisMessageListenerContainer(connectionFactory);
-        listenerContainer.afterPropertiesSet();
-        listenerContainer.start();
-        push = config.pushBroadcaster(failover, redis, listenerContainer);
-
-        // 停止前确认走的是 Redis
+    void confirmRedisInUseThenStopIt() throws Exception {
         assertThat(bizNoGenerator.next(BizNoType.ORDER)).matches("\\d{16}");
-        assertThat(redis.keys("ink:test:bizno:ORDER:*")).isNotEmpty();
+        assertThat(redis.keys("ink:" + keys.env() + ":bizno:ORDER:*")).isNotEmpty();
         assertThat(failover.isDown()).isFalse();
+        mockMvc.perform(get("/actuator/health"))
+                .andExpect(jsonPath("$.components.redis.status").value("UP"));
 
-        container.stop();
+        logs.start();
+        root.addAppender(logs);
+        REDIS.getDockerClient().stopContainerCmd(REDIS.getContainerId()).exec();
     }
 
     @AfterAll
-    static void cleanUp() throws Exception {
-        ((AutoCloseable) push).close();
-        listenerContainer.destroy();
-        connectionFactory.destroy();
+    void restoreAndRelease() {
+        root.detachAppender(logs);
+        startRedis();
+        REDIS.stop();
     }
 
     @Test
+    @Order(1)
     @DisplayName("coding-standards 8.3-13 Redis 停止：并发发号不重复、格式正确，切换到进程内计数")
     void bizNoUniqueUnderConcurrencyWhenRedisDown() throws Exception {
         int threads = 8;
@@ -124,9 +170,10 @@ class RedisDownIT {
     }
 
     @Test
+    @Order(2)
     @DisplayName("coding-standards 8.3-13 Redis 停止：限流降级为进程内计数，仍按门限放行 / 拒绝")
     void rateLimitFallsBackToLocal() {
-        String key = KEYS.key("rl", "general", "203.0.113.77");
+        String key = keys.key("rl", "general", "203.0.113.77");
         assertThat(List.of(
                         rateLimiter.tryAcquire(key, 2, Duration.ofSeconds(60)),
                         rateLimiter.tryAcquire(key, 2, Duration.ofSeconds(60)),
@@ -135,6 +182,7 @@ class RedisDownIT {
     }
 
     @Test
+    @Order(3)
     @DisplayName("api.md 1.8 Redis 停止：跳过幂等键检查照常执行（由业务约束兜底），不报错")
     void idempotencySkippedWhenRedisDown() {
         IdempotencyKey key = new IdempotencyKey("0f8e7a1c-2b3d-4e5f-8a9b-0c1d2e3f4a5b");
@@ -145,23 +193,107 @@ class RedisDownIT {
     }
 
     @Test
+    @Order(4)
     @DisplayName("architecture.md 3.9.1 Redis 停止：缓存总是未命中（直接查库），在线登记与推送退化为本实例")
     void cachePresenceAndPushFallBack() {
-        String cacheKey = KEYS.key("system", "param", "P-01");
+        String cacheKey = keys.key("system", "param", "P-01");
         cache.put(cacheKey, "30", Duration.ofSeconds(60));
         assertThat(cache.get(cacheKey)).isEmpty();
 
-        String presenceKey = KEYS.key("cs", "presence", "9");
+        String presenceKey = keys.key("cs", "presence", "9");
         presence.heartbeat(presenceKey, "c1", Duration.ofSeconds(60));
         assertThat(presence.isPresent(presenceKey)).isTrue();
 
         List<String> received = new ArrayList<>();
-        String channel = KEYS.key("ws", "push");
+        String channel = keys.key("ws", "push");
         long start = System.nanoTime();
         push.subscribe(channel, received::add);
         // 监听容器在连接被拒绝时会在调用线程上无限重试，订阅必须不被它卡住（CR-T-006 问题 1）
         assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofMillis(500));
         push.publish(channel, "local-only");
         assertThat(received).containsExactly("local-only");
+    }
+
+    @Test
+    @Order(5)
+    @DisplayName("architecture.md 6.3 Redis 停止期间反复请求健康端点：200、redis DEGRADED；恢复后 UP；全程应用只记 1 条 WARN、1 条 INFO，"
+            + "没有 Boot 健康指标的 WARN")
+    void healthStaysUpWhileRedisDownAndLogsOnce() throws Exception {
+        // ≥ 6 次，跨过 retry-interval（5 秒），其间至少一次到期探测
+        for (int i = 0; i < 8; i++) {
+            mockMvc.perform(get("/actuator/health"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("UP"))
+                    .andExpect(jsonPath("$.components.redis.status").value("DEGRADED"))
+                    .andExpect(jsonPath("$.components.redis.details.error").isString());
+            Thread.sleep(1_000);
+        }
+        assertThat(events(Level.WARN, RedisFailover.class.getName())).hasSize(1);
+
+        startRedis();
+        Poll.until(Duration.ofSeconds(60), "redis health UP after restart", () -> {
+            try {
+                mockMvc.perform(get("/actuator/health"))
+                        .andExpect(jsonPath("$.components.redis.status").value("UP"));
+                return true;
+            } catch (AssertionError notYet) {
+                return false;
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        assertThat(failover.isDown()).isFalse();
+
+        // 全部 logger：应用的降级状态只记 1 条 WARN、1 条 INFO
+        assertThat(events(Level.WARN, RedisFailover.class.getName()))
+                .singleElement()
+                .extracting(ILoggingEvent::getFormattedMessage)
+                .asString()
+                .startsWith("redis unavailable, switching to in-process fallback");
+        assertThat(events(Level.INFO, RedisFailover.class.getName()))
+                .singleElement()
+                .extracting(ILoggingEvent::getFormattedMessage)
+                .isEqualTo("redis recovered, switching back from in-process fallback");
+        // 推送订阅（T-006）有自己的恢复状态，各至多 1 条（见开发说明遗留问题）
+        assertThat(events(Level.WARN, RedisPushBroadcaster.class.getName())).hasSizeLessThanOrEqualTo(1);
+        assertThat(events(Level.INFO, RedisPushBroadcaster.class.getName())).hasSizeLessThanOrEqualTo(1);
+        // 没有 Boot 健康指标或其他 Spring 组件的 WARN / ERROR，也没有其他应用 WARN / ERROR；第三方只有 Lettuce 自身的重连日志
+        // （不调级别、不过滤，architecture.md 6.3 登记例外）
+        assertThat(snapshot())
+                .filteredOn(e -> e.getLevel().isGreaterOrEqual(Level.WARN))
+                .extracting(ILoggingEvent::getLoggerName)
+                .allMatch(name -> name.equals(RedisFailover.class.getName())
+                        || name.equals(RedisPushBroadcaster.class.getName())
+                        || name.startsWith("io.lettuce.core.protocol."));
+        assertThat(events(Level.ERROR, "")).isEmpty();
+    }
+
+    private List<ILoggingEvent> events(Level level, String loggerPrefix) {
+        return snapshot().stream()
+                .filter(e -> e.getLevel() == level)
+                .filter(e -> e.getLoggerName().startsWith(loggerPrefix))
+                .toList();
+    }
+
+    private List<ILoggingEvent> snapshot() {
+        synchronized (logs) {
+            return List.copyOf(logs.list);
+        }
+    }
+
+    private static void startRedis() {
+        try {
+            REDIS.getDockerClient().startContainerCmd(REDIS.getContainerId()).exec();
+        } catch (NotModifiedException alreadyRunning) {
+            // 已在运行
+        }
+    }
+
+    private static int freePort() {
+        try (ServerSocket socket = new ServerSocket(0)) {
+            return socket.getLocalPort();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 }
