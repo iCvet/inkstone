@@ -3,10 +3,10 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.7 |
+| 版本 | V1.8 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
-| 依据 | PRD V1.4（含 CHG-001～CHG-004）、交互说明 V1.1（ux-spec.md 总册）、需求访谈记录、变更单 CHG-002 第 4 节、用户 2026-11-25 选型决策、用户 2026-11-26 对 Q-10～Q-13 的决策、P3 第二部分各包（database.md、api/ 15 个分册）与用户 2026-11-26 决策、技术评审记录 reviews/design-review-v0.4.md 与用户 2026-11-27 决策、设计澄清 PRE-10（test-cases.md 9.2 B 类、tasks.md R-11）、设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）、设计澄清（T-004 开发）、设计澄清（T-005 开发）、设计澄清（CR-T-006） |
+| 依据 | PRD V1.4（含 CHG-001～CHG-004）、交互说明 V1.1（ux-spec.md 总册）、需求访谈记录、变更单 CHG-002 第 4 节、用户 2026-11-25 选型决策、用户 2026-11-26 对 Q-10～Q-13 的决策、P3 第二部分各包（database.md、api/ 15 个分册）与用户 2026-11-26 决策、技术评审记录 reviews/design-review-v0.4.md 与用户 2026-11-27 决策、设计澄清 PRE-10（test-cases.md 9.2 B 类、tasks.md R-11）、设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）、设计澄清（T-004 开发）、设计澄清（T-005 开发）、设计澄清（CR-T-006）、设计澄清（CR-T-007） |
 | 更新日期 | 2026-12-08 |
 
 > 本文是 P3 第一部分（总体设计）的产出：技术选型、概要设计、外部能力适配、Redis 与消息队列职责、定时任务、非功能设计、部署、本地开发约定、ADR、需求覆盖和第二部分分包方案。数据库物理表结构见 `database.md`（第二部分补充），接口详情见 `api.md` 及 `api/*.md`（第二部分补充）。三份文档中的表名、枚举编码、事件类型、错误码段和接口编号段以本次定下的框架为准。
@@ -27,6 +27,7 @@
 | V1.5 | 2026-12-07 | 设计澄清（T-004 开发；**不改模块划分与依赖方向，ArchUnit 规则不变**，不改表与接口）：商品类目枚举 `ProductCategory` 由 product 下移到 `common/dict`——shop（入驻申请主营类目 `main_categories`）位于 product 下层，不能引用 product 的枚举；3.2 新增「跨模块共用的固定枚举」规则，3.3 common 行补职责，第 4 节目录补 `common/dict/`，新增 13.12 登记 | 架构师 | 设计澄清（T-004 开发） |
 | V1.6 | 2026-12-08 | 设计澄清（T-005 开发；**后端模块划分、依赖方向、表与接口数量不变**）：(1) 前端新增共享包 `packages/admin-ui`（商家后台与运营后台共用的 Element Plus 组件、后台布局、码点计数的字数限制输入组件），3.3 模块表与第 4 节目录结构补登，由 T-025 建立；(2) 风险表「长度按码点计」行的缓解措施更正；(3) 新增 13.13 登记本次 4 项结论（非统一结构响应、`Idempotency-Key` 发送范围、17004 `invalid_reason` 可空、后台公共组件包） | 架构师 | 设计澄清（T-005 开发） |
 | V1.7 | 2026-12-08 | 设计澄清（CR-T-006；**模块划分、依赖方向、表与接口数量不变**）：(1) 3.8、3.9.1、3.9.4 幂等键有效期拆分为「处理中」占位 60 秒 / 首次结果 10 分钟（api.md V1.8 1.8）；(2) 3.9.4 新增 Pub/Sub 订阅的登记与恢复口径（待登记频道先静默探测再登记；监听容器恢复改为指数退避 5 秒起、上限 60 秒、不限次数；不得调低容器日志级别）；6.3 写明基础设施故障期间的日志量口径与第三方容器恢复日志的例外（CR-T-006 问题 15）；(3) 6.5 新增「技术配置属性」表，补登 T-006 的 `inkstone.rate-limit.general.ip-per-minute`、`inkstone.redis.fallback.retry-interval`、`inkstone.redis.fallback.instance-count`、`inkstone.test-support.token`；(4) 6.6 写明带有效令牌的测试辅助接口不受通用 IP 限流（api.md V1.8 1.14，T-131 实现）；(5) 新增 13.14 登记 | 架构师 | 设计澄清（CR-T-006） |
+| V1.8 | 2026-12-08 | 设计澄清（CR-T-007；**模块划分、依赖方向、表与接口数量不变**）：(1) 3.9.3 消费确认措辞由「手动确认」澄清为 Spring AMQP 容器 **`AUTO` 确认**，写明 4 条约束与首个消费任务的配置和集成测试要求，并登记监听容器工厂的唯一定制口径；(2) 6.3 日志口径扩展到**健康检查**：Redis / RabbitMQ 健康指标与业务访问共用 `RedisFailover` / `RabbitConnectionRecovery` 的故障状态与退避，退避期内直接报告不可用、不发起连接，健康指标自身不记 WARN / ERROR、不得向健康端点抛出异常；RabbitMQ 退避到期的那次尝试只由一个使用者发起；(3) 6.3「监控」补登健康详情组件与键名（`db`、`redis`、`rabbit`、`outbox` 的 `pending_count` / `oldest_pending_at` / `error`）；(4) 新增 13.15 登记。database.md V1.5、schema.sql 同步补事件类型 CHECK（CR-T-007 问题 1） | 架构师 | 设计澄清（CR-T-007） |
 
 ---
 
@@ -475,7 +476,13 @@ notes: "否定语境中的「升值」允许（CHG-002 附带决策 1）"
 | 死信 | `inkstone.dlx` → `inkstone.<队列>.dlq` | 超过投递次数的消息 | 运营 / 技术人员在 RabbitMQ 管理界面查看；退款与向量另有补偿扫描兜底 |
 | 虚拟主机 | `/inkstone-demo`、`/inkstone-test`、`/inkstone-dev` | — | 各环境隔离 |
 - 交换机、队列、绑定由应用启动时声明（Spring AMQP `Declarables`），不手工创建。
-- 消费者手动确认：处理事务提交后再 `ack`；抛异常则 `nack` 重新投递，超过次数进死信。
+- **消费确认**（V1.8 澄清，CR-T-007；原写「手动确认」，语义不变）：监听容器使用 Spring AMQP **`AUTO` 确认**（不用 `MANUAL`，避免每个消费者手写 `basicAck` / `basicNack`）——监听方法正常返回（其中的业务事务已提交）后由容器 `ack`；抛出异常则 `nack` 并重新入队，仲裁队列按 `delivery-limit` 计数，超过即经 `inkstone.dlx` 进入死信；消息无法转换（反序列化失败）由容器直接拒绝且不重新入队，立即进入死信。约束：
+  1. 业务事务边界在监听方法之内：监听方法调用 service 的 `@Transactional` 方法（或本身为事务代理方法），事务在方法返回前提交；不使用容器事务（`channel-transacted`）。
+  2. 不开启容器内存重试（`spring.rabbitmq.listener.simple.retry.enabled` 保持 `false`），重投次数只由队列的 `delivery-limit` 决定。
+  3. 不把 `spring.rabbitmq.listener.simple.default-requeue-rejected` 设为 `false`（否则第一次异常即进死信）。
+  4. 可预期的「已处理」情况（如退款请求已不是处理中、站内消息唯一键冲突）正常返回即确认，不抛异常（coding-standards 7.3-5）。
+  - 第一个引入消费的任务（T-034 / T-048 / T-091 中先开工者）在 `application.yml` 显式写 `spring.rabbitmq.listener.simple.acknowledge-mode: auto`，并补集成测试「监听方法抛异常 → 重投 → 超过 `delivery-limit` 进入对应 `.dlq`」。
+- **监听容器工厂**（V1.8，CR-T-007 问题 4）：只使用 Spring Boot 自动配置的 `simple` 类型监听容器工厂；全应用只有 `common/config/AmqpConfig` 一个 `ContainerCustomizer<SimpleMessageListenerContainer>`（恢复退避 5→60 秒，6.3），其他容器定制并入该 Bean；不自定义 `rabbitListenerContainerFactory`，不改 `spring.rabbitmq.listener.type`——否则 Boot 会静默不应用该定制器，恢复退避回到默认。
 
 #### 3.9.4 Redis 使用规范
 - 键名：`ink:{env}:{模块}:{用途}:{标识}`，如 `ink:demo:guide:rl:user:123`、`ink:demo:idem:buyer:123:{key}`、`ink:demo:bizno:SH:20261125093000`。**所有键必须设置过期时间**（会话缓存 60 秒、幂等键「处理中」占位 60 秒 / 首次结果 10 分钟（api.md 1.8）、发号 5 秒、限流窗口 60 秒、在线状态 60 秒）。
@@ -838,11 +845,26 @@ sequenceDiagram
 - 后端日志（Logback）：控制台 + 滚动文件（按天，保留 30 天）；每行带 `request_id`、端、账号 ID；消费者日志带 `event_id`。
 - 级别：ERROR 未预期异常、外部调用最终失败、消息进入死信；WARN 越权尝试、验签失败、限流触发、Redis / MQ 连接失败并切换降级；INFO 关键状态变更、外部调用摘要、扫描批次结果、事件投递积压摘要；DEBUG 仅开发环境。
   - **基础设施故障期间的日志量**（V1.7，CR-T-006 问题 15）：Redis / MQ 持续不可用时，应用代码对同一故障只在进入降级时记 1 条 WARN、恢复时记 1 条 INFO，周期性重试与探测失败不记 WARN / ERROR（至多 DEBUG）。第三方组件自身的恢复日志不改级别、不过滤，而是用退避把频率压到每分钟至多 1 次（Redis 监听容器见 3.9.4；RabbitMQ 连接恢复由引入 RabbitMQ 消费的任务按同一口径配置）。
+  - **健康检查同样适用**（V1.8，CR-T-007）：`/actuator/health` 被 Docker `HEALTHCHECK` 每 10 秒调用一次，健康指标是依赖的又一个使用者，必须纳入上条口径：
+    1. Redis、RabbitMQ 健康指标为自定义实现，不用 Boot 自带的 `DataRedisHealthIndicator` / `RabbitHealthIndicator`（其配置开关保持关闭），也不继承 `AbstractHealthIndicator`（它每次失败都记带堆栈的 WARN）。
+    2. 与业务访问**共用同一个故障状态与退避**：RabbitMQ 用 `RabbitConnectionRecovery`，Redis 用 `RedisFailover`。处于不可用状态且未到下次尝试时刻时，**直接报告 DOWN，不发起连接或命令**；其余时刻才真正探测（RabbitMQ：经 `RabbitTemplate` 读取连接的服务端版本；Redis：`PING`，沿用 2 秒命令超时），把探测成败报告给同一状态对象——首次失败的 1 条 WARN 与恢复的 1 条 INFO 由状态对象统一记录（探测失败即进入降级、探测成功即切回，与业务访问效果相同），健康指标自身不记 WARN / ERROR（至多 DEBUG）。Redis 健康指标放在 `common/redis`，以包内方法使用 `RedisFailover`，不扩大其公共 API。
+    3. RabbitMQ 退避到期的那一次尝试**只由一个使用者发起**（投递器或健康检查，先到者占用；占用期间其他使用者仍按退避中处理，直到该次尝试报告成败），保证第三方「Attempting to connect」日志每个退避间隔至多 1 条。Redis 不受此限（降级后按 `retry-interval` 试探，失败的命令不产生第三方日志）。
+    4. **任何健康指标都不得把异常抛到健康端点**（Spring Boot 4.1 的健康端点不捕获指标异常，抛出即整个端点 500 并记 ERROR）：`health()` 内捕获 `RuntimeException`，返回非 UP 状态并带 `error` 明细（异常类名与消息，不含堆栈），不记 WARN / ERROR（至多 DEBUG）。信息项经 `NonCriticalHealthIndicator` 显示为 `DEGRADED`。
 - 审计：关键操作写 `sys_operation_log`（NFR-014），在对象详情页展示。
 - **Nginx 访问日志**（PRE-10，NFR-002 数据来源）：`log_format` 使用 JSON 行（`escape=json`），字段 `time`（`$time_iso8601`）、`method`、`uri`（`$uri`，不含查询串）、`status`、`request_time`、`upstream_response_time`、`body_bytes_sent`、`client_ip`（`$remote_addr`，即经 real_ip 处理后的地址）；输出到容器标准输出（`docker compose logs nginx` 查看，Docker 日志按 `max-size: 20m`、`max-file: 5` 轮转）。
   - **附加字段**（V1.4 登记，T-003 已实现前 4 个；只增不减，前 8 个字段名与取值不变，`tests/perf` 解析不受影响）：`peer_ip`（`$realip_remote_addr`，实际 TCP 对端：cpolar 本地客户端或 Docker 网关）、`xff`（收到的原始 `X-Forwarded-For`）、`host`（`$host`）、`user_agent`（`$http_user_agent`）——用于真实 IP 与伪造验证排障（GQ-04、TC-235）；**`request_id`（`$request_id`，32 位十六进制，V1.4 新增）**。`xff`、`user_agent` 属个人信息范畴：只存在于 Docker 日志（随 20MB × 5 轮转自然淘汰），不导出、不入库、不随备份保存；测试报告引用时按 CR-T-003 补录的方式只保留 IP 前两段。
   - **请求 ID 贯通**（V1.4）：Nginx 对 `/api/v1/` 代理请求以 `proxy_set_header X-Request-Id $request_id` 覆盖客户端同名头；应用 `RequestIdFilter` 收到**格式为 32 位小写十六进制**的 `X-Request-Id` 时沿用它作为本次请求 ID（写入 MDC 与响应 `request_id`），否则（dev 直连、格式不符）自行生成 UUID。于是 demo / test 环境中同一请求在 Nginx 访问日志、应用日志与响应体中的 `request_id` 相同；网关自己生成的 41301 / 50301 响应（6.4）也用同一 `$request_id`，可在访问日志中检索。`request_id` 对前端是不透明字符串（dev 为 UUID、demo / test 为 32 位十六进制），不得解析其格式。**NFR-002「服务端处理时间」= `upstream_response_time`**（Nginx 向应用发出请求到收完响应，含应用全部处理、不含客户端网络与穿透隧道）；按「方法 + 路径模板」统计 P95，统计对象：提交订单 API-197、支付结果处理 API-232（模拟支付成功，内含支付结果统一处理）、发货 API-253、确认收货 API-202、申请售后 API-271。应用自身不再另记请求耗时（避免两个口径）。
 - 监控：Spring Boot Actuator `health`（数据库为必需项；Redis、RabbitMQ 作为信息项，不可用时整体仍为可用）；事务外发表「待投递」积压数与最早事件时间纳入健康详情；RabbitMQ 管理界面查看队列与死信。
+  - **健康详情组件与键名**（V1.8 登记，CR-T-007；`show-details: always`，`/actuator` 只在容器网络内可达，Nginx 对外 404）。状态排序 `DOWN, OUT_OF_SERVICE, UP, DEGRADED, UNKNOWN`；整体 `DOWN` 返回 503，`UP` 返回 200。运维脚本与 `tests/` 只依赖下表的组件名与键名，键名只增不改：
+
+    | 组件 | 类别 | 正常 | 异常 | 明细键 |
+    |---|---|---|---|---|
+    | `db` | 必需项 | `UP` | `DOWN`，整体随之 `DOWN`（503） | Boot 默认明细 |
+    | `redis` | 信息项 | `UP` | `DEGRADED`（整体仍 `UP`） | 异常时 `error` |
+    | `rabbit` | 信息项 | `UP` | `DEGRADED`（整体仍 `UP`） | 正常时 `version`（服务端版本）；异常时 `error` |
+    | `outbox` | 信息项 | `UP`（只展示积压，不按积压判定异常） | 积压查询失败时 `DEGRADED` | `pending_count`：整数，`status = 'PENDING'` 的行数（含退避中、未到期的行）；`oldest_pending_at`：其中最早一条的 `occurred_at`，ISO 8601 带 `+08:00`、精确到秒（如 `2026-12-08T10:15:30+08:00`，与消息信封同格式），没有积压时**省略该键**；查询失败时只有 `error` |
+
+    `error` 为异常类名与消息（不含堆栈）。积压告警阈值不在应用内判断。
 
 ### 6.4 异常处理与错误码策略
 - 统一响应结构与错误码表见 api.md 第 1～2 节。
@@ -1387,3 +1409,12 @@ flowchart LR
 | 待确认 2 / 问题 6：「处理中」占位与首次结果的有效期 | **分开**：占位 60 秒（= Nginx 读超时，覆盖最慢的 API-231），首次结果 10 分钟（只在占位仍存在时写入）；业务成功但结果写不进去时尽力删除占位，删不掉由 60 秒兜底，之后按 Redis 不可用同口径由业务约束兜底 | api.md 1.8、trade.md 1.2.1、3.8、3.9.1、3.9.4；coding-standards.md 6-1；实现为 T-006 的后续修复 |
 | 待确认 3：技术配置属性登记 | 4 个属性名与 `application.yml` / `application-test.yml` 核对一致，登记到 6.5「技术配置属性」表（另补 `inkstone.storage.root`、`inkstone.security.allowed-origins` 的索引行） | 6.5 |
 | 问题 15：Redis 长时间宕机时监听容器 ERROR 刷屏 | 待登记频道先静默探测再登记（探测失败不调用容器）；容器恢复改为指数退避 5→60 秒、不限次数；不得调低容器日志级别或过滤；容器恢复期 ERROR 作为 6.3 的登记例外 | 3.9.4、6.3；coding-standards.md 7.2；实现为 T-006 的后续修复（可与问题 6、16、18 同批） |
+
+### 13.15 设计澄清登记（2026-12-08，CR-T-007）
+| 事项 | 结论 | 落实 |
+|---|---|---|
+| 问题 1：`ck_sys_outbox_event_event_type` 缺 2 个事件类型 | **设计缺陷**（database.md 内部不一致：V0.5 / PM-D05 登记 5.19 时漏改本 CHECK，CHG-003 联动沿用）。以 5.19 的 22 个为准；不改已合入的基线迁移，新增迁移在一条 `ALTER TABLE` 内 `DROP CHECK` + `ADD CONSTRAINT` 重建；加守卫集成测试「`EventType` / `EventAggregateType` 每个值都能插入」 | database.md V1.5 4.51、schema.sql；实现并入 T-007 返工（T-111 / T-112 发布这两个事件之前必须已合入） |
+| 问题 2：健康检查是否纳入 6.3 日志口径 | **纳入**。健康指标与业务访问共用 `RabbitConnectionRecovery` / `RedisFailover` 的状态与退避，退避期内直接报告不可用、不连接；健康指标不记 WARN / ERROR；RabbitMQ 到期尝试只由一个使用者发起 | 6.3；coding-standards.md V1.8 4.2、8.3-13；实现建议并入 T-007 返工（含 Redis 部分，见 CR-T-007 架构师结论） |
+| 评审严重问题 1：outbox 健康指标异常外抛 | 评审建议的修法与本口径**一致**：`health()` 捕获 `RuntimeException` → 非 UP + `error` 明细、不记 WARN / ERROR，经包装显示 `DEGRADED`；不改为继承 `AbstractHealthIndicator`。规则推广为「任何健康指标不得抛异常」 | 6.3 第 4 条；T-007 返工 |
+| 问题 3：消费确认模式措辞 | 「手动确认」澄清为容器 `AUTO` 确认（语义不变：处理事务提交后确认、异常重投、超限进死信），写明 4 条约束；首个消费任务显式配置并补死信集成测试 | 3.9.3；coding-standards.md V1.8 7.3-5、7.3-9；首个消费任务（T-034 / T-048 / T-091 先开工者）承接 |
+| 问题 4：健康详情键名 | 登记组件 `db` / `redis` / `rabbit` / `outbox` 与键名 `pending_count`、`oldest_pending_at`（`+08:00`，无积压时省略）、`error` | 6.3「监控」 |

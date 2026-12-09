@@ -3,10 +3,10 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.7 |
+| 版本 | V1.8 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
-| 依据 | 设计澄清（CR-T-006）：代码评审记录 docs/05-dev/reviews/CR-T-006.md、api.md V1.8、architecture.md V1.7；设计澄清（T-005 开发）：api.md V1.7、architecture.md V1.6；设计澄清（CR-T-004 建议 14）；设计澄清（CR-T-004）：代码评审记录 docs/05-dev/reviews/CR-T-004.md 第 1 轮、api.md V1.6；设计澄清（T-004 开发）：architecture.md V1.5；设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）：architecture.md V1.4、api.md V1.4；CHG-004 联动：PRD V1.4、architecture.md V1.3、api/guide.md V1.2、api/trade.md V1.1；原依据：概要设计 architecture.md V0.5、数据库设计 database.md V0.5、接口设计 api.md V0.4、技术评审记录 reviews/design-review-v0.4.md、变更单 CHG-002 第 4.1 节、用户 2026-11-25 选型决策 |
+| 依据 | 设计澄清（CR-T-007）：代码评审记录 docs/05-dev/reviews/CR-T-007.md 第 1 轮、architecture.md V1.8、database.md V1.5；设计澄清（CR-T-006）：代码评审记录 docs/05-dev/reviews/CR-T-006.md、api.md V1.8、architecture.md V1.7；设计澄清（T-005 开发）：api.md V1.7、architecture.md V1.6；设计澄清（CR-T-004 建议 14）；设计澄清（CR-T-004）：代码评审记录 docs/05-dev/reviews/CR-T-004.md 第 1 轮、api.md V1.6；设计澄清（T-004 开发）：architecture.md V1.5；设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）：architecture.md V1.4、api.md V1.4；CHG-004 联动：PRD V1.4、architecture.md V1.3、api/guide.md V1.2、api/trade.md V1.1；原依据：概要设计 architecture.md V0.5、数据库设计 database.md V0.5、接口设计 api.md V0.4、技术评审记录 reviews/design-review-v0.4.md、变更单 CHG-002 第 4.1 节、用户 2026-11-25 选型决策 |
 | 更新日期 | 2026-12-08 |
 
 ## 修订记录
@@ -24,6 +24,7 @@
 | V1.5 | 2026-12-07 | 设计澄清（CR-T-004 建议 14）：6-8 请求体子结构的金额约束——子结构优先写成请求类的嵌套类，需要跨请求复用时写成顶层 `XxxInput`；ArchUnit 规则 (b) 改为「从请求类出发**按字段类型可达**（含集合 / 数组元素与泛型实参）的所有项目内类型，其 `BigDecimal` 字段必须带 `@MoneyInput`」，并禁止请求中出现以金额为元素的容器（`List<BigDecimal>` 等）；规则 (d) 同步覆盖可达子结构；第 2 节 DTO 命名补 `Input`；规则改造归属 T-014（首个带金额请求体的后端任务） | 架构师 | 设计澄清（CR-T-004 建议 14） |
 | V1.6 | 2026-12-08 | 设计澄清（T-005 开发）：(1) 3.2 新增 `packages/admin-ui`（商家后台与运营后台共用的 Element Plus 组件与后台布局，含码点计数的字数限制输入组件），写明 shared / admin-ui / 各应用 components 的放置规则；(2) 3.2 新增「前端请求约定」：`Idempotency-Key` 只由调用方显式传入、非统一结构响应按 50301 + `is_network_error`、写操作不自动重试（api.md V1.7 1.4、1.8）；(3) 6-1 补后端 `Idempotency-Key` 只在 5 个声明接口读取与校验、其他接口忽略，不得用全局过滤器 / 拦截器校验；(4) 第 10 节前端依赖中 dayjs 改为可选——shared 的北京时间格式化用原生 `Date` + 固定 +8 实现，应用层确有需要时再引入（CR-T-005 建议） | 架构师 | 设计澄清（T-005 开发） |
 | V1.7 | 2026-12-08 | 设计澄清（CR-T-006）：(1) 6-1 新增幂等执行的有效期与失败处理——「处理中」占位 60 秒、首次结果 10 分钟（只在占位仍存在时写入），业务成功后结果序列化或写入失败时尽力删除占位，并列出必测场景（api.md V1.8 1.8）；(2) 7.2 第 5 条补「周期性重试与探测失败不记 WARN / ERROR」，新增第 7 条 Pub/Sub 订阅登记与恢复（先静默探测再登记、监听容器指数退避 5→60 秒不限次数、不得调低第三方日志级别，architecture.md V1.7 3.9.4）；(3) 第 11 节补：测试辅助令牌只读 `inkstone.test-support.token`，判定只有一份 | 架构师 | 设计澄清（CR-T-006） |
+| V1.8 | 2026-12-08 | 设计澄清（CR-T-007）：(1) 4.2 新增「健康指标」规则——不得向健康端点抛出异常；Redis / RabbitMQ 健康指标共用故障状态与退避、退避期内不连接、自身不记 WARN / ERROR（architecture.md V1.8 6.3）；(2) 7.3-5 确认时机明确为容器 `AUTO` 确认并写明约束，新增 7.3-9 监听容器工厂与定制器唯一口径（architecture.md V1.8 3.9.3）；(3) 7.3-2 补「新增事件类型同时新增迁移重建 CHECK」，8.3-12 补事件类型目录守卫测试，8.3-13 补健康检查必测场景 | 架构师 | 设计澄清（CR-T-007） |
 
 ---
 
@@ -188,6 +189,7 @@ throw BizException.invalidField("reason", "REQUIRED", "请选择售后原因"); 
 - 每行自动带 `request_id`、端、账号 ID（MDC，由拦截器设置；扫描任务设置 `job=<任务名>`）。
 - **禁止写入日志**：密码与密码哈希、会话令牌、验证码、API Key、支付宝私钥与报文签名、完整手机号（必须脱敏为 `138****0001`）、完整收货地址、身份证与收款账户信息、导购提问与回答全文（这些按 NFR-009 存数据库，不进应用日志）。
 - 审计留痕（NFR-014）写 `sys_operation_log`，不靠应用日志。
+- **健康指标**（V1.8，architecture.md 6.3，CR-T-007）：每个自定义 `HealthIndicator` 的 `health()` 必须捕获 `RuntimeException`，返回非 UP 状态并带 `error` 明细（异常类名与消息，不含堆栈），**不得把异常抛到健康端点**（会使整个 `/actuator/health` 变成 500）；不继承 `AbstractHealthIndicator`（每次失败记 WARN）；健康指标自身不记 WARN / ERROR（至多 DEBUG）。Redis / RabbitMQ 健康指标与业务访问共用 `RedisFailover` / `RabbitConnectionRecovery`：退避期内直接报告不可用、不发起连接，探测成败报告给状态对象，由它统一记首次 WARN 与恢复 INFO。健康详情的组件名与键名以 architecture.md 6.3「监控」为准，只增不改。
 - **含完整手机号或详细地址的 record / 类**（如 `ReceiverInfo`、`Address`）必须覆盖 `toString()`，只输出脱敏手机号与省市区，防止被整体打印进日志（V1.4，CR-T-004 建议 9）。
 
 ---
@@ -291,13 +293,14 @@ throw BizException.invalidField("reason", "REQUIRED", "请选择售后原因"); 
 
 ### 7.3 消息与事件规范（RabbitMQ）
 1. **发布只经事务外发表**：在业务事务内调用 `EventPublisher.publish(eventType, aggregateType, aggregateId, payload)`；不得在业务代码中直接发送 RabbitMQ 消息。事务回滚则事件不存在。
-2. **事件类型**只能使用 database.md 5.19 登记的值；新增事件先在 5.19 登记（走设计澄清）。
+2. **事件类型**只能使用 database.md 5.19 登记的值；新增事件先在 5.19 登记（走设计澄清），并在同一任务内同步 `EventType` 与新增迁移重建 `ck_sys_outbox_event_event_type`（三处缺一即被 8.3-12 的守卫测试发现）。
 3. **载荷最小化**：只放标识与渲染所需的少量快照；不放完整手机号、地址、令牌；载荷类定义为不可变 record，字段 snake_case 序列化。
 4. **消费者必须幂等**（至少一次投递）：按业务唯一键（如 `msg_notice` 的「事件 ID + 接收方」）或条件更新（如只处理「处理中」的退款请求）实现；不设通用消费记录表。
-5. **确认时机**：消费处理事务提交后再 `ack`；处理失败抛出异常让消息重投，超过 `delivery-limit` 进入死信队列；可预期的「业务已处理」情况（如退款请求已不是处理中）直接确认，不抛异常。
+5. **确认时机**（V1.8 澄清）：监听容器用 Spring AMQP **`AUTO` 确认**（不用 `MANUAL`，不手写 `basicAck` / `basicNack`）：监听方法调用的业务事务在方法返回前提交，返回后容器 `ack`；处理失败抛出异常，容器 `nack` 并重新入队，超过 `delivery-limit` 进入死信队列；可预期的「业务已处理」情况（如退款请求已不是处理中、站内消息唯一键冲突）正常返回即确认，不抛异常。**禁止**：容器事务（`channel-transacted`）、容器内存重试（`listener.simple.retry.enabled=true`）、`default-requeue-rejected=false`。第一个引入消费的任务在 `application.yml` 显式写 `spring.rabbitmq.listener.simple.acknowledge-mode: auto`，并补「异常 → 重投 → 超过次数进入 `.dlq`」集成测试（architecture.md 3.9.3）。
 6. **不依赖消息顺序**：消费者每次以数据库当前状态为准作判断。
 7. 消费者里调用外部服务（支付通道、大模型）时，遵守「外部调用不放在持有行锁的事务内」（第 5 节第 5 条）。
 8. 交换机、队列、绑定由应用以 `Declarables` 声明，名称常量集中在 `common/event`；不手工在管理界面创建。
+9. **监听容器**（V1.8，CR-T-007 问题 4）：消费者一律 `@RabbitListener` + Spring Boot 自动配置的 `simple` 监听容器工厂；全应用只有 `common/config/AmqpConfig` 一个 `ContainerCustomizer<SimpleMessageListenerContainer>`（恢复退避 5→60 秒），需要其他容器定制时并入该 Bean；不自定义 `rabbitListenerContainerFactory`、不改 `spring.rabbitmq.listener.type`（任一情况都会让 Boot 静默不应用该定制器）。
 
 ---
 
@@ -335,8 +338,8 @@ throw BizException.invalidField("reason", "REQUIRED", "请选择售后原因"); 
 9. **支付通知**：重复通知只处理一次（不落库、只记日志，database.md 4.37）；订单已取消后到账、支付单失效后到账、重复付款、金额不一致都生成异常款项退回单且订单状态不变（REQ-028 规则 6～8）；取消前确认三种结果（已付 / 未付 / 确认失败）。
 10. **金额**：佣金四舍五入（333.33 × 5% = 16.67，应得 316.66，REQ-036 规则 3）；冲减后重算；汇总 = 明细之和。
 11. **脱敏**：各端各场景手机号与地址的显示口径（api.md 1.13）。
-12. **事件与消息**：业务事务回滚时事务外发表中没有事件；提交后事件被投递且只标记一次「已投递」；同一事件重复投递给消费者时只产生一次效果（站内消息只一条、退款只调用一次渠道）；RabbitMQ 停止时业务提交照常成功、事件保持「待投递」，恢复后补投。
-13. **Redis 降级**：Redis 停止时登录态校验、下单、限流（降级为进程内）、发号、幂等兜底都能工作，且不产生重复订单或重复编号。
+12. **事件与消息**：业务事务回滚时事务外发表中没有事件；提交后事件被投递且只标记一次「已投递」；同一事件重复投递给消费者时只产生一次效果（站内消息只一条、退款只调用一次渠道）；RabbitMQ 停止时业务提交照常成功、事件保持「待投递」，恢复后补投；**事件类型目录守卫**（V1.8）：`EventType`、`EventAggregateType` 的每个值都能插入 `sys_outbox_event`（真实 MySQL 执行全部迁移后的集成测试）。
+13. **Redis 降级**：Redis 停止时登录态校验、下单、限流（降级为进程内）、发号、幂等兜底都能工作，且不产生重复订单或重复编号。**健康检查**（V1.8）：依赖不可用时 `health()` 不抛异常、状态非 UP、包装后为 `DEGRADED`、整体仍 `UP`；退避期内健康检查不发起连接 / 命令（替身计数）；Redis / RabbitMQ 停机期间反复请求 `/actuator/health`，应用对该故障仍只记 1 条 WARN、恢复 1 条 INFO，且没有 Boot 健康指标的 WARN（日志捕获断言覆盖全部 logger，不只投递线程）。
 14. **导购（用 `FakeChatModel`，不测模型质量）**：引用编号 → 来源列表与版本；数据块外的编号被丢弃；文化讲解无引用时附上提供的来源；检索失败不调用模型；限流三级与预算触顶；P-13 超时（`FakeChatModel` 挂起时第 30 秒发 `error`、不早于 30 秒，意图识别耗时计入同一计时器；明确失败时立即发 `error`，CHG-004）；追问旧价 `mentioned_price` ≠ 当前价时为固定回复 FS-41 + 卡片且未调用生成模型；推荐候选条件硬过滤（类目 / 石种 / 雕刻题材 / 尺寸）后只放宽预算，条件过滤为空返回 FS-42、全站无可购买返回 FS-26；`finish_reason` 写入 `gen_params`；游客订单类问题不调模型并返回登录动作；转人工 AI 记录中跨店回答整条替换（REQ-022 规则 5）。
 
 ### 8.4 测试数据
