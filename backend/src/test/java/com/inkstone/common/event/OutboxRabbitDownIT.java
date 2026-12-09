@@ -146,7 +146,6 @@ class OutboxRabbitDownIT extends IntegrationTestBase {
         }
         assertThat(eventStatus(eventId)).isEqualTo(OutboxEvent.PENDING);
         assertThat(instanceLogs(Level.WARN, "")).hasSize(1);
-        long outageSeconds = Duration.ofNanos(System.nanoTime() - stoppedAt).toSeconds();
 
         startRabbitMq();
         Poll.until(
@@ -162,6 +161,8 @@ class OutboxRabbitDownIT extends IntegrationTestBase {
                 throw new IllegalStateException(e);
             }
         });
+        long untilRecoveredSeconds =
+                Duration.ofNanos(System.nanoTime() - stoppedAt).toSeconds();
 
         assertThat(instanceLogs(Level.WARN, ""))
                 .singleElement()
@@ -178,10 +179,10 @@ class OutboxRabbitDownIT extends IntegrationTestBase {
         assertThat(snapshot())
                 .filteredOn(e -> e.getLevel().isGreaterOrEqual(Level.WARN))
                 .noneMatch(e -> e.getLoggerName().startsWith("org.springframework.boot"));
-        // 第三方连接尝试只在退避到期时：停机期间至多 1 + 退避到期次数（5、15、35… 秒），加恢复的那一次
+        // 第三方连接尝试只在退避到期时：从停机到恢复实际经过的时间内，至多首次失败 1 次 + 退避到期次数（5、15、35… 秒）+ 恢复后重连 1 次
         assertThat(instanceLogs(Level.INFO, "org.springframework.amqp.rabbit.connection"))
                 .filteredOn(e -> e.getFormattedMessage().startsWith("Attempting to connect"))
-                .hasSizeLessThanOrEqualTo(2 + backOffAttemptsWithin(outageSeconds + 150));
+                .hasSizeLessThanOrEqualTo(2 + backOffAttemptsWithin(untilRecoveredSeconds));
         Message message = rabbitTemplate.receive(testQueue, 10_000);
         assertThat(message).isNotNull();
         assertThat(message.getMessageProperties().getMessageId()).isEqualTo(eventId);
