@@ -226,7 +226,10 @@ class OutboxRelayTest {
         List<OutboxEvent> full = IntStream.rangeClosed(1, OutboxEventStore.BATCH_SIZE)
                 .mapToObj(i -> event(i, "order.paid", "{}"))
                 .toList();
-        when(store.lease()).thenReturn(full, List.of(event(101, "order.paid", "{}")), List.of());
+        when(store.lease())
+                .thenReturn(full)
+                .thenReturn(List.of(event(101, "order.paid", "{}")))
+                .thenReturn(List.of());
         doAnswer(invocation -> {
                     CorrelationData correlation = invocation.getArgument(3);
                     correlation.getFuture().complete(new CorrelationData.Confirm(true, null));
