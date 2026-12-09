@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.8 |
+| 版本 | V1.9 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
-| 依据 | PRD V1.4（含 CHG-001～CHG-004）、交互说明 V1.1（ux-spec.md 总册）、需求访谈记录、变更单 CHG-002 第 4 节、用户 2026-11-25 选型决策、用户 2026-11-26 对 Q-10～Q-13 的决策、P3 第二部分各包（database.md、api/ 15 个分册）与用户 2026-11-26 决策、技术评审记录 reviews/design-review-v0.4.md 与用户 2026-11-27 决策、设计澄清 PRE-10（test-cases.md 9.2 B 类、tasks.md R-11）、设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）、设计澄清（T-004 开发）、设计澄清（T-005 开发）、设计澄清（CR-T-006）、设计澄清（CR-T-007） |
-| 更新日期 | 2026-12-08 |
+| 依据 | PRD V1.4（含 CHG-001～CHG-004）、交互说明 V1.1（ux-spec.md 总册）、需求访谈记录、变更单 CHG-002 第 4 节、用户 2026-11-25 选型决策、用户 2026-11-26 对 Q-10～Q-13 的决策、P3 第二部分各包（database.md、api/ 15 个分册）与用户 2026-11-26 决策、技术评审记录 reviews/design-review-v0.4.md 与用户 2026-11-27 决策、设计澄清 PRE-10（test-cases.md 9.2 B 类、tasks.md R-11）、设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）、设计澄清（T-004 开发）、设计澄清（T-005 开发）、设计澄清（CR-T-006）、设计澄清（CR-T-007）、设计澄清（CR-T-008）、设计澄清（CR-T-007 遗留） |
+| 更新日期 | 2026-12-09 |
 
 > 本文是 P3 第一部分（总体设计）的产出：技术选型、概要设计、外部能力适配、Redis 与消息队列职责、定时任务、非功能设计、部署、本地开发约定、ADR、需求覆盖和第二部分分包方案。数据库物理表结构见 `database.md`（第二部分补充），接口详情见 `api.md` 及 `api/*.md`（第二部分补充）。三份文档中的表名、枚举编码、事件类型、错误码段和接口编号段以本次定下的框架为准。
 
@@ -28,6 +28,7 @@
 | V1.6 | 2026-12-08 | 设计澄清（T-005 开发；**后端模块划分、依赖方向、表与接口数量不变**）：(1) 前端新增共享包 `packages/admin-ui`（商家后台与运营后台共用的 Element Plus 组件、后台布局、码点计数的字数限制输入组件），3.3 模块表与第 4 节目录结构补登，由 T-025 建立；(2) 风险表「长度按码点计」行的缓解措施更正；(3) 新增 13.13 登记本次 4 项结论（非统一结构响应、`Idempotency-Key` 发送范围、17004 `invalid_reason` 可空、后台公共组件包） | 架构师 | 设计澄清（T-005 开发） |
 | V1.7 | 2026-12-08 | 设计澄清（CR-T-006；**模块划分、依赖方向、表与接口数量不变**）：(1) 3.8、3.9.1、3.9.4 幂等键有效期拆分为「处理中」占位 60 秒 / 首次结果 10 分钟（api.md V1.8 1.8）；(2) 3.9.4 新增 Pub/Sub 订阅的登记与恢复口径（待登记频道先静默探测再登记；监听容器恢复改为指数退避 5 秒起、上限 60 秒、不限次数；不得调低容器日志级别）；6.3 写明基础设施故障期间的日志量口径与第三方容器恢复日志的例外（CR-T-006 问题 15）；(3) 6.5 新增「技术配置属性」表，补登 T-006 的 `inkstone.rate-limit.general.ip-per-minute`、`inkstone.redis.fallback.retry-interval`、`inkstone.redis.fallback.instance-count`、`inkstone.test-support.token`；(4) 6.6 写明带有效令牌的测试辅助接口不受通用 IP 限流（api.md V1.8 1.14，T-131 实现）；(5) 新增 13.14 登记 | 架构师 | 设计澄清（CR-T-006） |
 | V1.8 | 2026-12-08 | 设计澄清（CR-T-007；**模块划分、依赖方向、表与接口数量不变**）：(1) 3.9.3 消费确认措辞由「手动确认」澄清为 Spring AMQP 容器 **`AUTO` 确认**，写明 4 条约束与首个消费任务的配置和集成测试要求，并登记监听容器工厂的唯一定制口径；(2) 6.3 日志口径扩展到**健康检查**：Redis / RabbitMQ 健康指标与业务访问共用 `RedisFailover` / `RabbitConnectionRecovery` 的故障状态与退避，退避期内直接报告不可用、不发起连接，健康指标自身不记 WARN / ERROR、不得向健康端点抛出异常；RabbitMQ 退避到期的那次尝试只由一个使用者发起；(3) 6.3「监控」补登健康详情组件与键名（`db`、`redis`、`rabbit`、`outbox` 的 `pending_count` / `oldest_pending_at` / `error`）；(4) 新增 13.15 登记。database.md V1.5、schema.sql 同步补事件类型 CHECK（CR-T-007 问题 1） | 架构师 | 设计澄清（CR-T-007） |
+| V1.9 | 2026-12-09 | 设计澄清（CR-T-008、CR-T-007 遗留；**模块划分、依赖方向、表结构与接口数量不变**）：(1) 3.5 截止扫描取批改为**键集续批**（按 `(排序时刻, id)` 升序，续批从上一批末行之后取），结束条件为「某批取不满」或「达到 20 批 / 任务」，消除持续失败条目造成的队首阻塞（CR-T-008 问题 6）；批次结果 INFO 只在本次有落库时记录（问题 7）；(2) 6.5 技术配置属性新增 `inkstone.scheduler.deadline-scan.auto-startup`（缺省 `true`，只控制周期自动运行，不经环境变量），6.6 写明集成测试基类的开关口径（问题 1）；(3) 6.3 登记应用日志行格式与 MDC 字段顺序、缺失占位 `-`（问题 4）；「同一故障 1 条 WARN」改为按具备独立恢复逻辑的组件计数并登记组件清单（CR-T-007 上报 ②）；Lettuce `ConnectionWatchdog` 重连日志列为第三方登记例外；健康详情键顺序不保证（上报 ③）；(4) 3.9.4 新增 Lettuce 客户端重连退避 5→60 秒及其代价（上报 ①）；(5) 新增 13.16 登记。同步：coding-standards.md V1.9、database.md V1.6（4.51 取批事务 READ COMMITTED、4.52 续批写法）、api/system.md V1.6（API-404 `run_jobs` 口径） | 架构师 | 设计澄清（CR-T-008）、设计澄清（CR-T-007 遗留） |
 
 ---
 
@@ -327,6 +328,8 @@ guide → cs → supervise → settlement → aftersale → fulfillment → paym
 
 ### 3.5 定时任务设计（NFR-018）
 **机制**（ADR-004，V0.2 评估后保持不变）：业务表存「截止时刻」字段（计时开始时按当时参数值计算写入）；调度器每 **5 秒**依次运行各扫描任务；每个任务先**无锁**按索引取出「截止时刻 ≤ 当前时刻」的 ID（每批 ≤ 100 条），再**逐条**在独立短事务中按全局加锁顺序加锁，被处理对象用 `FOR UPDATE SKIP LOCKED` 复核状态与截止时刻（取不到即已被他人处理），用条件更新落库；需要外部调用的（取消前向通道确认、退款、补查）先在事务外调用、再开短事务复核落库，与用户操作并发时「先完成者为准」（TL-A02）。最坏延迟 ≈ 扫描间隔 + 处理时间，远小于 30 秒；任务即业务数据，重启不丢。
+- **续批与结束条件**（V1.9，CR-T-008 问题 6）：取 ID 按「排序时刻 + `id`」升序（排序时刻即该任务索引中的截止列，如 `pay_deadline`；没有合适时间列的任务只按 `id` 排序）；第一批从头取，**续批从上一批末行之后取**（键集翻页：`截止列 > ? OR (截止列 = ? AND id > ?)`，只按 `id` 排序的任务为 `id > ?`），不论上一批是否有落库。单个任务本次运行在**某批取不满 100 条**（已遍历全部到期记录）或**达到 20 批**时结束；失败或被他人锁住的条目本次不再重试，下个周期从头再取。这样即使队首有大量持续失败的条目，其后的到期条目也会在同一次运行中被处理（每条持续失败的条目只在首次失败时记 ERROR）。同一 ID 在一次运行中只处理一次（处理中截止时刻被顺延的条目可能在后续批次再次出现，跳过）。
+- **自动运行开关**（V1.9，CR-T-008 问题 1）：周期自动运行受技术配置 `inkstone.scheduler.deadline-scan.auto-startup` 控制（缺省 `true`，6.5）；关闭时扫描器不启动周期线程，但 `DeadlineScanner.scanAll()` 与 API-404 `run_jobs = DEADLINE_SCAN` 照常同步执行。只供后端集成测试使用（6.6），dev / test / demo 运行环境一律开启。
 - **多实例安全**：每个实例都可以运行扫描器，逐条 `SKIP LOCKED` 复核保证同一记录只被一个实例处理；不需要 Redis 分布式锁。
 - **副作用**：到期处理产生的站内消息、桌面通知、退款执行，在**同一事务内写事务外发表**，提交后经 RabbitMQ 投递（3.9）；MQ 不可用时事件留在表中稍后投递，到期处理本身不受影响。
 
@@ -493,6 +496,11 @@ notes: "否定语境中的「升值」允许（CHG-002 附带决策 1）"
   1. **待登记频道**：每次重试**先静默探测** Redis（经同一连接工厂 `PING`，沿用 2 秒命令超时；失败只记 DEBUG），探测失败**不调用** `addMessageListener`，按 `retry-interval` 再试；探测成功才登记（探测与登记之间恰好又断开时，容器记一次 ERROR，可以接受）。应用自己只在首次失败记 1 条 WARN、恢复时记 1 条 INFO。不以 `RedisFailover.isDown()` 作为登记条件——没有请求经过故障切换时它不会刷新，恢复后可能迟迟不登记。
   2. **已建立的订阅在 Redis 中断后**由容器自身恢复：容器配置 `setRecoveryBackoff(...)` 为**指数退避，初始 5 秒、倍数 2、最大间隔 60 秒、不限次数与总时长**（退避一旦停止，本实例将永久收不到推送，与问题 1 同类）。
   3. **不得**调低 `RedisMessageListenerContainer`（或 `org.springframework.data.redis` 包）的日志级别，也不得用日志过滤器丢弃它的消息——它的真实错误同样走这个 logger。容器在恢复过程中每次失败记录的 ERROR 属第三方行为，按上条退避后稳定在每分钟至多 1 次，作为 6.3「Redis 故障记 WARN」的登记例外。
+- **Lettuce 客户端重连退避**（V1.9，CR-T-007 上报 ①）：Lettuce 的 `ConnectionWatchdog` 在连接断开后自动重连（`ClientOptions.autoReconnect` 保持默认 `true`），每次尝试记 1 条 INFO「Reconnecting」、失败再记 1 条 WARN「Cannot reconnect」；其默认退避上限 30 秒，稳定后每分钟 2 组，超出 6.3 的「每分钟至多 1 次」。口径：
+  1. 在 `common/redis` 的配置类中声明一个 `ClientResourcesBuilderCustomizer`（Spring Boot Redis 自动配置提供的定制点，不自建 `ClientResources` / 连接工厂，以免绕开自动配置）把 `reconnectDelay` 设为**指数退避：初始 5 秒、倍数 2、上限 60 秒**，即 5、10、20、40、60、60… 秒，不限次数（Lettuce `Delay.exponential(lower, upper, base, unit)` 按其公式无法精确得到该序列时，实现一个自定义 `Delay`；要求「首次 ≥ 5 秒、单调不减、上限 60 秒、永不停止」）。连接工厂的业务连接与 `RedisMessageListenerContainer` 的订阅连接共用同一个 `ClientResources`，一并生效。
+  2. **不得**调低 `io.lettuce.core` 相关 logger 的级别或用过滤器丢弃其日志。退避后每分钟至多 1 组「Reconnecting + Cannot reconnect」，作为 6.3 的第三方登记例外（与监听容器 ERROR 同类）。
+  3. **代价（已确认可接受）**：Redis 恢复后，Lettuce 最长约 60 秒（加一次 2 秒命令超时）才重新连上；这段时间业务访问与健康探测仍失败，`RedisFailover` 保持降级（进程内限流 / 幂等兜底 / 本地发号 / 本地推送），切回最多晚约 1 分钟。按 3.9.1，Redis 只承载可丢失、可重建的数据，降级期间业务由数据库约束兜底、结果正确，因此只是「降级多持续 ≤ 1 分钟」。不为缩短该窗口在 Redis 恢复时主动触发重连（需要额外的探测连接与状态协调，不值得）。
+  4. 必测：单元测试断言定制后的 `Delay` 序列（前 6 次为 5、10、20、40、60、60 秒，第 100 次仍为 60 秒）；`RedisDownIT` 的日志断言按新节奏收紧（停机期间 `ConnectionWatchdog` 的 WARN 条数 ≤ ⌈停机秒数 / 60⌉ + 4）。
 
 ---
 
@@ -842,9 +850,13 @@ sequenceDiagram
 - **性能测量地址**（Q-11 已确认）：cpolar 免费隧道限速且不属于本系统，NFR-001～003 在演示机本机（`http://localhost:8088`）或局域网地址（`http://<演示机局域网 IP>:8088`）上测量，测试报告注明测量地址与网络条件；功能验收与 G-1 演示一律走穿透地址。
 
 ### 6.3 日志与监控
-- 后端日志（Logback）：控制台 + 滚动文件（按天，保留 30 天）；每行带 `request_id`、端、账号 ID；消费者日志带 `event_id`。
+- 后端日志（Logback）：控制台 + 滚动文件（按天，保留 30 天）；每行带 `request_id`、端、账号 ID；扫描任务带 `job`；消费者日志带 `event_id`。
+  - **日志行格式**（V1.9 登记，CR-T-008 问题 4；`logback-spring.xml` 的 `LOG_PATTERN`，控制台与文件相同）：
+    `时间（yyyy-MM-dd HH:mm:ss.SSS，Asia/Shanghai） 级别 [线程] [request_id] [client] [account_id] [job] [event_id] logger - 消息`
+    即 `%d{yyyy-MM-dd HH:mm:ss.SSS,Asia/Shanghai} %-5level [%thread] [%X{request_id:--}] [%X{client:--}] [%X{account_id:--}] [%X{job:--}] [%X{event_id:--}] %logger{40} - %msg%n`。5 个 MDC 字段**顺序固定、每行都输出**，缺失时显示 `-`（例：扫描线程为 `[-] [-] [-] [PAY_TIMEOUT] [-]`）。MDC 键名：`request_id`（`RequestIdFilter`）、`client`（端，`RequestIdFilter` 按 `/api/v1/{端}/` 路径前缀设置）、`account_id`（认证拦截器，登录后才有）、`job`（`DeadlineScanner`，值为任务名）、`event_id`（消费者，处理一条消息期间设置、结束时移除）。新增 MDC 字段只能追加在 `event_id` 之后，走设计澄清；排障脚本按方括号位置取值。
 - 级别：ERROR 未预期异常、外部调用最终失败、消息进入死信；WARN 越权尝试、验签失败、限流触发、Redis / MQ 连接失败并切换降级；INFO 关键状态变更、外部调用摘要、扫描批次结果、事件投递积压摘要；DEBUG 仅开发环境。
-  - **基础设施故障期间的日志量**（V1.7，CR-T-006 问题 15）：Redis / MQ 持续不可用时，应用代码对同一故障只在进入降级时记 1 条 WARN、恢复时记 1 条 INFO，周期性重试与探测失败不记 WARN / ERROR（至多 DEBUG）。第三方组件自身的恢复日志不改级别、不过滤，而是用退避把频率压到每分钟至多 1 次（Redis 监听容器见 3.9.4；RabbitMQ 连接恢复由引入 RabbitMQ 消费的任务按同一口径配置）。
+  - **基础设施故障期间的日志量**（V1.7，CR-T-006 问题 15；V1.9 按组件计数，CR-T-007 上报 ②）：Redis / MQ 持续不可用时，**每个具备独立恢复逻辑的组件**对同一故障只在进入降级（或首次失败）时记 1 条 WARN、恢复时记 1 条 INFO，周期性重试与探测失败不记 WARN / ERROR（至多 DEBUG）；应用日志总量 = 组件数 × 2，**有界、不随故障时长增长**。当前组件清单：Redis 故障——`RedisFailover`（业务访问与健康探测的故障切换）、`RedisPushBroadcaster`（Pub/Sub 订阅登记，3.9.4）；RabbitMQ 故障——`RabbitConnectionRecovery`（投递器与健康探测共用）。新增具备独立恢复逻辑的组件须补登本清单（走设计澄清），并在对应停机集成测试（`RedisDownIT` / `OutboxRabbitDownIT`）中按「每组件各至多 1 WARN + 1 INFO」断言。第三方组件自身的恢复日志不改级别、不过滤，而是用退避把频率压到每分钟至多 1 次，登记例外：Redis 监听容器恢复 ERROR、Lettuce `ConnectionWatchdog` 重连 INFO / WARN（均见 3.9.4）；RabbitMQ 连接工厂「Attempting to connect」（经 `RabbitConnectionRecovery` 退避，每个退避间隔至多 1 条，见下文「健康检查同样适用」第 3 条）与监听容器恢复（3.9.3）。
+  - **扫描批次结果**（V1.9，CR-T-008 问题 7）：截止扫描的单个任务本次运行**有落库（`processed > 0`）时记 1 条 INFO**（任务名、到期数、落库 / 跳过 / 失败数、耗时，在 MDC `job` 仍设置时记录）；只有跳过或失败、没有落库时记 DEBUG（失败条目已在首次失败时记过 ERROR）；没有到期条目不记日志。
   - **健康检查同样适用**（V1.8，CR-T-007）：`/actuator/health` 被 Docker `HEALTHCHECK` 每 10 秒调用一次，健康指标是依赖的又一个使用者，必须纳入上条口径：
     1. Redis、RabbitMQ 健康指标为自定义实现，不用 Boot 自带的 `DataRedisHealthIndicator` / `RabbitHealthIndicator`（其配置开关保持关闭），也不继承 `AbstractHealthIndicator`（它每次失败都记带堆栈的 WARN）。
     2. 与业务访问**共用同一个故障状态与退避**：RabbitMQ 用 `RabbitConnectionRecovery`，Redis 用 `RedisFailover`。处于不可用状态且未到下次尝试时刻时，**直接报告 DOWN，不发起连接或命令**；其余时刻才真正探测（RabbitMQ：经 `RabbitTemplate` 读取连接的服务端版本；Redis：`PING`，沿用 2 秒命令超时），把探测成败报告给同一状态对象——首次失败的 1 条 WARN 与恢复的 1 条 INFO 由状态对象统一记录（探测失败即进入降级、探测成功即切回，与业务访问效果相同），健康指标自身不记 WARN / ERROR（至多 DEBUG）。Redis 健康指标放在 `common/redis`，以包内方法使用 `RedisFailover`，不扩大其公共 API。
@@ -864,7 +876,7 @@ sequenceDiagram
     | `rabbit` | 信息项 | `UP` | `DEGRADED`（整体仍 `UP`） | 正常时 `version`（服务端版本）；异常时 `error` |
     | `outbox` | 信息项 | `UP`（只展示积压，不按积压判定异常） | 积压查询失败时 `DEGRADED` | `pending_count`：整数，`status = 'PENDING'` 的行数（含退避中、未到期的行）；`oldest_pending_at`：其中最早一条的 `occurred_at`，ISO 8601 带 `+08:00`、精确到秒（如 `2026-12-08T10:15:30+08:00`，与消息信封同格式），没有积压时**省略该键**；查询失败时只有 `error` |
 
-    `error` 为异常类名与消息（不含堆栈）。积压告警阈值不在应用内判断。
+    `error` 为异常类名与消息（不含堆栈）。积压告警阈值不在应用内判断。**组件与键在 JSON 中的顺序不保证**（V1.9，CR-T-007 上报 ③；Jackson 3 下当前按字母排序，可能随版本变化），运维脚本与 `tests/` 必须按组件名 / 键名取值，不得依赖顺序或整段文本比对。
 
 ### 6.4 异常处理与错误码策略
 - 统一响应结构与错误码表见 api.md 第 1～2 节。
@@ -922,12 +934,14 @@ sequenceDiagram
   | `inkstone.test-support.token` | 空（= 一律无效） | **只写在 `application-test.yml`**，← 环境变量 `INKSTONE_TEST_SUPPORT_TOKEN`；非 test profile 即使配置也无效 | 测试辅助令牌（6.6）：测试辅助拦截器、`X-Test-Client-IP`、通用限流豁免**共用这一个属性与同一判定**，不另读环境变量 | T-006（拦截器 T-009 / T-131） |
   | `inkstone.storage.root` | dev `./data/files` | ← `INKSTONE_FILE_ROOT`（见上表） | 文件存储根目录（3.4） | T-010 |
   | `inkstone.security.allowed-origins` | 按 profile 组成 | 不经环境变量逐项配置（6.1） | `Origin` 校验允许清单 | T-011 |
+  | `inkstone.scheduler.deadline-scan.auto-startup` | `true` | **不写入任何 `application*.yml`、不登记环境变量**（dev / test / demo 一律用缺省 `true`）；只由后端集成测试代码设置（6.6） | 截止扫描器是否在应用启动时开始 5 秒周期自动运行（3.5）：`false` 时不启动周期线程，`DeadlineScanner.scanAll()` 与 API-404 `run_jobs = DEADLINE_SCAN` 不受影响 | T-008 |
 
 - **dev 缺省口令的约定**（V1.4 定稿，CR-T-001）：`application-dev.yml`、`backend/pom.xml` 的 dev profile（Flyway 插件）、`deploy/docker-compose.dev.yml` **允许**为本机开发依赖容器写缺省口令（当前为 `inkstone_dev` / `inkstone_dev_root`），条件同时满足：① 只出现在 dev 专用文件；② 对应容器端口只绑定 `127.0.0.1`；③ 可被同名环境变量或 `application-local.yml` 覆盖；④ test / demo 配置**不得**有任何口令缺省值（缺失即启动失败，Compose 用 `:?`）。种子账号密码与 API Key 不属于此例外，dev 也不设缺省。coding-standards.md 第 11 节据此登记例外。
 
 ### 6.6 可测试性
 - **测试分层**：domain 单元测试 → service 单元测试（Mockito 替身，Redis / 事件发布用内存替身）→ 集成测试（Spring Boot Test + Testcontainers：MySQL 8.4、Redis 8、RabbitMQ 4）→ ArchUnit → 前端组件测试（Vitest）→ 接口 / E2E / 性能 / 导购评测（`tests/`）。
 - **时间可控**：所有「当前时间」从注入的 `Clock` 取。单元 / 集成测试用 `support/MutableClock`；**`test` profile 的运行环境**注入 `TestSupportClock`（`common/time`，`@Profile("test")`）：读数 = 真实时间 + 偏移，或冻结在某一时刻，截断到秒；只能经 API-404 前进、经 API-397 `clock_at` 在重置后设到过去，状态存 Redis `ink:test:clock`（PRE-10）。`dev` / `demo` 注入系统时钟，不存在调时能力。按真实时间运行的机制（Redis 键过期、外部调用超时、调度周期、cron 触发时刻）不随该时钟变化，清单见 api/system.md API-404。
+- **集成测试中的截止扫描器**（V1.9，CR-T-008 问题 1）：Spring 测试上下文缓存使多个集成测试上下文在整个 Failsafe 运行期间同时存活且共用同一个 MySQL，若每个上下文都周期运行扫描器，系统时钟的扫描器会抢先处理按 `MutableClock` 构造的到期数据，模板的「截止前不处理」「只处理一次」断言失效。因此：`support/IntegrationTestBase` 设置 `inkstone.scheduler.deadline-scan.auto-startup=false`（与已有的 `@SpringBootTest(properties)` 合并）；`support/DeadlineScanIntegrationTestBase` 以 `@TestPropertySource` 设回 `true`（它已是每类独立上下文、类结束即关闭）。**启动完整应用上下文的后端集成测试必须继承二者之一**，不得另写 `@SpringBootTest` 自建上下文（不启动 Spring 上下文、直接构造组件的集成测试如 `PushRecoveryIT` 不受此限）；需要同步触发扫描的普通集成测试直接调用 `DeadlineScanner.scanAll()`。必测：普通集成测试上下文中 `DeadlineScanner.isRunning() == false` 且 `scanAll()` 可用，模板上下文中 `isRunning() == true`。
 - **外部能力替身**：模拟支付可控制成功 / 失败 / 晚到 / 重复 / 金额不一致 / 下单不可用；模拟退款可配置失败（仅 `test`）；`FakeChatModel`；模拟短信可配置发送失败（仅 `test`，API-405）。支付宝沙箱无法构造的故障由模拟渠道代表（api/payment.md 7.1）。
 - **基础设施降级可测**：Redis 与事件发布的降级实现可在集成测试中强制启用；集成测试覆盖「Redis 停止时登录与下单正常」「RabbitMQ 停止时业务提交成功、恢复后事件补投」。
 - **测试数据**：测试数据工厂；`tests/` 使用 `db/seed/demo` 种子 + 测试前置接口；ux-spec 6.13 作为演示种子来源。
@@ -1418,3 +1432,16 @@ flowchart LR
 | 评审严重问题 1：outbox 健康指标异常外抛 | 评审建议的修法与本口径**一致**：`health()` 捕获 `RuntimeException` → 非 UP + `error` 明细、不记 WARN / ERROR，经包装显示 `DEGRADED`；不改为继承 `AbstractHealthIndicator`。规则推广为「任何健康指标不得抛异常」 | 6.3 第 4 条；T-007 返工 |
 | 问题 3：消费确认模式措辞 | 「手动确认」澄清为容器 `AUTO` 确认（语义不变：处理事务提交后确认、异常重投、超限进死信），写明 4 条约束；首个消费任务显式配置并补死信集成测试 | 3.9.3；coding-standards.md V1.8 7.3-5、7.3-9；首个消费任务（T-034 / T-048 / T-091 先开工者）承接 |
 | 问题 4：健康详情键名 | 登记组件 `db` / `redis` / `rabbit` / `outbox` 与键名 `pending_count`、`oldest_pending_at`（`+08:00`，无积压时省略）、`error` | 6.3「监控」 |
+
+### 13.16 设计澄清登记（2026-12-09，CR-T-008 与 CR-T-007 遗留）
+| 事项 | 结论 | 落实 |
+|---|---|---|
+| CR-T-008 转架构师 1：截止扫描自动运行开关 | **采纳评审建议**。属性 `inkstone.scheduler.deadline-scan.auto-startup`，缺省 `true`，只控制周期自动运行（`SmartLifecycle.isAutoStartup()`），`scanAll()` / API-404 不受影响；不写入 yml、不设环境变量，只在测试代码中设置；`IntegrationTestBase` 关闭、`DeadlineScanIntegrationTestBase` 开启 | 3.5、6.5、6.6；coding-standards.md V1.9 5-10、8.3-8；T-008 本次返工 |
+| CR-T-008 转架构师 2：日志行 MDC 字段 | **采纳**：`[request_id] [client] [account_id] [job] [event_id]`，缺失 `-`，顺序固定、只能在末尾追加 | 6.3；coding-standards.md V1.9 4.2；T-008 本次返工（`event_id` 先输出占位，值由首个消费任务设置） |
+| CR-T-008 转架构师 3：队首阻塞与取 ID 排序 | **不接受「依赖运维处理」，改为键集续批**：理由是持续失败条目（≥ 100 条）会使其后正常条目在每次运行都取不到，直接违反 NFR-018 30 秒窗口，且故障面恰好是「部分数据异常」这一最需要隔离的场景；框架尚无业务任务实现，现在改 `DeadlineJob` 契约成本最低（之后 3.5 的十余个扫描任务各自实现后再改则需逐个返工）。取 ID 统一 `ORDER BY 截止列, id`；续批 `(截止列, id)` 大于上一批末行；结束条件改为「某批取不满」或「20 批」，不再需要「无落库提前结束」 | 3.5、6.3；coding-standards.md V1.9 5-10；database.md V1.6 4.52；api/system.md V1.6 API-404；**并入 T-008 本次返工**（约 +0.25 人天） |
+| CR-T-008 转架构师 4：API-404 `run_jobs` 说明 | 按上条键集口径改写（遍历全部到期记录一遍、失败或被锁住的本次不重试、`processed` 只计落库）；评审建议的「无落库提前结束」半句随键集续批失效，不再写入 | api/system.md V1.6 |
+| CR-T-008 问题 7（口径确认）：批次结果 INFO 频率 | **采纳**：有落库才记 INFO，只有跳过 / 失败记 DEBUG | 6.3；coding-standards.md V1.9 4.2；T-008 本次返工 |
+| CR-T-007 上报 ①：Lettuce 重连日志频率 | Lettuce `reconnectDelay` 改指数退避 5→60 秒、不限次数；不调低日志级别；登记为第三方例外；**代价**：Redis 恢复后最长约 60 秒才重连、切回降级最多晚约 1 分钟，Redis 只承载可丢失数据，可接受 | 3.9.4、6.3；coding-standards.md V1.9 7.2-5；**另立小任务**（0.2 人天，见返回说明），不并入 T-008 |
+| CR-T-007 上报 ②：「同一故障 1 条 WARN」措辞 | 改为「每个具备独立恢复逻辑的组件各 1 WARN + 1 INFO，总量有界」并登记组件清单（`RedisFailover`、`RedisPushBroadcaster`、`RabbitConnectionRecovery`）；代码不改 | 6.3；coding-standards.md V1.9 7.2-5 |
+| CR-T-007 重点核对 2：outbox 取批事务隔离级别 | 登记：`lease()` 的取批事务固定 **READ COMMITTED**（REPEATABLE READ 下范围 `FOR UPDATE` 的间隙 / next-key 锁与推后租约的插入意向锁在多实例间互等导致死锁）；不得「统一隔离级别」回退；其他事务保持默认 REPEATABLE READ | database.md V1.6 4.51；coding-standards.md V1.9 5-15 |
+| CR-T-007 上报 ③：健康 JSON 键顺序 | 注明顺序不保证，按名取值 | 6.3「监控」 |
