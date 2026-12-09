@@ -106,6 +106,7 @@ class OutboxIT extends IntegrationTestBase {
     @DisplayName("coding-standards 8.3-12 提交后被投递：标记一次已投递，交换机按事件类型路由到消费方队列，信封字段完整")
     void committedEventIsDeliveredAndMarkedSentOnce() {
         long aggregateId = uniqueAggregateId();
+        long noticeBefore = noticeMessageCount();
         String eventId = publishCommitted(aggregateId);
 
         Poll.until(DELIVERY_TIMEOUT, "event marked SENT", () -> "SENT".equals(status(eventId)));
@@ -131,12 +132,39 @@ class OutboxIT extends IntegrationTestBase {
         assertThat(received.get(0).getMessageProperties().getReceivedRoutingKey())
                 .isEqualTo("order.paid");
 
-        // 路由到消费方队列（database.md 5.19：order.paid → inkstone.notice）
-        assertThat(amqpAdmin.getQueueInfo(EventTopology.NOTICE_QUEUE)).isNotNull();
+        // 真实路由到消费方队列（database.md 5.19：order.paid → inkstone.notice；该队列暂无消费者，消息只增不减）
+        Poll.until(
+                Duration.ofSeconds(10),
+                "order.paid routed to inkstone.notice",
+                () -> noticeMessageCount() > noticeBefore);
         assertThat(amqpAdmin.getQueueInfo(EventTopology.REFUND_QUEUE)).isNotNull();
         assertThat(amqpAdmin.getQueueInfo(EventTopology.KB_EMBEDDING_QUEUE)).isNotNull();
         assertThat(amqpAdmin.getQueueInfo(EventTopology.deadLetterQueue(EventTopology.NOTICE_QUEUE)))
                 .isNotNull();
+    }
+
+    @Test
+    @DisplayName("architecture.md 6.3 积压统计：待投递数量与最早发生时刻（一条汇总查询）")
+    void backlogCountsPendingAndOldest() {
+        LocalDateTime longAgo = LocalDateTime.parse("2000-01-01T08:00:00");
+        // 在回滚的事务内插入：同一连接可见，投递器（其他连接）看不到，不会被取走
+        transactionTemplate.executeWithoutResult(tx -> {
+            OutboxEventStore.Backlog before = store.backlog();
+            // 经 MyBatis 插入（会清空会话缓存，下一次统计重新查询）
+            store.insert(OutboxEvent.pending(
+                    UUID.randomUUID().toString(),
+                    EventType.ORDER_PAID,
+                    EventAggregateType.ORDER,
+                    uniqueAggregateId(),
+                    "{}",
+                    longAgo));
+
+            OutboxEventStore.Backlog after = store.backlog();
+
+            assertThat(after.pendingCount()).isEqualTo(before.pendingCount() + 1);
+            assertThat(after.oldestOccurredAt()).isEqualTo(longAgo);
+            tx.setRollbackOnly();
+        });
     }
 
     @Test
@@ -244,6 +272,10 @@ class OutboxIT extends IntegrationTestBase {
             }
         }
         return matched;
+    }
+
+    private long noticeMessageCount() {
+        return amqpAdmin.getQueueInfo(EventTopology.NOTICE_QUEUE).getMessageCount();
     }
 
     private String status(String eventId) {

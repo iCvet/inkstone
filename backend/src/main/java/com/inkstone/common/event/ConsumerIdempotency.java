@@ -14,7 +14,8 @@ public final class ConsumerIdempotency {
 
     /**
      * 执行一次插入；因 {@code uniqueIndex} 冲突失败时说明该事件已处理过，返回 {@code false} 且不抛异常。撞上其他唯一约束的冲突原样抛出。
-     * 冲突只回滚这一条语句，调用方所在的事务可以继续。
+     * 冲突只回滚这一条语句，调用方所在的事务可以继续——前提是 {@code insert} 直接执行 mapper 插入，<b>不得经过 {@code @Transactional}
+     * 代理</b>（异常穿过事务代理会把外层事务标记为只能回滚，提交时抛 {@code UnexpectedRollbackException}）。
      *
      * @param uniqueIndex 含事件 ID 的业务唯一索引名（schema.sql，如 {@code uk_msg_notice_event_id_receiver_type_receiver_id}）
      * @param insert 执行一条插入

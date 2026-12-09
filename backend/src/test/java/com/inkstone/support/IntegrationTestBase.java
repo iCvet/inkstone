@@ -88,7 +88,10 @@ public abstract class IntegrationTestBase {
         registry.add("spring.rabbitmq.virtual-host", () -> "/");
     }
 
-    /** 停止 RabbitMQ 容器（数据与端口保留）。 */
+    /**
+     * 停止 RabbitMQ 容器（数据与端口保留）。停的是全部集成测试共用的容器：<b>要求集成测试串行执行</b>（当前 Failsafe 即如此），并行执行时
+     * 其他涉及 RabbitMQ 的集成测试会随机失败；届时改为调用方专用的容器。
+     */
     protected static void stopRabbitMq() {
         RABBITMQ.getDockerClient().stopContainerCmd(RABBITMQ.getContainerId()).exec();
     }

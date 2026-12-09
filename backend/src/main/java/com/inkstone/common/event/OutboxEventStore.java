@@ -6,6 +6,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -106,17 +107,10 @@ public class OutboxEventStore {
 
     /** 待投递积压：数量与最早事件的发生时刻（健康详情，architecture.md 6.3）。 */
     Backlog backlog() {
-        long pending = mapper.selectCount(
-                new LambdaQueryWrapper<OutboxEvent>().eq(OutboxEvent::getStatus, OutboxEvent.PENDING));
-        if (pending == 0) {
-            return new Backlog(0, null);
-        }
-        OutboxEvent oldest = mapper.selectOne(new LambdaQueryWrapper<OutboxEvent>()
-                .select(OutboxEvent::getOccurredAt)
-                .eq(OutboxEvent::getStatus, OutboxEvent.PENDING)
-                .orderByAsc(OutboxEvent::getOccurredAt)
-                .last("LIMIT 1"));
-        return new Backlog(pending, oldest == null ? null : oldest.getOccurredAt());
+        Map<String, Object> row = mapper.selectBacklog();
+        Number pending = row == null ? null : (Number) row.get("pending_count");
+        LocalDateTime oldest = row == null ? null : (LocalDateTime) row.get("oldest_occurred_at");
+        return new Backlog(pending == null ? 0 : pending.longValue(), oldest);
     }
 
     private static String truncate(String error) {
