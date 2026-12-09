@@ -23,7 +23,7 @@
 ## 迭代进度（P5 开发 → P6 测试 → P7 发布，每个迭代循环一次）
 | 迭代 | 目标 | 任务进度 | P5 开发 | P6 测试 | P7 发布 | 版本 |
 |---|---|---|---|---|---|---|
-| Sprint 1A | 交易链路 + 内容后台；验收 G-3、G-4（77.1 人天，tasks.md V1.5） | 7/47 | 进行中 | 未开始 | 未开始 | v0.1.0 |
+| Sprint 1A | 交易链路 + 内容后台；验收 G-3、G-4（77.5 人天，tasks.md V1.6） | 7/47 | 进行中 | 未开始 | 未开始 | v0.1.0 |
 
 ## 评审与决策记录
 | 日期 | 事项 | 结论 | 决策人 | 记录 |
@@ -54,6 +54,7 @@
 | 2026-12-08 | T-006 合入 | 代码评审 2 轮通过（严重 1 项：降级期间订阅在 Redis 恢复后收不到推送，已修复）；Nginx 传递并记录 X-Request-Id，test 环境三处 request_id 一致；RISK-09 关闭；遗留：CR-T-006 问题 15（Redis 长时间宕机时监听容器每 5 秒 2 条 ERROR 堆栈）及建议 16～18 待修，建议 19 移交 T-131；3 条待架构师确认（test-support 是否豁免通用 IP 限流、幂等「处理中」占位有效期、4 个技术配置属性名补登 architecture） | 项目经理 | docs/05-dev/reviews/CR-T-006.md |
 | 2026-12-08 | 设计澄清（CR-T-006） | 带有效令牌的 test-support 请求豁免通用 IP 限流（T-131 实现）；幂等「处理中」占位 60 秒、首次结果 10 分钟分开；4 个技术配置属性登记 architecture 6.5；Redis 订阅恢复：登记前静默探测、容器指数退避 5→60 秒不停止、不许调低日志级别（容器 ERROR 例外登记 6.3）。architecture V1.7、api.md V1.8、system/trade V1.5、coding-standards V1.7。tasks.md V1.5：新增 T-132（0.3，T-033 等 9 个幂等接口任务依赖它），T-131 1.85→1.9，T-007 1.5→1.6；1A 77.1 / 合计 209.35 人天，关键路径不变；新增 tasks R-19（T-132 为 T-033 硬前置，约 10 人天余量） | 项目经理 | docs/03-design/architecture.md 13.14；docs/04-plan/tasks.md V1.5 |
 | 2026-12-08 | T-132 合入 | 代码评审 1 轮通过（无阻断 / 严重 / 一般问题）；Redis 中断时监听容器 ERROR 归零，订阅先探测后登记、容器指数退避；幂等占位 60 秒 / 结果 10 分钟分开；范围外修复 RedisCapabilitiesIT 键 TTL 偶发失败（评审同意）。遗留建议：1 业务失败分支删占位改用 releaseQuietly、2 IdempotentExecutor Javadoc 描述更正（约 0.05 人天，待排）；3 占位是否带请求标识待架构师确认；4 PushRecoveryIT 真实覆盖「探测失败→恢复→登记」移交 T-093 | 项目经理 | docs/05-dev/reviews/CR-T-132.md |
+| 2026-12-08 | 设计澄清（CR-T-007） | outbox 事件类型 CHECK 漏 2 个（product.violation_lifted、shop.unfrozen，V0.5 起遗漏）：新增迁移重建约束 + 目录守卫测试，并入 T-007 返工；Redis / RabbitMQ 健康检查纳入 6.3 日志口径（与 RedisFailover / RabbitConnectionRecovery 共用状态、退避期不连接、到期尝试只占用一次），任何健康指标不得抛异常；监听容器改为 AUTO 确认（首个消费任务显式配置并补死信测试）；健康详情键名登记 6.3。database.md V1.5、architecture V1.8、coding-standards V1.8。项目经理调度：Redis 健康指标并入 T-007 返工。tasks.md V1.6：T-007 1.6→2.0；1A 77.5 / 合计 209.75 人天，关键路径不变 | 项目经理 | docs/03-design/architecture.md 13.15；docs/05-dev/reviews/CR-T-007.md |
 
 ## 需求变更
 | 编号 | 标题 | 状态 | 纳入迭代 / 版本 |
