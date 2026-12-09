@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.8 |
+| 版本 | V1.9 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
-| 依据 | 设计澄清（CR-T-007）：代码评审记录 docs/05-dev/reviews/CR-T-007.md 第 1 轮、architecture.md V1.8、database.md V1.5；设计澄清（CR-T-006）：代码评审记录 docs/05-dev/reviews/CR-T-006.md、api.md V1.8、architecture.md V1.7；设计澄清（T-005 开发）：api.md V1.7、architecture.md V1.6；设计澄清（CR-T-004 建议 14）；设计澄清（CR-T-004）：代码评审记录 docs/05-dev/reviews/CR-T-004.md 第 1 轮、api.md V1.6；设计澄清（T-004 开发）：architecture.md V1.5；设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）：architecture.md V1.4、api.md V1.4；CHG-004 联动：PRD V1.4、architecture.md V1.3、api/guide.md V1.2、api/trade.md V1.1；原依据：概要设计 architecture.md V0.5、数据库设计 database.md V0.5、接口设计 api.md V0.4、技术评审记录 reviews/design-review-v0.4.md、变更单 CHG-002 第 4.1 节、用户 2026-11-25 选型决策 |
-| 更新日期 | 2026-12-08 |
+| 依据 | 设计澄清（CR-T-008、CR-T-007 遗留）：代码评审记录 docs/05-dev/reviews/CR-T-008.md 第 1 轮、CR-T-007.md 第 2 轮与补充复核、architecture.md V1.9、database.md V1.6；设计澄清（CR-T-007）：代码评审记录 docs/05-dev/reviews/CR-T-007.md 第 1 轮、architecture.md V1.8、database.md V1.5；设计澄清（CR-T-006）：代码评审记录 docs/05-dev/reviews/CR-T-006.md、api.md V1.8、architecture.md V1.7；设计澄清（T-005 开发）：api.md V1.7、architecture.md V1.6；设计澄清（CR-T-004 建议 14）；设计澄清（CR-T-004）：代码评审记录 docs/05-dev/reviews/CR-T-004.md 第 1 轮、api.md V1.6；设计澄清（T-004 开发）：architecture.md V1.5；设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）：architecture.md V1.4、api.md V1.4；CHG-004 联动：PRD V1.4、architecture.md V1.3、api/guide.md V1.2、api/trade.md V1.1；原依据：概要设计 architecture.md V0.5、数据库设计 database.md V0.5、接口设计 api.md V0.4、技术评审记录 reviews/design-review-v0.4.md、变更单 CHG-002 第 4.1 节、用户 2026-11-25 选型决策 |
+| 更新日期 | 2026-12-09 |
 
 ## 修订记录
 | 版本 | 日期 | 修订内容 | 修订人 | 关联变更 |
@@ -25,6 +25,7 @@
 | V1.6 | 2026-12-08 | 设计澄清（T-005 开发）：(1) 3.2 新增 `packages/admin-ui`（商家后台与运营后台共用的 Element Plus 组件与后台布局，含码点计数的字数限制输入组件），写明 shared / admin-ui / 各应用 components 的放置规则；(2) 3.2 新增「前端请求约定」：`Idempotency-Key` 只由调用方显式传入、非统一结构响应按 50301 + `is_network_error`、写操作不自动重试（api.md V1.7 1.4、1.8）；(3) 6-1 补后端 `Idempotency-Key` 只在 5 个声明接口读取与校验、其他接口忽略，不得用全局过滤器 / 拦截器校验；(4) 第 10 节前端依赖中 dayjs 改为可选——shared 的北京时间格式化用原生 `Date` + 固定 +8 实现，应用层确有需要时再引入（CR-T-005 建议） | 架构师 | 设计澄清（T-005 开发） |
 | V1.7 | 2026-12-08 | 设计澄清（CR-T-006）：(1) 6-1 新增幂等执行的有效期与失败处理——「处理中」占位 60 秒、首次结果 10 分钟（只在占位仍存在时写入），业务成功后结果序列化或写入失败时尽力删除占位，并列出必测场景（api.md V1.8 1.8）；(2) 7.2 第 5 条补「周期性重试与探测失败不记 WARN / ERROR」，新增第 7 条 Pub/Sub 订阅登记与恢复（先静默探测再登记、监听容器指数退避 5→60 秒不限次数、不得调低第三方日志级别，architecture.md V1.7 3.9.4）；(3) 第 11 节补：测试辅助令牌只读 `inkstone.test-support.token`，判定只有一份 | 架构师 | 设计澄清（CR-T-006） |
 | V1.8 | 2026-12-08 | 设计澄清（CR-T-007）：(1) 4.2 新增「健康指标」规则——不得向健康端点抛出异常；Redis / RabbitMQ 健康指标共用故障状态与退避、退避期内不连接、自身不记 WARN / ERROR（architecture.md V1.8 6.3）；(2) 7.3-5 确认时机明确为容器 `AUTO` 确认并写明约束，新增 7.3-9 监听容器工厂与定制器唯一口径（architecture.md V1.8 3.9.3）；(3) 7.3-2 补「新增事件类型同时新增迁移重建 CHECK」，8.3-12 补事件类型目录守卫测试，8.3-13 补健康检查必测场景 | 架构师 | 设计澄清（CR-T-007） |
+| V1.9 | 2026-12-09 | 设计澄清（CR-T-008、CR-T-007 遗留）：(1) 4.2 MDC 改为 5 个固定字段与行格式（architecture.md V1.9 6.3），扫描批次结果有落库才记 INFO；(2) 5-10 取 ID 统一 `ORDER BY 截止列, id` 并改为键集续批、结束条件「取不满或 20 批」，`DeadlineJob` 契约随之调整；自动运行开关 `inkstone.scheduler.deadline-scan.auto-startup`；(3) 5-15 登记取批事务 READ COMMITTED 及原因，禁止回退；(4) 7.2-5 日志量按「具备独立恢复逻辑的组件」计数，新增 7.2-8 Lettuce 重连退避 5→60 秒；(5) 8.3-8 补扫描器续批与开关必测场景 | 架构师 | 设计澄清（CR-T-008）、设计澄清（CR-T-007 遗留） |
 
 ---
 
@@ -183,10 +184,10 @@ throw BizException.invalidField("reason", "REQUIRED", "请选择售后原因"); 
 |---|---|
 | ERROR | 未预期异常；外部调用最终失败；数据不一致（如通知金额异常已转退回仍要报警） |
 | WARN | 可疑但已处理的情况：越权尝试（返回不存在）、验签失败、限流触发、预算触顶、重复通知 |
-| INFO | 关键状态变更（订单号 + 原状态 → 新状态）、扫描任务批次结果、外部调用摘要（渠道、单号、耗时、结果码） |
+| INFO | 关键状态变更（订单号 + 原状态 → 新状态）、扫描任务批次结果（本次有落库时；只有跳过 / 失败时记 DEBUG，V1.9）、外部调用摘要（渠道、单号、耗时、结果码） |
 | DEBUG | 仅 dev profile：SQL、请求参数摘要 |
 - 用 SLF4J 占位符（`log.info("order {} cancelled, reason={}", orderNo, reason)`），不拼字符串。
-- 每行自动带 `request_id`、端、账号 ID（MDC，由拦截器设置；扫描任务设置 `job=<任务名>`）。
+- 每行自动带 5 个 MDC 字段，顺序固定为 `[request_id] [client] [account_id] [job] [event_id]`，缺失显示 `-`（`logback-spring.xml` 的 `LOG_PATTERN` 以 architecture.md 6.3「日志行格式」为准，V1.9）：`request_id` 与 `client` 由 `RequestIdFilter`、`account_id` 由认证拦截器设置；扫描任务设置 `job=<任务名>`（批次结果日志也须在 `job` 仍设置时记录）；消费者处理一条消息期间设置 `event_id`。设置 MDC 的代码必须在 `finally` 中移除自己设置的键。新增 MDC 字段只能追加在末尾，走设计澄清。
 - **禁止写入日志**：密码与密码哈希、会话令牌、验证码、API Key、支付宝私钥与报文签名、完整手机号（必须脱敏为 `138****0001`）、完整收货地址、身份证与收款账户信息、导购提问与回答全文（这些按 NFR-009 存数据库，不进应用日志）。
 - 审计留痕（NFR-014）写 `sys_operation_log`，不靠应用日志。
 - **健康指标**（V1.8，architecture.md 6.3，CR-T-007）：每个自定义 `HealthIndicator` 的 `health()` 必须捕获 `RuntimeException`，返回非 UP 状态并带 `error` 明细（异常类名与消息，不含堆栈），**不得把异常抛到健康端点**（会使整个 `/actuator/health` 变成 500）；不继承 `AbstractHealthIndicator`（每次失败记 WARN）；健康指标自身不记 WARN / ERROR（至多 DEBUG）。Redis / RabbitMQ 健康指标与业务访问共用 `RedisFailover` / `RabbitConnectionRecovery`：退避期内直接报告不可用、不发起连接，探测成败报告给状态对象，由它统一记首次 WARN 与恢复 INFO。健康详情的组件名与键名以 architecture.md 6.3「监控」为准，只增不改。
@@ -218,12 +219,22 @@ throw BizException.invalidField("reason", "REQUIRED", "请选择售后原因"); 
 7. **监听端口在事务内同步调用**：如订单完成时生成结算记录、退款成功时冲减结算，与主操作同一事务。
 8. **禁止循环内查询**：批量场景用 `IN` 一次查询再在内存组装；列表接口检查 N+1。
 9. **分页**：统一用 MyBatis-Plus 分页插件；`page_size` 上限 50；大表列表必须命中索引（评审时说明用到的索引）。
-10. **扫描任务查询**（TL-A02）：① 无锁取到期 ID：`SELECT id … WHERE status = ? AND xxx_deadline <= ? ORDER BY xxx_deadline LIMIT 100`；② 每个 ID 在**独立短事务**中按全局加锁顺序加锁，被加锁对象用 `… WHERE id = ? AND status = ? AND xxx_deadline <= ? FOR UPDATE SKIP LOCKED` 复核，取不到即已被他人处理，跳过；③ 需要外部调用的任务（取消前向通道确认、退款、补查）先在事务外调用，再开短事务复核落库。禁止「一个事务锁住整批再逐条处理」。
+10. **扫描任务查询**（TL-A02；V1.9 键集续批，CR-T-008 问题 6）：① 无锁取到期 ID，**按「截止列, id」升序、键集续批**（第一批不带续批条件；之后每批从上一批末行之后取，不论上一批是否有落库）：
+   ```sql
+   SELECT id, xxx_deadline AS sort_at
+     FROM t
+    WHERE status = ? AND xxx_deadline <= ?
+      AND (xxx_deadline > #{after.sortAt} OR (xxx_deadline = #{after.sortAt} AND id > #{after.id}))  -- 仅续批时
+    ORDER BY xxx_deadline, id
+    LIMIT 100
+   ```
+   「状态 + 截止列」复合索引的叶子按主键次序隐含 `id`，`ORDER BY xxx_deadline, id` 不产生额外排序；续批条件写成展开的 `OR` 形式，不写行构造器 `(a, b) > (?, ?)`（避免依赖优化器对行比较的范围优化）。没有合适时间列的任务（如按状态取的补偿）只按 `id` 排序，`sort_at` 返回 `null`，续批条件为 `id > ?`。`DeadlineJob` 契约相应为 `List<DueItem> findDue(LocalDateTime now, DueItem after, int limit)`（`DueItem(long id, LocalDateTime sortAt)`，`after == null` 表示第一批），由 `DeadlineScanner` 传入上一批末行；任务不得自行记忆游标。扫描器对单个任务的一次运行在**某批不足 100 条**或**满 20 批**时结束；同一 ID 在一次运行中只处理一次。周期自动运行受 `inkstone.scheduler.deadline-scan.auto-startup`（缺省 `true`）控制，只在集成测试基类中设置（architecture.md 3.5、6.5、6.6）；② 每个 ID 在**独立短事务**中按全局加锁顺序加锁，被加锁对象用 `… WHERE id = ? AND status = ? AND xxx_deadline <= ? FOR UPDATE SKIP LOCKED` 复核，取不到即已被他人处理，跳过；③ 需要外部调用的任务（取消前向通道确认、退款、补查）先在事务外调用，再开短事务复核落库。禁止「一个事务锁住整批再逐条处理」。
 11. **时间字段**：由应用用 `Clock` 显式赋值（MyBatis-Plus `MetaObjectHandler` 填充 `created_at` / `updated_at`）；禁止在 SQL 中用 `NOW()` 参与业务判定（测试无法控制时间）。注入的 `Clock` **截断到秒**（`Clock.tick(Clock.system(ZoneId.of("Asia/Shanghai")), Duration.ofSeconds(1))`，测试用可推进的整秒时钟），所有写库时刻与截止判定都是整秒，避免 `DATETIME(0)` 对毫秒四舍五入进位（TL-A05）。
 12. **JSON 列**：用 MyBatis-Plus `JacksonTypeHandler` 映射为强类型对象，不在业务代码里手工解析字符串。
 13. **禁止物理删除**的表（database.md 1.3）不写 `DELETE` 语句；允许删除的表按其约定（软删除 `deleted_at` 或保留期清理）。
 14. **迁移脚本**：Flyway `V{yyyyMMddHHmm}__{英文短描述}.sql`；已合入 develop 的脚本不得修改，修正一律新建脚本；每个改表的迁移同步更新 `docs/03-design/schema.sql` 与 database.md（走设计澄清）；DDL 必须带字段注释与 CHECK / 唯一约束。
 15. **事务外发表投递**（TL-A06）：投递器用租约方式——短事务 `SELECT … WHERE status = 'PENDING' AND next_attempt_at <= ? LIMIT 100 FOR UPDATE SKIP LOCKED`，把 `next_attempt_at` 设为 now + 30 秒（租约）后提交；**事务外**发布并等待发布确认；成功后 `UPDATE … SET status = 'SENT' WHERE id = ? AND status = 'PENDING'`，失败则按退避更新 `next_attempt_at`。租约到期仍未确认的事件会被再次投递，消费者必须幂等（7.3）。
+   - **取批事务的隔离级别固定为 READ COMMITTED**（V1.9 登记，CR-T-007 第 2 轮重点核对 2；database.md 4.51）：在默认 REPEATABLE READ 下，范围 `FOR UPDATE` 扫描 `(status, next_attempt_at)` 会加 next-key / 间隙锁，而推后租约要在同一索引的新位置插入条目（插入意向锁），多实例并发取批时互相等待对方的间隙锁，造成死锁。READ COMMITTED 不加间隙锁，不满足条件的行评估后即释放；加锁读总是读最新已提交版本，配合 `SKIP LOCKED` 与租约推后，各实例取到的批**仍互不相交**。只有取批事务使用（单独的 `TransactionTemplate`，`ISOLATION_READ_COMMITTED`，不改动注入的公共 `TransactionTemplate`），业务事务与 `markSent` / `markFailed` 保持默认 REPEATABLE READ。**禁止**以「统一隔离级别」为由回退；已有单元测试断言该事务定义的隔离级别。本项目中只有这一处范围 `FOR UPDATE`；新增范围加锁读必须走设计澄清并说明锁范围（扫描任务按第 10 条用主键逐条加锁，不受影响）。前提：MySQL `binlog_format=ROW`（8.4 默认，部署配置不得改为 `STATEMENT`）。
 
 ---
 
@@ -287,9 +298,10 @@ throw BizException.invalidField("reason", "REQUIRED", "请选择售后原因"); 
 2. **每个键都设过期时间**；键名用 `RedisKeys` 常量生成，格式 `ink:{env}:{模块}:{用途}:{标识}`。
 3. **原子性用 Lua 脚本**（滑动窗口限流、幂等占位）；禁止 `KEYS`；不在业务请求路径上用 `SCAN` 大范围遍历。
 4. **不用 Redis 分布式锁**保护业务一致性；并发控制只用数据库（第 5 节）。
-5. **每项能力都要有降级实现**：`common/redis` 中的接口（`RateLimiter`、`IdempotencyStore`、`BizNoGenerator`、`PresenceRegistry`、`PushBroadcaster`、`SessionCache` 等）各有 Redis 实现与进程内实现；连接失败时自动切换并记录 WARN。新增 Redis 用法必须同时提供降级实现与对应测试。同一次故障只在进入降级时记 1 条 WARN、恢复时记 1 条 INFO；周期性重试与探测失败不记 WARN / ERROR（至多 DEBUG，architecture.md 6.3）。
+5. **每项能力都要有降级实现**：`common/redis` 中的接口（`RateLimiter`、`IdempotencyStore`、`BizNoGenerator`、`PresenceRegistry`、`PushBroadcaster`、`SessionCache` 等）各有 Redis 实现与进程内实现；连接失败时自动切换并记录 WARN。新增 Redis 用法必须同时提供降级实现与对应测试。**每个具备独立恢复逻辑的组件**对同一次故障只在进入降级（或首次失败）时记 1 条 WARN、恢复时记 1 条 INFO（V1.9 澄清：当前为 `RedisFailover`、`RedisPushBroadcaster`，RabbitMQ 侧为 `RabbitConnectionRecovery`；总量有界、不随故障时长增长，新增此类组件须补登 architecture.md 6.3 清单）；周期性重试与探测失败不记 WARN / ERROR（至多 DEBUG，architecture.md 6.3）。
 6. **缓存一致性**：先写数据库，事务提交后删除缓存键（不在事务中写缓存）；读缓存未命中时查库回填。
 7. **Pub/Sub 订阅**（V1.7，architecture.md 3.9.4，CR-T-006 问题 1 / 15）：订阅先登记本地分发器，再由后台线程登记到 `RedisMessageListenerContainer`；待登记频道每次重试**先静默探测**（`PING`，失败只记 DEBUG），探测失败不调用 `addMessageListener`；容器 `setRecoveryBackoff` 设为指数退避（初始 5 秒、倍数 2、最大间隔 60 秒、不限次数与总时长）。**禁止**调低 `org.springframework.data.redis` 相关 logger 的级别或用过滤器丢弃其日志。必测：探测失败期间不调用 `addMessageListener`（单元测试，替身计数）；容器退避序列为 5、10、20、40、60、60… 且永不返回 `STOP`；Redis 恢复后经 Redis 发布的消息只收到一次（已有 PushRecoveryIT）。
+8. **Lettuce 客户端重连退避**（V1.9，architecture.md 3.9.4，CR-T-007 上报 ①）：在 `common/redis` 的配置类中用 `ClientResourcesBuilderCustomizer` 把 `reconnectDelay` 设为指数退避（5、10、20、40、60、60… 秒，上限 60 秒，永不停止；`Delay.exponential` 无法精确得到时写自定义 `Delay`）；不自建 `ClientResources` 或连接工厂；`ClientOptions.autoReconnect` 保持 `true`。**禁止**调低 `io.lettuce.core` 相关 logger 的级别或过滤其日志。必测：`Delay` 序列单元测试（前 6 次与第 100 次）；`RedisDownIT` 断言 `ConnectionWatchdog` WARN 条数 ≤ ⌈停机秒数 / 60⌉ + 4。
 
 ### 7.3 消息与事件规范（RabbitMQ）
 1. **发布只经事务外发表**：在业务事务内调用 `EventPublisher.publish(eventType, aggregateType, aggregateId, payload)`；不得在业务代码中直接发送 RabbitMQ 消息。事务回滚则事件不存在。
@@ -332,6 +344,7 @@ throw BizException.invalidField("reason", "REQUIRED", "请选择售后原因"); 
 6. **CHG-002 要点 2-3 取消原因**：缺失、空值、系统原因编码、任意字符串都返回 18001，且**支付通道端口未被调用、库存不变、订单仍为待支付**（Mockito `verifyNoInteractions`）。
 7. **防超卖（NFR-004）**：集成测试 `@Tag("concurrency")`：同一孤品 100 个不同买家并发下单恰好 1 笔成功；标准品库存 N、200 个并发各买 1 件，成功数 = N 且库存不为负；各 10 轮。
 8. **定时与截止时刻（NFR-018）**：截止时刻前 1 秒操作有效、截止时刻当刻起按到期处理；扫描任务在推进时钟后 ≤ 30 秒内完成处理；手动与自动并发只生效一次（如确认收货只生成一条结算记录）。
+   - **扫描器框架**（V1.9，T-008）：队首 ≥ 100 条持续失败（或 `SKIPPED`）时，其后的到期条目在**同一次** `scanAll()` 中被处理（键集续批）；续批传入的 `after` 等于上一批末行；同一 ID 一次运行只调用一次 `process`；某批不足 100 条即结束、满 20 批即结束；只有跳过 / 失败时不记 INFO。到期任务实现的集成测试须覆盖「同一截止时刻多条、跨批边界」不重不漏（如 101 条同一截止时刻）。开关：普通集成测试上下文 `isRunning() == false` 且 `scanAll()` 可用，`DeadlineScanIntegrationTestBase` 上下文 `isRunning() == true`。
    - **并发与死锁**（TL-A01 / B01、TL-B02）：集成测试 `@Tag("concurrency")` 至少覆盖：**超时取消与支付通知并发**（结果只能是「已支付」或「已取消 + 异常款项退回」，无死锁）；**确认收货（含自动确认）与申请售后并发**（不能出现「已完成但售后单在完成后才提交且未暂停计时」等不一致）；发起新支付与支付通知并发；冻结 / 违规下架与下单并发。
    - **截止后确认收货**（CHG-004，T-038 DoD，`@Tag("concurrency")`，时钟注入）：截止前 1 秒手动 → `BUYER_CONFIRMED`、发 `order.confirmed`；截止时刻手动 → `AUTO_CONFIRMED`、发 `order.auto_confirmed`、不发 `order.confirmed`、日志操作人为系统；扫描先完成 → 18413 且 `data.complete_method = AUTO_CONFIRMED`；手动与扫描并发 → 只完成一次、结算记录 1 条。
    - **种子**（TL-A09）：空库执行全部迁移与 base + demo 种子不报错，种子表行数与关键行断言通过。

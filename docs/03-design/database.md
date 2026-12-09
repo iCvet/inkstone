@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.5 |
+| 版本 | V1.6 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
-| 依据 | PRD V1.4（含 CHG-001～CHG-004）、交互说明 V1.1、概要设计 architecture.md V0.4、接口设计 api.md V0.3、用户 2026-11-25 选型决策、用户 2026-11-26 决策、技术评审记录 reviews/design-review-v0.4.md、设计澄清 PRE-10、设计澄清（CR-T-007） |
-| 更新日期 | 2026-12-08 |
+| 依据 | PRD V1.4（含 CHG-001～CHG-004）、交互说明 V1.1、概要设计 architecture.md V0.4、接口设计 api.md V0.3、用户 2026-11-25 选型决策、用户 2026-11-26 决策、技术评审记录 reviews/design-review-v0.4.md、设计澄清 PRE-10、设计澄清（CR-T-007）、设计澄清（CR-T-008、CR-T-007 遗留） |
+| 更新日期 | 2026-12-09 |
 
 > 本文分两部分编写。**第一部分（V0.1～V0.2）**定下：数据库与命名规范、公共字段与类型约定、概念模型、全量表清单、统一枚举与状态字典（含事件类型）、业务编号规则。**第二部分（V0.3，数据库包）**补充第 4 节物理表结构与索引、5.17 操作日志动作、第 7～9 节，并同步编写 `schema.sql`（建表）与 `seed.sql`（种子）；第二部分没有改动第一部分定下的表名、枚举编码和编号格式，需要调整框架的事项另行提出。
 
@@ -25,6 +25,7 @@
 | V1.3 | 2026-12-03 | CHG-004 联动（已批准，PRD V1.4；**不改表结构、CHECK 与种子数据**，schema.sql / seed.sql 不变）：(1) 项 6：4.25 `gd_message.gen_params` 写明 JSON 内容含 `temperature`、`max_tokens` 与 `finish_reason`（`length` 时回答仍为 `COMPLETED`、评测按不通过）；(2) 项 16（修正设计缺口）：5.18 购物车「已失效」增加「条目 SKU 可售库存 = 0」（按条目 SKU 判定，新增派生状态行），商品级「已售罄」口径不变；(3) 项 14：5.19 `order.auto_confirmed` 生产模块改为 trade（`TradeOrderService.completeReceipt`，由自动确认扫描或截止后买家点击触发），`order.confirmed` 触发限定为截止时刻之前；5.17 `ORDER_CONFIRM` 注明截止后由买家触发时操作人为系统 | 架构师 | CHG-004 |
 | V1.4 | 2026-12-05 | 设计澄清（RISK-07 ②、CR-T-003 偏差 ⑧；**不改表结构、CHECK 与种子数据**，schema.sql / seed.sql 不变）：8.1「测试环境重置」——`clock_at` 下限改为 `2026-10-01T00:00:00+08:00`（允许早于种子最晚时刻），`DEMO` 重置后按实际文件回填 `sys_file` 演示图片的 `sha256` / `size_bytes`；与 api/system.md V1.3 API-397 一致 | 架构师 | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07） |
 | V1.5 | 2026-12-08 | 设计澄清（CR-T-007 需转架构师的问题 1；**只改一条 CHECK，不改表结构与种子数据**）：`ck_sys_outbox_event_event_type` 补 `product.violation_lifted`、`shop.unfrozen`，与 5.19 的 22 个事件类型一致。这两个类型在 V0.5（PM-D05）登记到 5.19 时只同步了 `msg_notice` 的 CHECK，漏改本约束；V1.1（CHG-003）写「不改 CHECK」沿用了这一遗漏。4.51「约束与备注」改为「5.19 的 22 个类型」并写明守卫测试；schema.sql 同步。已合入的基线迁移不修改，按第 9 节新增迁移重建该约束（T-007 返工实现） | 架构师 | 设计澄清（CR-T-007）；CHG-003 遗留 |
+| V1.6 | 2026-12-09 | 设计澄清（CR-T-008 问题 6、CR-T-007 遗留；**不改表结构、索引、CHECK 与种子数据**，schema.sql 不变）：(1) 4.51 登记投递器取批事务固定 READ COMMITTED 及原因（避免多实例范围 `FOR UPDATE` 间隙锁死锁），禁止回退；(2) 4.52 扫描查询写法改为 `ORDER BY 截止列, id` + 键集续批，说明现有「状态 + 截止列」索引隐含主键次序、无需新增索引 | 架构师 | 设计澄清（CR-T-008）、设计澄清（CR-T-007 遗留） |
 
 ---
 
@@ -1683,10 +1684,11 @@ erDiagram
 | idx_sys_outbox_event_aggregate_type_aggregate_id | aggregate_type, aggregate_id | 普通 | 按聚合排查事件（如某订单发过哪些事件） |
 
 约束与备注：CHECK `ck_sys_outbox_event_event_type`（5.19 的 **22** 个类型；V1.5 补 `product.violation_lifted`、`shop.unfrozen`，由迁移 `V{yyyyMMddHHmm}__fix_sys_outbox_event_event_type_check.sql` 重建，T-007）、`ck_sys_outbox_event_aggregate_type`、`ck_sys_outbox_event_status`、`ck_sys_outbox_event_sent`（`SENT` 时 `sent_at` 非空）、`ck_sys_outbox_event_attempt_count`（`>= 0`）。标记已投递用条件更新 `WHERE id = ? AND status = 'PENDING'`，多实例重复发布只会造成至少一次投递（消费者幂等）。
+- **取批事务隔离级别**（V1.6，CR-T-007 第 2 轮重点核对 2）：投递器取批（`… FOR UPDATE SKIP LOCKED` + 推后 `next_attempt_at` 租约）的短事务固定用 **READ COMMITTED**。原因：REPEATABLE READ 下对 `idx_sys_outbox_event_status_next_attempt_at` 的范围加锁读会加 next-key / 间隙锁，而推后租约要在同一索引的新位置插入条目（插入意向锁），多实例并发取批时互等对方的间隙锁而死锁；READ COMMITTED 不加间隙锁、不满足条件的行评估后即释放锁，加锁读读最新已提交版本，配合 `SKIP LOCKED` 与租约推后各实例取到的批仍互不相交。只作用于取批事务，`markSent` / `markFailed` 与业务事务保持默认 REPEATABLE READ；不得以统一隔离级别为由回退（coding-standards.md 5-15）。依赖 `binlog_format=ROW`（MySQL 8.4 默认）。这是本库唯一的范围 `FOR UPDATE`；4.52 的扫描任务按主键逐条加锁，不受影响。
 - **目录与约束一致的守卫**（V1.5）：`EventType` 的每个值都必须能插入本表（集成测试，真实 MySQL 执行全部迁移后逐个插入），`EventAggregateType` 同理；新增事件类型时 5.19、`EventType`、本 CHECK（新迁移）三处同时改，守卫测试保证不漏。
 
 ### 4.52 扫描任务与索引对照（汇总）
-architecture.md 3.5 的每个扫描任务都有「状态 + 截止列」复合索引。查询写法（TL-A02）：① **无锁**取到期 ID：`SELECT id … ORDER BY 截止列 LIMIT 100`；② 每个 ID 在**独立短事务**中 `SELECT … WHERE id = ? AND status = ? AND 截止列 <= ? FOR UPDATE SKIP LOCKED` 复核并加锁（取不到即被他人处理，跳过；需要锁订单时按全局加锁顺序）；③ 需要外部调用的（取消前向通道确认、退款、补查）在事务外调用，再开短事务复核落库。
+architecture.md 3.5 的每个扫描任务都有「状态 + 截止列」复合索引。查询写法（TL-A02；V1.6 键集续批）：① **无锁**取到期 ID：`SELECT id, 截止列 … ORDER BY 截止列, id LIMIT 100`，续批追加 `AND (截止列 > ? OR (截止列 = ? AND id > ?))`（上一批末行；没有合适截止列的任务只按 `id` 排序、续批 `id > ?`，coding-standards.md 5-10）——下表各索引为「状态（+ 标志）+ 截止列」，InnoDB 二级索引叶子隐含主键，等值前缀下按 `截止列, id` 有序，**不需要新增索引**，也不产生额外排序；② 每个 ID 在**独立短事务**中 `SELECT … WHERE id = ? AND status = ? AND 截止列 <= ? FOR UPDATE SKIP LOCKED` 复核并加锁（取不到即被他人处理，跳过；需要锁订单时按全局加锁顺序）；③ 需要外部调用的（取消前向通道确认、退款、补查）在事务外调用，再开短事务复核落库。
 
 | 任务（周期） | 查询条件 | 索引 |
 |---|---|---|

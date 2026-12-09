@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.5 |
+| 版本 | V1.6 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师（接口包 A1） |
-| 依据 | PRD V1.4（CHG-004：REQ-046-AC6）；api.md V0.4（1.10 文件上传、1.13、2.3 的 25xxx / 26xxx 段、G15 编号段 API-390～409）、architecture.md V0.4（3.4 StoragePort、6.5 配置管理、ADR-010 / 011）、database.md V0.4（4.47 sys_param、4.48、4.49 sys_file、sys_param、sys_operation_log、sys_file、5.15 文件用途、5.16 业务参数、5.17 操作日志动作）、PRD V1.2（REQ-038、REQ-044 规则 1 / 6、4.3 业务参数，以及 REQ-008/009/011/013/024/034/035/039/041 的文件规则）、交互说明 V1.1（PG-260、PG-060、PG-061、PG-062、ux-spec 6.14 / 6.17）；设计澄清 PRE-10（测试用例总纲 docs/06-test/test-cases.md 9.2 B 类，用户 2026-12-03 决定）；设计澄清（CR-T-006）：代码评审记录 docs/05-dev/reviews/CR-T-006.md 待确认 1、api.md V1.8 1.8 / 1.14 |
-| 更新日期 | 2026-12-08 |
+| 依据 | PRD V1.4（CHG-004：REQ-046-AC6）；api.md V0.4（1.10 文件上传、1.13、2.3 的 25xxx / 26xxx 段、G15 编号段 API-390～409）、architecture.md V0.4（3.4 StoragePort、6.5 配置管理、ADR-010 / 011）、database.md V0.4（4.47 sys_param、4.48、4.49 sys_file、sys_param、sys_operation_log、sys_file、5.15 文件用途、5.16 业务参数、5.17 操作日志动作）、PRD V1.2（REQ-038、REQ-044 规则 1 / 6、4.3 业务参数，以及 REQ-008/009/011/013/024/034/035/039/041 的文件规则）、交互说明 V1.1（PG-260、PG-060、PG-061、PG-062、ux-spec 6.14 / 6.17）；设计澄清 PRE-10（测试用例总纲 docs/06-test/test-cases.md 9.2 B 类，用户 2026-12-03 决定）；设计澄清（CR-T-006）：代码评审记录 docs/05-dev/reviews/CR-T-006.md 待确认 1、api.md V1.8 1.8 / 1.14；设计澄清（CR-T-008）：代码评审记录 docs/05-dev/reviews/CR-T-008.md 第 1 轮、architecture.md V1.9 3.5 |
+| 更新日期 | 2026-12-09 |
 
 ## 修订记录
 | 版本 | 日期 | 修订内容 | 修订人 | 关联变更 |
@@ -22,6 +22,7 @@
 | V1.3 | 2026-12-05 | 设计澄清（RISK-07 ②（test-cases.md RQ-14）、CR-T-003 偏差 ⑧；接口契约只放宽校验）：(1) API-397 `clock_at` 下限由「种子最晚时刻 `SEED_LATEST_AT`」改为 `CLOCK_AT_MIN = 2026-10-01T00:00:00+08:00`，使 REQ-030-AC4、REQ-020-AC5 / AC7 / AC8 等早于种子最晚时刻的绝对时刻类 AC 可按原日期执行（消除与 API-404 说明的矛盾），并写明种子行出现「未来时刻」时的判读口径；(2) API-397 新增第 3a 步：`DEMO` 重置后按实际文件重新回填 `sys_file` 演示图片的 `sha256` / `size_bytes`；(3) API-404 `set_to` 回拨的错误改为 40001 字段级 `errors`（`CLOCK_BACKWARD`），与 api.md V1.4 1.4 一致 | 架构师 | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07） |
 | V1.4 | 2026-12-05 | 设计澄清 RQ-15（与 api.md V1.5 2.5 对齐）：25409 `current_value`、26007 `file_id` 保留并登记到 api.md 2.5（26007 写明多文件时取第一个不满足的）；26006 删除 `data` 中的 `purpose`，改为不带 `data`；API-391「幂等」对 `data.current_value` 的引用保持有效 | 架构师 | 设计澄清 RQ-15 |
 | V1.5 | 2026-12-08 | 设计澄清（CR-T-006；**接口契约不变，无新错误码**）：(1) 第 1 节写明测试辅助令牌判定只有一份（`inkstone.test-support.token`，拦截器、`X-Test-Client-IP`、限流豁免共用）；(2) 第 1 节新增：test profile 下带有效令牌的 `/api/v1/test-support/**` 不受通用 IP 限流（api.md V1.8 1.14，由 T-131 实现），API-406 说明同步；(3) API-404「不随时钟变化」中幂等键改为「处理中」占位 60 秒 / 首次结果 10 分钟（api.md V1.8 1.8） | 架构师 | 设计澄清（CR-T-006） |
+| V1.6 | 2026-12-09 | 设计澄清（CR-T-008 转架构师 3、4；**接口契约不变，无新参数、字段与错误码**）：API-404 `run_jobs = DEADLINE_SCAN` 的执行口径改为与扫描器一致的键集续批——每个任务按「截止时刻, ID」遍历全部到期记录一遍（某批不足 100 条或满 20 批即结束），失败或被他人锁住的记录本次不重试，`processed` 只计实际落库；扫描器自动运行开关不影响本接口 | 架构师 | 设计澄清（CR-T-008） |
 
 ---
 
@@ -444,7 +445,7 @@ API-407～API-409 预留给后续测试辅助接口（一致性核对 2026-11-26
   | `advance_seconds` | body | integer | 否 | 1–34560000（400 天） | 把时钟向前推进的秒数 |
   | `set_to` | body | string | 否 | 时间格式（api.md 1.6），整秒；**必须晚于或等于当前时钟读数**，否则 40001（`errors[0]` = `{"field": "set_to", "code": "CLOCK_BACKWARD", …}`；V1.3 按 api.md 1.4「40001 只带 `errors`、不带 `data`」更正，原写 `data.reason`） | 把时钟设为该时刻 |
   | `frozen` | body | boolean | 否 | — | `true`：时钟停在设定后的时刻不再走（用于需要精确到秒的步骤）；`false`：恢复流动（从冻结时刻继续走）。不传则保持当前模式（初始为流动） |
-  | `run_jobs` | body | array（string） | 否 | 取值 `DEADLINE_SCAN` / `RETENTION_CLEANUP` | 调时之后**同步**执行一次：`DEADLINE_SCAN` = architecture.md 3.5 全部截止时刻扫描任务（每个任务循环取批直到没有到期记录，单次调用最多 20 批 / 任务，防止失控）；`RETENTION_CLEANUP` = 每日 03:00 的数据保留清理（它按真实时间的 cron 触发，推进时钟后需用本项立即执行）。不传时扫描任务仍会在 5 秒周期内按新时钟自然执行 |
+  | `run_jobs` | body | array（string） | 否 | 取值 `DEADLINE_SCAN` / `RETENTION_CLEANUP` | 调时之后**同步**执行一次：`DEADLINE_SCAN` = architecture.md 3.5 全部截止时刻扫描任务，与 5 秒周期运行使用同一个 `DeadlineScanner.scanAll()`、在本实例内串行（V1.6 口径：每个任务按「截止时刻, ID」升序**遍历全部到期记录一遍**——每批 ≤ 100 条、续批从上一批末行之后取，某批不足 100 条或满 20 批 / 任务即结束；失败或被其他实例锁住的记录**本次不重试**，留待之后的周期；`jobs[].processed` 只计实际落库条数。截止扫描的自动运行开关 `inkstone.scheduler.deadline-scan.auto-startup` 不影响本项）；`RETENTION_CLEANUP` = 每日 03:00 的数据保留清理（它按真实时间的 cron 触发，推进时钟后需用本项立即执行）。不传时扫描任务仍会在 5 秒周期内按新时钟自然执行 |
 
 - **响应字段**：
 

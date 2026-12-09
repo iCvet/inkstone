@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.6 |
+| 版本 | V1.7 |
 | 状态 | 已评审 |
 | 负责角色 | 技术负责人 |
-| 依据 | PRD V1.4（经 CHG-001～004）；交互说明 ux-spec.md V1.3；技术设计 architecture.md V1.4、api.md V1.4（含 api/ 分册：system.md V1.3、payment.md V1.2、trade.md V1.2、fulfillment.md V1.2、aftersale.md V1.1、account.md V1.1、guide.md V1.3 等）、database.md V1.4、schema.sql、seed.sql、coding-standards.md V1.2；已批准变更 CHG-002、CHG-003、CHG-004；设计澄清 PRE-10（system.md 第 7 节、payment.md 7.1）；设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07，2026-12-05，architecture.md 13.11）；设计澄清（T-004 开发 / CR-T-004 / CR-T-004 建议 14，2026-12-07：architecture.md V1.5 13.12、coding-standards.md V1.5、api.md V1.6）；代码评审记录 CR-T-004；设计澄清（T-005 开发，2026-12-08：api.md V1.7、architecture.md V1.6、coding-standards.md V1.6）；代码评审记录 CR-T-005；设计澄清（CR-T-006，2026-12-08：architecture.md V1.7 3.9.4 / 6.3 / 6.5 / 6.6 / 13.14、api.md V1.8 1.8 / 1.14、api/system.md V1.5、api/trade.md V1.5、coding-standards.md V1.7 6-1 / 7.2 / 第 11 节）；代码评审记录 CR-T-006；设计澄清（CR-T-007，2026-12-08：database.md V1.5 4.51、schema.sql、architecture.md V1.8 3.9.3 / 6.3 / 13.15、coding-standards.md V1.8 4.2 / 7.3-2 / 7.3-5 / 7.3-9 / 8.3-12 / 8.3-13）；代码评审记录 CR-T-007 第 1 轮；技术评审记录 design-review-v0.4 |
-| 更新日期 | 2026-12-08 |
+| 依据 | PRD V1.4（经 CHG-001～004）；交互说明 ux-spec.md V1.3；技术设计 architecture.md V1.4、api.md V1.4（含 api/ 分册：system.md V1.3、payment.md V1.2、trade.md V1.2、fulfillment.md V1.2、aftersale.md V1.1、account.md V1.1、guide.md V1.3 等）、database.md V1.4、schema.sql、seed.sql、coding-standards.md V1.2；已批准变更 CHG-002、CHG-003、CHG-004；设计澄清 PRE-10（system.md 第 7 节、payment.md 7.1）；设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07，2026-12-05，architecture.md 13.11）；设计澄清（T-004 开发 / CR-T-004 / CR-T-004 建议 14，2026-12-07：architecture.md V1.5 13.12、coding-standards.md V1.5、api.md V1.6）；代码评审记录 CR-T-004；设计澄清（T-005 开发，2026-12-08：api.md V1.7、architecture.md V1.6、coding-standards.md V1.6）；代码评审记录 CR-T-005；设计澄清（CR-T-006，2026-12-08：architecture.md V1.7 3.9.4 / 6.3 / 6.5 / 6.6 / 13.14、api.md V1.8 1.8 / 1.14、api/system.md V1.5、api/trade.md V1.5、coding-standards.md V1.7 6-1 / 7.2 / 第 11 节）；代码评审记录 CR-T-006；设计澄清（CR-T-007，2026-12-08：database.md V1.5 4.51、schema.sql、architecture.md V1.8 3.9.3 / 6.3 / 13.15、coding-standards.md V1.8 4.2 / 7.3-2 / 7.3-5 / 7.3-9 / 8.3-12 / 8.3-13）；代码评审记录 CR-T-007 第 1 轮；设计澄清（CR-T-008、CR-T-007 遗留，2026-12-09：architecture.md V1.9 3.5 / 3.9.4 / 6.3 / 6.5 / 6.6 / 13.16、coding-standards.md V1.9 4.2 / 5-10 / 5-15 / 7.2-5 / 7.2-8 / 8.3-8、database.md V1.6、api/system.md V1.6）；代码评审记录 CR-T-008 第 1 轮、CR-T-007 第 2 轮；技术评审记录 design-review-v0.4 |
+| 更新日期 | 2026-12-09 |
 
 ## 修订记录
 | 版本 | 日期 | 修订内容 | 修订人 | 关联变更 |
@@ -20,6 +20,7 @@
 | V1.4 | 2026-12-08 | 按代码评审 CR-T-005 与设计澄清（T-005 开发：api.md V1.7 1.4 非统一结构响应、1.8 `Idempotency-Key` 发送与接收范围、2.5 17004；architecture.md V1.6 新增 `packages/admin-ui`；coding-standards.md V1.6 3.2「前端请求约定」、6-1、第 10 节 dayjs 可选）调整：(1) T-005 实现要点按实际落地改写（原生 Date 固定 +8、码点纯函数、`Idempotency-Key` 由调用方显式传入、非统一结构 → 50301 + `is_network_error`、字典联合类型由本地字典推导、`cancelReasonLabel`、`diffDicts` 比对 extra；涉及文件补 `README.md`）；(2) T-006 实现要点与 DoD 补 `Idempotency-Key` 只作用于 5 个接口（其他写接口带非法头不返回 40001）、码点长度注解写明去首尾空白口径（CR-T-005 建议 8）；(3) T-025 建立 `packages/admin-ui`（后台布局、页面不存在页、基础样式、按码点计数的字数限制输入组件），估算 1 → 2；T-028 依赖补 T-025、直接引用 admin-ui，估算 1 → 0.75；(4) T-021 建买家端字数限制输入组件（T-022 复用）；T-021 / T-025 接入 API-395 字典加载（开发构建打印 `diffDicts` 差异、CR-T-005 建议 12），T-028 复用；(5) 调用 API-231 / 237 / 271 / 303 / 148 的前端任务（T-041、T-073、T-129；T-044；T-078；T-082；T-108）补「封装函数键必填、网络错误或 40902 后沿用同一键」DoD；T-041 提交订单防重更正为 `checkout_token`（API-197 不用该头）；(6) 0.2 通用 DoD 增加「每个提交都应通过检查命令」（CR-T-005 建议 13）；(7) 6.2 登记设计澄清落点，6.3 NFR-017 补 T-021、T-025；R-1 更新、新增 R-18（前端单线负荷）。估算：1A 75.9 → 76.65（前端 27.1 → 27.85；T-025 +1、T-028 -0.25），合计 208.15 → 208.9；T-025 → T-028 → T-030 链 15 → 16.25 人天，仍不在关键路径上，各迭代关键路径与累计不变（脚本重算） | 技术负责人 | CR-T-005；设计澄清（T-005 开发） |
 | V1.5 | 2026-12-08 | 按代码评审 CR-T-006 遗留与设计澄清（CR-T-006：architecture.md V1.7 3.9.4 / 6.3 / 6.5 / 6.6 / 13.14、api.md V1.8 1.8 / 1.14、api/system.md V1.5、api/trade.md V1.5、coding-standards.md V1.7 6-1 / 7.2 / 第 11 节）调整：(1) **新增 T-132**「common 基础件后续修复：幂等有效期拆分与 Redis 订阅恢复日志」（1A-1，后端，依赖 T-006，0.3 人天）：幂等「处理中」占位 60 秒 / 首次结果 10 分钟分开、写结果失败时尽力删除占位（CR-T-006 第 1 轮建议 6）；Redis 订阅待登记频道先静默 PING 探测再登记、监听容器 `setRecoveryBackoff` 指数退避 5 / 10 / 20 / 40 / 60… 秒不停止、不得调低第三方日志级别（第 2 轮问题 15）；同批建议 16（Javadoc 更正）、18（关闭后订阅记 DEBUG），顺带建议 17（只按最后一个 `for key '` 后的索引名精确比较）；T-006 已完成，按规则新建任务返工，不改 T-006 状态；(2) 使用 `IdempotentExecutor` 的接口任务（API-231：T-033、T-071、T-127；API-237：T-036、T-077、T-128；API-271：T-074；API-303：T-080；API-148：T-105）依赖补 T-132，T-132 须在 T-033 开工前合入；(3) T-131 补「带有效令牌的 test-support 请求豁免通用 IP 限流」（在 `GeneralIpRateLimitFilter` 复用 `ClientIpResolver` 的令牌判定，T-009 / T-131 拦截器共用同一判定）及 DoD，1.85 → 1.9；T-009 实现要点注明拦截器使用同一判定（估算不变）；(4) T-007 补 RabbitMQ 连接恢复按 architecture 6.3 同一日志口径（指数退避、应用代码不重复记 WARN / ERROR）及 DoD，1.5 → 1.6；(5) T-006 详情补「后续修复见 T-132 / T-131」指引（状态不变）；3.1 / 3.2 依赖图补 T-132；3.3 编号顺序校验口径注明 T-132 例外；6.2 登记落点，6.3 NFR-013 补 T-132；R-1、R-13 更新，新增 R-19（T-132 须先于 T-033 合入）。估算：1A 76.65 → 77.1（后端 46.7 → 47.15；T-132 +0.3、T-007 +0.1、T-131 +0.05），任务数 131 → 132（1A 46 → 47，1A-1 31 → 32），合计 208.9 → 209.35；T-132、T-007、T-131 均不在关键路径上，各迭代关键路径与累计不变（脚本重算） | 技术负责人 | CR-T-006；设计澄清（CR-T-006） |
 | V1.6 | 2026-12-08 | 按代码评审 CR-T-007 第 1 轮与设计澄清（CR-T-007：database.md V1.5 4.51 与 schema.sql 补 2 个事件类型 CHECK；architecture.md V1.8 3.9.3 容器 `AUTO` 确认与监听容器工厂唯一定制口径、6.3 健康检查纳入日志口径与健康详情组件 / 键名、13.15；coding-standards.md V1.8 4.2、7.3-2、7.3-5、7.3-9、8.3-12、8.3-13）及项目经理调度决定（Redis 健康指标改造并入 T-007 返工，选项 A）调整：(1) **T-007 返工范围**写入实现要点与 DoD：outbox 健康指标捕获异常（CR 严重问题 1）；新迁移 `V{yyyyMMddHHmm}__fix_sys_outbox_event_event_type_check.sql` 重建 `ck_sys_outbox_event_event_type`（22 个类型）与 `EventType` / `EventAggregateType` 每个值都能插入的守卫集成测试；自定义 RabbitMQ 健康指标与 `RabbitConnectionRecovery` 共用状态、到期尝试只能占用一次，投递器改用同一占用；自定义 Redis 健康指标放 `common/redis` 与 `RedisFailover` 共用状态；`OutboxRabbitDownIT` / `RedisDownIT` 日志断言覆盖全部 logger 并加 `/actuator/health` 断言；CR 问题 3（整批未确认不进入连接退避）、问题 4（容器定制器经 Boot 自动配置工厂生效的上下文测试与 Javadoc）；更正 V1.5 中「事件照常按退避更新 `next_attempt_at`」「连接工厂恢复退避」两处措辞（CR 建议 6、开发确认事项 ①）；估算 1.6 → 2.0（架构师建议约 1.95，按 CR 拆项估算取 2.0）；(2) T-034 DoD 补「首个消费任务」要求（`acknowledge-mode: auto` 显式配置 + 「异常 → 重投 → 超过 `delivery-limit` 进 `.dlq`」集成测试，T-048 / T-091 若先开工则由其承接，其余复用）；T-048、T-091 同步注明；(3) T-111 / T-112 注明发布 `product.violation_lifted` / `shop.unfrozen` 依赖 T-007 的 CHECK 迁移（经 T-035 → T-034 → T-007 已传递依赖，不新增依赖边）；(4) 0.2 通用 DoD 增加「新增事件类型须同步 5.19、`EventType` 与新迁移」（coding-standards V1.8 7.3-2）；6.2 登记落点；R-1 更新。估算：1A 77.1 → 77.5（后端 47.15 → 47.55；T-007 +0.4），合计 209.35 → 209.75，任务数不变（132）；T-007 不在关键路径上（T-001 → T-007 = 4 人天，T-009 最早开工取决于 T-006 的 6.7 人天，余量 2.7 人天），各迭代关键路径与累计不变（脚本重算） | 技术负责人 | CR-T-007；设计澄清（CR-T-007） |
+| V1.7 | 2026-12-09 | 按代码评审 CR-T-008 第 1 轮与设计澄清（CR-T-008、CR-T-007 遗留：architecture.md V1.9 3.5 键集续批与自动运行开关、3.9.4 Lettuce 重连退避、6.3 日志行格式与按组件计数的 WARN 口径、6.5 / 6.6、13.16；coding-standards.md V1.9 4.2、5-10、5-15、7.2-5、7.2-8、8.3-8；database.md V1.6；api/system.md V1.6 API-404 `run_jobs`）及项目经理调度决定（Lettuce 重连退避另立小任务）调整：(1) **T-008 返工范围**写入实现要点与 DoD：自动运行开关 `inkstone.scheduler.deadline-scan.auto-startup`（`IntegrationTestBase` 关、`DeadlineScanIntegrationTestBase` 开，有测试）；tick 捕获 `Throwable`；同一 ID 一次运行只处理一次的单元测试；`LOG_PATTERN` 按 6.3（5 个 MDC 字段，`event_id` 先占位）；批次结果 INFO 在 MDC `job` 存在时记录、有落库才 INFO 否则 DEBUG；键集续批（`DeadlineJob.findDue(now, DueItem after, limit)`、`ORDER BY 截止列, id`、结束条件「不足 100 条或满 20 批」，队首 100 条持续失败时后续条目同次被处理的测试）；模板基类 Javadoc；估算 1 → 1.25（采纳架构师建议）；(2) **新增 T-133**「Lettuce 客户端重连退避（CR-T-007 遗留）」（1A-1，后端，依赖 T-006，0.2 人天，无后继，建议 Sprint 1A 演示前合入）；(3) 0.2 通用 DoD 增加两条：启动完整上下文的集成测试须继承 `IntegrationTestBase` 或 `DeadlineScanIntegrationTestBase`；实现截止扫描任务的须继承 `DeadlineScanIntegrationTestBase`、按键集口径实现 `findDue`（返回 `sort_at`）并有「同一截止时刻 101 条跨批不重不漏」集成测试（coding-standards V1.9 8.3-8），列出承担 architecture 3.5 扫描任务的 12 个任务；1A 的 T-034、T-035、T-038 详情 DoD 同步写明；(4) 3.1 依赖图补 T-133；6.2 登记落点；6.3 NFR-013 补 T-133、NFR-018 补键集续批口径；R-1 更新。估算：1A 77.5 → 77.95（后端 47.55 → 48；T-008 +0.25、T-133 +0.2），任务数 132 → 133（1A 47 → 48，1A-1 32 → 33），合计 209.75 → 210.2；T-008、T-133 均不在关键路径上（T-001 → T-008 = 3.25 人天，其后继 T-031 最早第 15.25 人天开工；T-133 第 6.9 人天完成、无后继），各迭代关键路径与累计不变（脚本重算） | 技术负责人 | CR-T-008；设计澄清（CR-T-008、CR-T-007 遗留） |
 
 ---
 
@@ -28,14 +29,14 @@
 ### 0.1 迭代划分原则
 - **迭代划分以 PRD 2.1 为准**：Sprint 1A（17 条 REQ）、1B（6 条）、2、3、4，每个 REQ 的部分验收标准随后续迭代上线的，按 PRD / api.md「迭代」列 / ux-spec「首期 Sprint」列拆到对应迭代的任务中（如 REQ-001 密码登录 → S2，REQ-012-AC3 差异高亮 → S2）。
 - **迭代内分批**：本项目每个迭代的任务数超过 12 个，按依赖关系在迭代内分批，批次只是开发顺序，验收仍按整个迭代：
-  - **1A-1 地基与内容后台**（32 个任务，含后补的 T-131、T-132）：工程与横切框架、账号、浏览、商品与文化内容后台、测试辅助扩展、common 基础件后续修复；
+  - **1A-1 地基与内容后台**（33 个任务，含后补的 T-131、T-132、T-133）：工程与横切框架、账号、浏览、商品与文化内容后台、测试辅助扩展、common 基础件后续修复、Lettuce 重连退避；
   - **1A-2 交易链路**（15 个任务）：立即购买 → 模拟支付 → 取消 / 超时 → 发货 → 确认收货 → 结算台账；
   - **2-1 交易补全**（13 个任务）：密码登录、标准品、搜索、购物车、拆单与合并支付；
   - **2-2 售后、结算、导购与消息**（21 个任务）。
   - 1B、S3、S4 不分批。
 - **粒度**：每个任务 0.5～2 人天、一个分支（`feature/T-xxx-英文短描述`）、一次代码评审；跨前后端的需求拆成后端任务和前端任务。前端任务依赖对应后端接口任务；后端未完成时前端可以先按 api.md 分册用 mock 开发，但**合入 develop 前须对接真实接口自测**。
 - **A-34 导购技术验证（T-046）** 归入 Sprint 1B，但在 Sprint 1A 期间与 1A 任务并行开展，不计入 1A 的验收范围；**只输出验证报告，代码不合入 develop**（用户 2026-12-03 确认），可复用部分在 T-047～T-054 按正式任务重写并评审。
-- **新增任务的编号**：评审后新增的任务按编号顺延（如 T-131、T-132），不插号、不复用；后补任务可以被编号更小的任务依赖（如 T-033 依赖 T-132），依赖图仍须无环；所属批次以「迭代」列为准。
+- **新增任务的编号**：评审后新增的任务按编号顺延（如 T-131～T-133），不插号、不复用；后补任务可以被编号更小的任务依赖（如 T-033 依赖 T-132），依赖图仍须无环；所属批次以「迭代」列为准。
 - **人力配置**（用户 2026-12-03 确认）：2 条后端开发线 + 1 条前端开发线；运维任务由运维工程师穿插完成。
 
 ### 0.2 通用完成定义（每个任务的 DoD 都隐含以下各项，任务详情只写补充项）
@@ -45,6 +46,8 @@
 - [ ] 后端：`.\mvnw.cmd spotless:check`、`.\mvnw.cmd verify`（含 ArchUnit、Testcontainers 集成测试、JaCoCo 阈值）通过；前端：`npm run lint`、`npm run format:check`、`npm run typecheck`、`npm run test` 通过
 - [ ] **每个提交都应通过上述检查命令**（V1.4，CR-T-005 建议 13；前后端都适用）：提交前运行，不只在分支顶端通过；修正放进对应主题的提交，或单独以 `style:` / `test:` 等提交并在提交信息中写明修正对象，不混入主题无关的提交（保证 `git bisect` 与逐提交评审可用）
 - [ ] **新增事件类型**（V1.6，coding-standards V1.8 7.3-2）：先经设计澄清登记到 database.md 5.19，并在同一任务内同步 `EventType`（及需要时 `EventAggregateType`）与新增迁移重建 `ck_sys_outbox_event_event_type`（不改已合入的迁移）；T-007 的事件类型目录守卫测试必须通过
+- [ ] **集成测试基类**（V1.7，architecture.md V1.9 6.6）：启动完整应用上下文的后端集成测试必须继承 `support/IntegrationTestBase`（截止扫描器不自动运行，需要时直接调用 `DeadlineScanner.scanAll()`）或 `support/DeadlineScanIntegrationTestBase`（扫描器自动运行），不得另写 `@SpringBootTest` 自建上下文（不启动 Spring 上下文、直接构造组件的集成测试不受此限）
+- [ ] **截止扫描任务**（V1.7，architecture.md V1.9 3.5、coding-standards V1.9 5-10 / 8.3-8；适用于承担 architecture 3.5 扫描任务的 T-034（退款补偿）、T-035（支付超时取消）、T-038（自动确认收货）、T-048（向量补偿）、T-052（导购回答超时清理）、T-076（售后自动同意 / 退货寄回超时 / 商家收货超时）、T-077（售后退款补偿）、T-080（转可结算）、T-091（售后截止前 12 小时提醒）、T-104（商家可能正忙）、T-112（监管连带取消补偿）、T-121（待支付 5 分钟提醒）、T-127（沙箱支付结果补查）等）：实现 `DeadlineJob.findDue(now, after, limit)`，按「截止列, id」升序键集续批并返回 `sort_at`（无合适时间列的只按 `id`，`sort_at` 为 `null`），任务不自行记忆游标；到期处理集成测试继承 `DeadlineScanIntegrationTestBase`，并覆盖「**同一截止时刻 101 条跨批不重不漏**」
 - [ ] 不新增未登记的依赖（新增须在开发说明写理由，coding-standards 第 10 节）；不提交密钥、`.env`、`application-local.yml`
 - [ ] 前端买家端页面在 360 / 375 / 430 / 1280 / 1920px 宽度下无横向滚动、无功能缺失（NFR-011）；后台页面 ≥ 1280px 正常
 - [ ] 代码评审无阻断 / 严重问题
@@ -68,16 +71,16 @@
 ## 1. 迭代计划
 | 迭代 | 目标 | 包含需求 | 任务数 | 估算（人天） | 计划版本 | 状态 |
 |---|---|---|---|---|---|---|
-| Sprint 1A | 交易链路 + 内容后台：买家验证码登录、后台登录、地址、首页 / 类目 / 详情、孤品发布与锁定、文化档案录入与审核、通用知识库维护、立即购买、模拟支付（含异常款项退回）、取消与超时、发货、确认收货、结算记录。验收 G-3、G-4 | REQ-001（验证码登录）、002、003、004、005（含 AC9，CHG-004）、008、010（孤品）、011、012（差异高亮除外）、013、026、028、029（含 CHG-002 取消原因）、030、031、033（AC1、2、5，AC5 为 CHG-004）、036 | 47（1A-1：32；1A-2：15） | 77.5（后端 47.55、前端 27.85、运维 2.1；含后补的 T-131 1.9 人天、T-132 0.3 人天；T-006 的运维小修计入后端） | v0.1.0（内部集成版） | 未开始 |
+| Sprint 1A | 交易链路 + 内容后台：买家验证码登录、后台登录、地址、首页 / 类目 / 详情、孤品发布与锁定、文化档案录入与审核、通用知识库维护、立即购买、模拟支付（含异常款项退回）、取消与超时、发货、确认收货、结算记录。验收 G-3、G-4 | REQ-001（验证码登录）、002、003、004、005（含 AC9，CHG-004）、008、010（孤品）、011、012（差异高亮除外）、013、026、028、029（含 CHG-002 取消原因）、030、031、033（AC1、2、5，AC5 为 CHG-004）、036 | 48（1A-1：33；1A-2：15） | 77.95（后端 48、前端 27.85、运维 2.1；含后补的 T-131 1.9 人天、T-132 0.3 人天、T-133 0.2 人天；T-006 的运维小修计入后端） | v0.1.0（内部集成版） | 未开始 |
 | Sprint 1B | AI 导购 + 物流：知识库可见性与检索、导购会话与上下文（含 API-144 游客会话归入，GQ-01 提前）、商品咨询、文化讲解（含评测集）、能力边界、模拟物流轨迹。验收 G-1（16 步演示）、G-2、G-5 (1) | REQ-014、016、017（商品对比除外；含 AC12，CHG-004）、018、021、032 | 15 | 24.2（后端 18.7、前端 4.5、运维 1；含 1A 期间并行的 T-046 2 人天） | v0.2.0（G-1 演示版） | 未开始 |
 | Sprint 2 | 交易与导购补全：标准品多规格、搜索、购物车与拆单、合并支付、售后与退款（含 CHG-002 售后原因矩阵）、结算流转与执行、导购推荐（含 REQ-019-AC6 新判定）与订单查询、站内消息；后移项：密码登录、档案差异高亮、导购历史对话、商品对比 | REQ-001（密码）、006、009、010（标准品）、012-AC3、014-AC9、016-AC4、017-AC7、019（含 AC7，CHG-004）、020、025（含 AC5、AC6，CHG-004）、027、031-AC3 / AC6、033-AC3 / AC4、034、035、037、043（AC1～3、AC8，AC8 为 CHG-004） | 34（2-1：13；2-2：21） | 55.05（后端 33.8、前端 21.25） | v0.3.0 | 未开始 |
 | Sprint 3 | 商家生态：入驻申请与审核、店铺信息与店铺主页、在线客服与留言、导购转人工、佣金与参数配置。验收 G-6 | REQ-007（AC2 随 S4 验收）、022、024、038（含 AC5，CHG-004）、039、040、041 | 16 | 24.5（后端 12、前端 12.5） | v0.4.0 | 未开始 |
 | Sprint 4 | 多端与运营：平台监管（含 CHG-003 监管类商家消息）、Windows 客户端与桌面通知、导购反馈抽检、文化知识浏览页、支付宝沙箱 | REQ-015、023、042、043（AC4～7）、044、045、046 | 20 | 28.5（后端 14.5、前端 13、运维 1） | v1.0.0（首期发布） | 未开始 |
-| **合计** | | 46 条 REQ（REQ-044-AC5 已废弃） | **132** | **209.75** | | |
+| **合计** | | 46 条 REQ（REQ-044-AC5 已废弃） | **133** | **210.2** | | |
 
 说明：
 - 估算为单人开发人天（含单元 / 集成测试与自测），不含测试工程师的用例与执行、项目经理组织的评审。
-- Sprint 1A 是整个首期最重的迭代（后端约 47.55 人天）：它承载了全部横切框架（T-001～T-010、T-131、T-132）和最复杂的资金链路（支付结果统一处理、异常款项退回）。**用户 2026-12-03 确认 1A 不压缩（原 71.5 人天范围保持不变；T-131 为测试工具缺口后补，原 1.5 人天、现 1.9 人天；V1.1 起 CHG-004 与 PRE-10 合计 +0.7 人天；V1.2 设计澄清 +1.2 人天；V1.3（CR-T-004）+0.75 人天；V1.4（CR-T-005 / 设计澄清 T-005 开发）前端 +0.75 人天；V1.5（设计澄清 CR-T-006）后端 +0.45 人天；V1.6（设计澄清 CR-T-007）后端 +0.4 人天）**。按确认的人力，两条后端线并行（「账号 / 内容」线与「交易 / 支付」线，1A-1 后半段即可分叉），前端一条线全程跟进，详见第 3 节关键路径。
+- Sprint 1A 是整个首期最重的迭代（后端约 48 人天）：它承载了全部横切框架（T-001～T-010、T-131～T-133）和最复杂的资金链路（支付结果统一处理、异常款项退回）。**用户 2026-12-03 确认 1A 不压缩（原 71.5 人天范围保持不变；T-131 为测试工具缺口后补，原 1.5 人天、现 1.9 人天；V1.1 起 CHG-004 与 PRE-10 合计 +0.7 人天；V1.2 设计澄清 +1.2 人天；V1.3（CR-T-004）+0.75 人天；V1.4（CR-T-005 / 设计澄清 T-005 开发）前端 +0.75 人天；V1.5（设计澄清 CR-T-006）后端 +0.45 人天；V1.6（设计澄清 CR-T-007）后端 +0.4 人天；V1.7（设计澄清 CR-T-008、CR-T-007 遗留）后端 +0.45 人天）**。按确认的人力，两条后端线并行（「账号 / 内容」线与「交易 / 支付」线，1A-1 后半段即可分叉），前端一条线全程跟进，详见第 3 节关键路径。
 - 计划版本号已由用户 2026-12-03 确认。
 - V1.1（CHG-004、PRE-10）估算变化：1A +0.95（T-003 +0.1、T-038 +0.5、T-042 +0.1、T-131 +0.25）；1B +0.7（T-053 +0.25、T-054 +0.35、T-055 +0.1）；S2 +1.05（T-069 +0.3、T-072 +0.25、T-088 +0.5）；S3 0；S4 +0.5（T-127）。T-054（2.35）、T-088（2.5）、T-127（2.5）、T-003 / T-042（2.1）略超单任务 2 人天的粒度上限：1A 的两个按原任务执行；T-054、T-088、T-127 在「规划下一迭代」细化时评估是否拆分（R-17）。
 - V1.2（设计澄清 CR-T-001 / CR-T-002 / CR-T-003、RISK-07）估算变化：全部在 1A，+1.2（T-004 +0.5、T-006 +0.2、T-010 +0.1、T-011 +0.2、T-012 +0.1、T-131 +0.1）；1B / S2 / S3 / S4 不变（T-055 删除兜底、T-077 / T-038 只是承担方统一，工作量不变）。T-006、T-011（2.2）略超粒度上限，按原任务执行（R-17）；1A 关键路径 26 → 27 人天（T-004、T-006、T-011、T-012 均在瓶颈前段）。
@@ -85,6 +88,7 @@
 - V1.4（代码评审 CR-T-005 与设计澄清 T-005 开发）估算变化：全部在 1A 前端，+0.75（T-025 1 → 2：新建 `packages/admin-ui` 工作区包、从 merchant 抽出后台布局与页面不存在页、按码点计数的字数限制输入组件及测试；T-028 1 → 0.75：直接引用 admin-ui）；其余任务只补实现要点 / DoD，估算不变。T-028 依赖补 T-025 后，T-025 → T-028 → T-030 链为 16.25 人天，远短于 1A 关键路径 27.75，各迭代关键路径不变（脚本重算）。**注意**：1A 前端合计 27.85 人天已略超 1A 关键路径（27.75），前端单线成为资源瓶颈，见 R-18。
 - V1.5（代码评审 CR-T-006 遗留与设计澄清 CR-T-006）估算变化：全部在 1A 后端，+0.45（新增 T-132 0.3：幂等占位 60 秒 / 首次结果 10 分钟与写结果失败处理、Redis 订阅先探测后登记与监听容器指数退避、建议 16～18；T-007 1.5 → 1.6：RabbitMQ 连接恢复退避与日志口径；T-131 1.85 → 1.9：test-support 请求豁免通用 IP 限流）。T-132 只依赖 T-006（已合入），最早第 6.7 人天开工、第 7 人天完成，距 T-033 最早开工（第 17.25 人天）余量约 10 人天；T-007 → T-009 链（3.6）短于 T-006 → T-009（6.7）；T-131 无后继。各迭代关键路径与累计不变（脚本重算）。
 - V1.6（代码评审 CR-T-007 第 1 轮与设计澄清 CR-T-007）估算变化：全部在 1A 后端，+0.4（T-007 1.6 → 2.0：outbox 健康指标捕获异常、事件类型 CHECK 新迁移与目录守卫集成测试、RabbitMQ / Redis 自定义健康指标与故障状态共用及「到期尝试只占用一次」、全部 logger 的日志断言与 `/actuator/health` 断言、CR 问题 3 / 4）；其余任务只补 DoD / 说明。T-007 仍在 2 人天粒度上限内；T-001 → T-007 = 4 人天，早于 T-006 完成（6.7），T-009 开工不受影响，余量 2.7 人天；各迭代关键路径与累计不变（脚本重算）。
+- V1.7（代码评审 CR-T-008 第 1 轮与设计澄清 CR-T-008、CR-T-007 遗留）估算变化：全部在 1A 后端，+0.45（T-008 1 → 1.25：自动运行开关与两个测试基类、tick 捕获 `Throwable`、`LOG_PATTERN`、批次日志级别、键集续批契约改造与测试；新增 T-133 0.2：Lettuce 重连退避）。T-008 → T-031 / T-035 / T-038 / T-048：T-001 → T-008 = 3.25 人天，远早于 T-031 最早开工（第 15.25 人天），余量约 12 人天；T-133 依赖 T-006，第 6.9 人天完成、无后继。各迭代关键路径与累计不变（脚本重算）。
 - 验收迭代调整（用户 2026-12-03 确认，测试工程师提出）：**REQ-007-AC2**（冻结店铺的主页显示「店铺暂停营业」）依赖 S4 的店铺冻结，随 S4 验收；**REQ-017-AC9**（标准品问「支持七天无理由吗」）依赖 S2 的标准品，随 S2 验收；**REQ-014-AC7**（店铺简介中的虚构说法不被复述）所需的店铺简介在 S3 前无法通过页面编辑，由 T-055 在 test 环境预置数据，仍随 1B 验收。
 
 ---
@@ -101,7 +105,7 @@
 | T-005 | 前端 shared：类型、枚举中文名、错误码映射与格式化 | 1A-1 | 前端 | 横切（NFR-008、NFR-015、NFR-017、NFR-018） | packages/shared；API-395；api.md 2.5 `ErrorDataMap`；api.md V1.7 1.4 / 1.8（设计澄清 T-005 开发）；删除 Vite `/ws` 代理（设计澄清 V1.2） | T-002 | 1.5 | 已完成 | feature/T-005-frontend-shared | [CR-T-005](../05-dev/reviews/CR-T-005.md) |
 | T-006 | common 基础件：编号、金额、脱敏、码点、Redis 封装与降级、幂等键 | 1A-1 | 后端（含运维小修） | NFR-008、NFR-013、NFR-015、NFR-017；api.md 1.14（通用 IP 限流 42901，PRE-10）；RISK-09 ① | common/id、money、mask、text、redis；api.md 1.8；通用 IP 限流（600 次 / 分）、`ClientIpResolver`；`RequestIdFilter` 沿用 `X-Request-Id`、Redis 键前缀（architecture 3.9.4）；deploy/nginx `X-Request-Id` 与访问日志 `request_id`（architecture 6.3，设计澄清 V1.2） | T-004 | 2.2 | 已完成 | feature/T-006-common-foundation | [CR-T-006](../05-dev/reviews/CR-T-006.md) |
 | T-007 | 事务外发表、RabbitMQ 拓扑与投递器 | 1A-1 | 后端 | NFR-013（ADR-015） | sys_outbox_event；common/event；RabbitMQ 连接恢复退避与日志口径（architecture.md V1.7 6.3，设计澄清 CR-T-006）；事件类型 CHECK 修复迁移、Redis / RabbitMQ / outbox 健康指标（database.md V1.5 4.51、architecture.md V1.8 6.3，设计澄清 CR-T-007） | T-001 | 2 | 已完成 | feature/T-007-outbox-rabbitmq | [CR-T-007](../05-dev/reviews/CR-T-007.md) |
-| T-008 | 截止时刻扫描器框架与可推进时钟 | 1A-1 | 后端 | NFR-018 | scheduler；support/MutableClock | T-001 | 1 | 开发中 | feature/T-008-deadline-scanner-clock | |
+| T-008 | 截止时刻扫描器框架与可推进时钟 | 1A-1 | 后端 | NFR-018 | scheduler；support/MutableClock；键集续批与自动运行开关 `inkstone.scheduler.deadline-scan.auto-startup`、`IntegrationTestBase` / `DeadlineScanIntegrationTestBase`、`LOG_PATTERN`（architecture.md V1.9 3.5 / 6.3 / 6.6，设计澄清 CR-T-008） | T-001 | 1.25 | 开发中 | feature/T-008-deadline-scanner-clock | |
 | T-009 | system 基础：业务参数、操作日志、公共字典与测试辅助 | 1A-1 | 后端 | NFR-014；REQ-038（只读部分） | sys_param、sys_operation_log；API-395、API-397、API-398 | T-006、T-007 | 1.5 | 待开发 | | |
 | T-010 | 文件上传与下载（本地存储端口） | 1A-1 | 后端 | REQ-008、REQ-011、REQ-013（上传） | sys_file；API-393、API-394；StoragePort；`inkstone.storage.root` ← `INKSTONE_FILE_ROOT`、dev 输出 `/files/pub/**`（architecture 3.4，设计澄清 V1.2） | T-009 | 1.6 | 待开发 | | |
 | T-011 | 买家验证码登录与会话 | 1A-1 | 后端 | REQ-001（AC1～3、5、6、8）、NFR-006 | acc_buyer、acc_session、acc_sms_code、acc_login_guard；API-001、002、006、007、008；SmsPort；`Origin` 校验（买家端，architecture 6.1 / api.md 1.3，设计澄清 V1.2） | T-006、T-009 | 2.2 | 待开发 | | |
@@ -226,6 +230,7 @@
 | T-130 | 客户端安装包发布与沙箱密钥挂载 | 4 | 运维 | REQ-044（下载）、REQ-046（规则 7） | Nginx /downloads/、密钥挂载、固定子域名评估（Q-12） | T-118、T-127、T-003 | 1 | 待开发 | | |
 | T-131 | 测试辅助扩展（测试工具缺口，PRE-10） | 1A-1 | 后端 | 横切（NFR-013、NFR-018；REQ-001 异常与边界、REQ-002-AC3、定时 / 绝对时刻 / 保留期类 AC、REQ-014-AC7 的可测性） | API-404 可推进时钟、API-397 `clock_at`（下限 `CLOCK_AT_MIN`）、第 3a 步回填 `sys_file` 摘要与夹具机制、API-405 模拟短信开关、API-406 通用限流临时调整、请求头 `X-Test-Client-IP`（system.md V1.3 第 7 节）；带有效令牌的 `/api/v1/test-support/**` 请求豁免通用 IP 限流（`GeneralIpRateLimitFilter` 复用 `ClientIpResolver` 令牌判定，api.md V1.8 1.14，设计澄清 CR-T-006） | T-008、T-009、T-012、T-006、T-011、T-010 | 1.9 | 待开发 |  |  |
 | T-132 | common 基础件后续修复：幂等有效期拆分与 Redis 订阅恢复日志（CR-T-006 遗留） | 1A-1 | 后端 | 横切（NFR-013；api.md 1.8 幂等，供 API-148 / 231 / 237 / 271 / 303） | common/redis（`IdempotencyStore`、`IdempotentExecutor`、`RedisPushBroadcaster`）、common/id（`BizNoGenerator`）；api.md V1.8 1.8、architecture.md V1.7 3.9.4 / 6.3 / 13.14、coding-standards.md V1.7 6-1 / 7.2；CR-T-006 建议 6、问题 15、建议 16～18 | T-006 | 0.3 | 已完成 | feature/T-132-common-followups | [CR-T-132](../05-dev/reviews/CR-T-132.md) |
+| T-133 | Lettuce 客户端重连退避（CR-T-007 遗留） | 1A-1 | 后端 | 横切（NFR-013） | common/redis 配置（`ClientResourcesBuilderCustomizer`、`reconnectDelay`）；architecture.md V1.9 3.9.4 / 6.3、coding-standards.md V1.9 7.2-8；CR-T-007 第 2 轮上报 ① | T-006 | 0.2 | 待开发 |  |  |
 
 ---
 
@@ -270,6 +275,7 @@ flowchart LR
         T030[T-030 知识条目页]
         T131[T-131 测试辅助扩展]
         T132[T-132 common 后续修复]
+        T133[T-133 Lettuce 重连退避]
     end
     subgraph S1A2["Sprint 1A-2 交易链路"]
         T031[T-031 确认/提交订单]
@@ -363,6 +369,7 @@ flowchart LR
     T012 --> T131
     T010 --> T131
     T006 --> T132
+    T006 --> T133
     T132 --> T033 & T036
     class T001,T004,T006,T009,T011,T012,T014,T015,T031,T033,T034,T037,T038,T039,T044 crit;
 ```
@@ -710,10 +717,20 @@ flowchart LR
   - 调度每 5 秒依次运行已注册任务；每个任务**无锁**取「截止时刻 ≤ now」的 ID（每批 ≤ 100）→ **逐条独立短事务**按全局加锁顺序加锁，被处理对象 `FOR UPDATE SKIP LOCKED` 复核状态与截止时刻 → 条件更新落库（TL-A02）；需要外部调用的任务提供「事务外调用 + 短事务复核」模板。
   - 时间一律取注入的 `Clock`；`support/MutableClock` 供测试推进时间；单个任务异常不影响其他任务；INFO 记录批次结果。
   - 用一个测试用的示例任务验证框架（真实任务在各业务任务中注册）。
-- **涉及模块 / 文件**：`scheduler/`、`common/time`、`test/.../support/MutableClock`。
+  - **V1.7 返工（代码评审 CR-T-008 第 1 轮与设计澄清 CR-T-008，architecture.md V1.9 13.16）**：
+    - **自动运行开关**（问题 1，architecture.md V1.9 3.5 / 6.5 / 6.6）：技术配置 `inkstone.scheduler.deadline-scan.auto-startup`（缺省 `true`，经 `SmartLifecycle.isAutoStartup()` 只控制 5 秒周期线程；`DeadlineScanner.scanAll()` 与 API-404 `run_jobs = DEADLINE_SCAN` 不受影响）；**不写入任何 `application*.yml`、不设环境变量**；`support/IntegrationTestBase` 设为 `false`（与已有 `@SpringBootTest(properties)` 合并），`support/DeadlineScanIntegrationTestBase` 以 `@TestPropertySource` 设回 `true`。
+    - **tick 捕获 `Throwable`**：周期执行体捕获 `Throwable`（单个任务异常不影响其他任务，且调度线程不会因 `Error` 静默终止后续周期），记录后继续下一周期。
+    - **键集续批**（问题 6，coding-standards V1.9 5-10、database.md V1.6 4.52）：`DeadlineJob` 契约改为 `List<DueItem> findDue(LocalDateTime now, DueItem after, int limit)`（`DueItem(long id, LocalDateTime sortAt)`，`after == null` 为第一批），取 ID 统一 `ORDER BY 截止列, id`，续批条件写展开的 `OR` 形式（不写行构造器）；由 `DeadlineScanner` 传入上一批末行，不论上一批是否有落库；单个任务一次运行在**某批不足 100 条**或**满 20 批**时结束；同一 ID 一次运行只调用一次 `process`；示例任务与模板同步改造。
+    - **日志**（问题 4、7，architecture.md V1.9 6.3、coding-standards V1.9 4.2）：`logback-spring.xml` 的 `LOG_PATTERN` 按 6.3「日志行格式」输出 5 个固定 MDC 字段 `[request_id] [client] [account_id] [job] [event_id]`，缺失显示 `-`（`event_id` 本任务先输出占位，值由首个消费任务设置）；扫描时设置 MDC `job=<任务名>` 并在 `finally` 移除；批次结果日志在 `job` 仍设置时记录，**本次有落库才记 INFO，只有跳过 / 失败记 DEBUG**。
+    - **模板基类 Javadoc**：`DeadlineScanIntegrationTestBase` 写明用途、开关口径、`findDue` 键集实现要求与「同一截止时刻 101 条跨批」用例写法，供业务任务复用。
+- **涉及模块 / 文件**：`scheduler/`、`common/time`、`test/.../support/MutableClock`；`logback-spring.xml`（V1.7）；`test/.../support/IntegrationTestBase`、`DeadlineScanIntegrationTestBase`（V1.7）。
 - **完成定义（DoD）补充**：
   - [ ] 两个扫描器实例并发处理同一批数据，每条只被处理一次（集成测试）
   - [ ] 推进时钟到截止时刻后 ≤ 30 秒内（框架 5 秒周期）完成处理的测试模板，供业务任务复用（8.3-8）
+  - [ ] **开关**（V1.7）：普通集成测试上下文（`IntegrationTestBase`）中 `DeadlineScanner.isRunning() == false` 且 `scanAll()` 可用；`DeadlineScanIntegrationTestBase` 上下文中 `isRunning() == true`；`application*.yml` 中没有该属性
+  - [ ] **tick 健壮性**（V1.7）：任务抛出 `Error`（替身）后下一周期仍运行，其他任务照常处理（单元测试）
+  - [ ] **键集续批**（V1.7，coding-standards V1.9 8.3-8）：队首 ≥ 100 条持续失败（或 `SKIPPED`）时，其后的到期条目在**同一次** `scanAll()` 中被处理；续批传入的 `after` 等于上一批末行；某批不足 100 条即结束、满 20 批即结束；**同一 ID 一次运行只调用一次 `process`**（单元测试）；示例任务「同一截止时刻 101 条跨批不重不漏」集成测试
+  - [ ] **日志**（V1.7）：日志行含 5 个 MDC 字段且缺失为 `-`（扫描线程形如 `[-] [-] [-] [任务名] [-]`）；只有跳过 / 失败的批次不记 INFO，有落库的批次 INFO 行带 `job`（日志捕获断言）
 
 ### T-009 system 基础：业务参数、操作日志、公共字典与测试辅助
 - **目标**：提供业务参数读取、关键操作留痕、公共字典与测试环境辅助接口。
@@ -1019,6 +1036,23 @@ flowchart LR
   - [ ] `close()` 后 `subscribe` 不抛异常（单元测试）；`isOnIndex` 补「冲突值中含索引名」用例
   - [ ] `RedisPushBroadcaster`、`IdempotentExecutor` 的 Javadoc 与 architecture.md V1.7 3.9.4、api.md V1.8 1.8 口径一致
 
+### T-133 Lettuce 客户端重连退避（CR-T-007 遗留）
+- **目标**：Redis 长时间不可用时，把 Lettuce `ConnectionWatchdog` 的重连日志频率压到每分钟至多 1 次（第三方登记例外，architecture.md V1.9 6.3），与 Redis 监听容器（T-132）、RabbitMQ（T-007）同一口径。项目经理调度决定另立小任务（2026-12-09，编号顺延）。
+- **关联**：需求 横切（NFR-013）/ 设计 architecture.md V1.9 3.9.4（Lettuce 客户端重连退避及其代价）、6.3、13.16；coding-standards.md V1.9 7.2-5、7.2-8 / 评审 CR-T-007 第 2 轮上报 ① / 表 — / 页面 —
+- **排期要求**：只依赖 T-006，无后继依赖；**建议 Sprint 1A 演示前合入**（演示 / 测试环境 Redis 故障时日志可读）。
+- **实现要点**：
+  - 在 `common/redis` 的配置类中声明 `ClientResourcesBuilderCustomizer`，把 `reconnectDelay` 设为指数退避 **5、10、20、40、60、60… 秒（上限 60 秒，永不停止）**；`Delay.exponential` 无法精确得到该序列时写自定义 `Delay`。
+  - 不自建 `ClientResources` 或连接工厂；`ClientOptions.autoReconnect` 保持 `true`。
+  - **禁止**调低 `io.lettuce.core` 相关 logger 级别或用过滤器丢弃其日志。
+  - 代价按设计接受：Redis 恢复后最长约 60 秒才重连，切回降级最多晚约 1 分钟；`RedisDownIT` / `PushRecoveryIT` 等恢复等待时间按需放宽（开发说明写明对 `verify` 耗时的影响）。
+  - 不新增 `inkstone.*` 配置属性（退避参数用常量）。
+- **涉及模块 / 文件**：`common/redis`（配置类）；`RedisDownIT` 及新增单元测试。
+- **完成定义（DoD）补充**：
+  - [ ] `Delay` 序列单元测试：前 6 次为 5、10、20、40、60、60 秒，第 100 次仍为 60 秒（永不停止）
+  - [ ] 测试或代码评审确认生效的 `ClientResources` 来自 Boot 自动配置并应用了该定制器（不是自建实例）
+  - [ ] **收紧 `RedisDownIT` 日志断言**：`ConnectionWatchdog` WARN 条数 ≤ ⌈停机秒数 / 60⌉ + 4；T-006 / T-132 / T-007 已有的降级、恢复、健康检查与日志断言全部通过（含 `PushRecoveryIT`）
+  - [ ] 未调低 `io.lettuce.core` 日志级别、未增加日志过滤（代码评审检查）
+
 ### 4.2 Sprint 1A-2 交易链路
 
 ### T-031 确认订单与提交订单（立即购买）
@@ -1066,6 +1100,7 @@ flowchart LR
 - **涉及模块 / 文件**：`payment/`（含 consumer）、`scheduler` 注册。
 - **完成定义（DoD）补充**：
   - [ ] coding-standards 8.3-9 全部支付通知场景；重复投递 `refund.requested` 只调用一次通道（8.3-12）
+  - [ ] **退款补偿扫描**按截止扫描任务口径（V1.7，0.2 通用 DoD）：键集 `findDue`（无合适时间列时只按 `id`）、继承 `DeadlineScanIntegrationTestBase`、101 条跨批不重不漏集成测试
   - [ ] **首个消费任务要求**（V1.6，architecture.md V1.8 3.9.3、coding-standards V1.8 7.3-5 / 7.3-9；本任务预计是 T-034 / T-048 / T-091 中最先开工者，若不是则由先开工者承接、本任务复用）：`application.yml` 显式写 `spring.rabbitmq.listener.simple.acknowledge-mode: auto`；集成测试「监听方法抛异常 → 重投 → 超过 `delivery-limit` 进入对应 `.dlq`」；消费者用 `@RabbitListener` + Boot 自动配置的 `simple` 工厂，事务在监听方法内提交，不开容器事务 / 内存重试、不设 `default-requeue-rejected=false`，可预期的「已处理」正常返回
 
 ### T-035 买家取消与支付超时自动取消（含 CHG-002 取消原因）
@@ -1080,6 +1115,7 @@ flowchart LR
 - **完成定义（DoD）补充**：
   - [ ] **8.3-6**：四种非法原因都返回 18001，且 `verifyNoInteractions(支付通道端口)`、库存不变、订单仍待支付
   - [ ] **8.3-8**：截止前 1 秒取消有效、截止当刻起按到期；**超时取消与支付通知并发**结果只能是「已支付」或「已取消 + 异常款项退回」，无死锁（`@Tag("concurrency")`）
+  - [ ] **支付超时扫描**按截止扫描任务口径（V1.7，0.2 通用 DoD）：`findDue` 按 `pay_deadline, id` 键集续批、继承 `DeadlineScanIntegrationTestBase`、同一 `pay_deadline` 101 条跨批不重不漏集成测试
 
 ### T-036 退款异常（运营）：列表、详情与重新发起
 - **目标**：运营查看退回失败的异常款项并重新发起原路退回。
@@ -1116,6 +1152,7 @@ flowchart LR
   - [ ] **4 个并发 / 截止集成测试**（`@Tag("concurrency")`，时间取注入的 `Clock`，CHG-004 4.3）：① 截止前 1 秒手动确认 → `BUYER_CONFIRMED`；② 截止时刻手动确认 → `AUTO_CONFIRMED`；③ 扫描先完成后手动确认 → 18413 + `data.complete_method = AUTO_CONFIRMED`；④ 手动与扫描并发 → 只完成一次、结算记录 1 条（与 T-039 唯一约束配合）
   - [ ] 截止后由买家触发时只发 `order.auto_confirmed`、不发 `order.confirmed` 的事件断言
   - [ ] ArchUnit：fulfillment → trade 依赖方向正确，trade 不调用 fulfillment
+  - [ ] **自动确认扫描**按截止扫描任务口径（V1.7，0.2 通用 DoD）：`findDue` 按 `auto_confirm_at, id` 键集续批（排除已暂停）、继承 `DeadlineScanIntegrationTestBase`、同一 `auto_confirm_at` 101 条跨批不重不漏集成测试
 
 ### T-039 结算记录生成与运营结算台账
 - **目标**：订单完成时生成结算记录，运营查看台账与汇总。
@@ -1384,6 +1421,9 @@ flowchart LR
 | 设计澄清（CR-T-007，2026-12-08） | `ck_sys_outbox_event_event_type` 补 2 个事件类型（新迁移重建）与事件类型目录守卫集成测试（database.md V1.5 4.51、coding-standards V1.8 7.3-2 / 8.3-12） | T-007（返工）；T-111、T-112 发布这两个事件前已合入；新增事件类型的任务按 0.2 通用 DoD | 1A / S4 |
 | 同上 | 健康检查纳入日志口径：Redis / RabbitMQ 自定义健康指标共用 `RedisFailover` / `RabbitConnectionRecovery` 状态与退避、到期尝试只占用一次、任何健康指标不抛异常；健康详情组件与键名登记（architecture.md V1.8 6.3、coding-standards V1.8 4.2 / 8.3-13） | T-007（返工，含 Redis 部分，项目经理选项 A） | 1A |
 | 同上 | 消费确认为容器 `AUTO` 确认（4 条约束）、监听容器工厂与定制器唯一口径（architecture.md V1.8 3.9.3、coding-standards V1.8 7.3-5 / 7.3-9） | T-007（定制器上下文测试）；首个消费任务 T-034（或先开工的 T-048 / T-091）显式配置并补死信集成测试，其余复用 | 1A / 1B / S2 |
+| 设计澄清（CR-T-008、CR-T-007 遗留，2026-12-09） | 截止扫描键集续批（`findDue(now, after, limit)`、`ORDER BY 截止列, id`、取不满或 20 批结束）、自动运行开关与两个集成测试基类、批次日志级别、日志行 5 个 MDC 字段（architecture.md V1.9 3.5 / 6.3 / 6.5 / 6.6、coding-standards V1.9 4.2 / 5-10 / 8.3-8） | T-008（返工）；承担 3.5 扫描任务的各任务按 0.2 通用 DoD（1A：T-034、T-035、T-038） | 1A～S4 |
+| 同上 | Lettuce 客户端重连退避 5→60 秒、不调低 `io.lettuce.core` 日志级别（architecture.md V1.9 3.9.4、coding-standards V1.9 7.2-8） | T-133（项目经理决定另立） | 1A |
+| 同上 | 「同一故障 1 条 WARN」按具备独立恢复逻辑的组件计数（7.2-5）；outbox 取批事务固定 READ COMMITTED（5-15，禁止回退）；健康 JSON 键顺序不保证；API-404 `run_jobs` 说明按键集口径 | 代码不改（T-007 已落地）；评审按此口径检查；T-131 实现 API-404 时按 system.md V1.6 | 1A |
 
 ### 6.3 非功能需求
 | NFR | 任务（实现 / 框架） | 验证方式 |
@@ -1400,12 +1440,12 @@ flowchart LR
 | NFR-010 外部能力可替换 | T-033（支付端口）、T-047（模型）、T-056（物流）、T-011（短信）、T-010（存储）、T-127（沙箱） | REQ-046-AC6 回归 |
 | NFR-011 浏览器与响应式 | T-003、各前端任务（0.2 通用 DoD） | 测试工程师设备模拟验收；电脑浏览器只在 Windows 11 上验收（Windows 10 不验收，R-15） |
 | NFR-012 PC 客户端 | T-118 | 只在 Windows 11 验收，Windows 10 不验收（用户 2026-12-03 决定，风险 R-15） |
-| NFR-013 外部依赖降级 | T-006、T-007、T-132、T-055 及各适配器任务 | 8.3-4、8.3-12、8.3-13 |
+| NFR-013 外部依赖降级 | T-006、T-007、T-132、T-133、T-055 及各适配器任务 | 8.3-4、8.3-12、8.3-13 |
 | NFR-014 备份与留痕 | T-009、T-060、T-094、T-111、T-112 | 备份恢复演练 |
 | NFR-015 金额精度 | T-004、T-005、T-006、T-039、T-080 | 8.3-10 |
 | NFR-016 下单路径 | T-041 | G-4 |
 | NFR-017 汉字支持 | T-005、T-006、T-021、T-025、T-067 | 扩展区汉字用例 |
-| NFR-018 时间基准与定时 | T-001（Clock）、T-005、T-008 及各扫描任务 | 8.3-8 |
+| NFR-018 时间基准与定时 | T-001（Clock）、T-005、T-008（键集续批，V1.7）及各扫描任务 | 8.3-8（含同一截止时刻 101 条跨批） |
 | NFR-019 模型合规 | PRE-01（备案证明）、T-047 | 文档证明 |
 | NFR-020 调用预算 | T-047、T-055 | REQ-021-AC12 |
 
@@ -1416,7 +1456,7 @@ flowchart LR
 ### 7.1 风险
 | # | 风险 | 影响 | 应对 |
 |---|---|---|---|
-| R-1 | **Sprint 1A 规模大**（47 个任务、77.5 人天，后端 47.55、前端 27.85；用户确认不压缩；V1.2 设计澄清 +1.2；V1.3 CR-T-004 +0.75；V1.4 CR-T-005 前端 +0.75；V1.5 设计澄清 CR-T-006 后端 +0.45；V1.6 设计澄清 CR-T-007 后端 +0.4）：PRD 把交易链路、内容后台和全部横切框架都放在 1A | 高：1A 周期长，1B 的 G-1 演示随之后延 | 1A 内分两批；T-012 后两条后端线并行；前端 mock 先行；T-046 / T-047 在 1A 期间并行；每批结束由项目经理复核进度 |
+| R-1 | **Sprint 1A 规模大**（48 个任务、77.95 人天，后端 48、前端 27.85；用户确认不压缩；V1.2 设计澄清 +1.2；V1.3 CR-T-004 +0.75；V1.4 CR-T-005 前端 +0.75；V1.5 设计澄清 CR-T-006 后端 +0.45；V1.6 设计澄清 CR-T-007 后端 +0.4；V1.7 设计澄清 CR-T-008、CR-T-007 遗留后端 +0.45）：PRD 把交易链路、内容后台和全部横切框架都放在 1A | 高：1A 周期长，1B 的 G-1 演示随之后延 | 1A 内分两批；T-012 后两条后端线并行；前端 mock 先行；T-046 / T-047 在 1A 期间并行；每批结束由项目经理复核进度 |
 | R-2 | **T-001 处于 2 人天上限**，且是全项目串行瓶颈的起点 | 中：超期直接推迟所有任务 | 已拆出 T-003（部署）、T-004（DTO / 字典 / 错误码）、T-013（行政区划）、T-012（bootstrap 密码）；只引入 T-001 用到的依赖 |
 | R-3 | schema.sql / seed.sql 尚未在 MySQL 8.4 上执行过 | 中：DDL 或 CHECK 问题阻塞 T-001 | T-001 首日实测；发现问题走设计澄清由架构师修订，不在开发任务中改表 |
 | R-4 | Spring Boot 4.1、mybatis-plus Boot 4 starter、Testcontainers 2.x 兼容性 | 中 | T-001 先跑通最小集成测试；遇到不兼容按 coding-standards 第 10 节走设计澄清，不在业务任务中顺带升级 |
