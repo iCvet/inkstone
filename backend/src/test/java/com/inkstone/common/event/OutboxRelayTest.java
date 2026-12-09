@@ -20,6 +20,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.inkstone.common.config.RabbitConnectionRecovery;
+import com.inkstone.common.config.RabbitConnectionRecovery.Access;
 import java.net.ConnectException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -31,7 +32,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.AmqpConnectException;
 import org.springframework.amqp.core.Message;
@@ -64,7 +64,7 @@ class OutboxRelayTest {
     void setUp() {
         logs.start();
         logger.addAppender(logs);
-        when(recovery.attemptAllowed()).thenReturn(true);
+        when(recovery.tryAcquireAttempt()).thenReturn(Access.AVAILABLE);
     }
 
     @AfterEach
@@ -167,16 +167,63 @@ class OutboxRelayTest {
         verify(store).markFailed(nacked, "publish nacked: internal error");
         verify(store).markFailed(returned, "publish returned: 312 NO_ROUTE");
         verify(recovery).succeeded();
+        verify(recovery, never()).failed(any());
+        assertThat(logs.list).filteredOn(e -> e.getLevel() == Level.WARN).hasSize(2);
     }
 
     @Test
-    @DisplayName("整批都未确认（如确认超时、nack）：按不可用处理，交给连接恢复退避")
-    void allUnconfirmedCountsAsFailure() {
-        OutboxEvent nacked = event(1, "order.paid", "{}");
-        when(store.lease()).thenReturn(List.of(nacked));
+    @DisplayName("CR-T-007 问题 3 连接正常而整批未确认（nack / 被退回）：不进入连接退避、不记 unavailable / recovered，事件按自身退避；"
+            + "同一事件类型与原因只首次 WARN，该类型再有事件确认后重新计")
+    void wholeBatchUnconfirmedDoesNotEnterConnectionBackoff() {
+        OutboxEvent first = event(1, "order.paid", "{}");
+        OutboxEvent second = event(2, "order.paid", "{}");
+        OutboxEvent third = event(3, "order.paid", "{}");
+        OutboxEvent fourth = event(4, "order.paid", "{}");
+        when(store.lease())
+                .thenReturn(List.of(first))
+                .thenReturn(List.of(second))
+                .thenReturn(List.of(third))
+                .thenReturn(List.of(fourth));
+        List<Boolean> acks = new ArrayList<>(List.of(false, false, true, false));
         doAnswer(invocation -> {
                     CorrelationData correlation = invocation.getArgument(3);
-                    correlation.getFuture().complete(new CorrelationData.Confirm(false, "overloaded"));
+                    boolean ack = acks.remove(0);
+                    correlation.getFuture().complete(new CorrelationData.Confirm(ack, ack ? null : "overloaded"));
+                    return null;
+                })
+                .when(rabbit)
+                .send(anyString(), anyString(), any(Message.class), any(CorrelationData.class));
+
+        relay.runCycle();
+        relay.runCycle();
+
+        verify(store).markFailed(first, "publish nacked: overloaded");
+        verify(store).markFailed(second, "publish nacked: overloaded");
+        verify(recovery, never()).failed(any());
+        assertThat(logs.list).filteredOn(e -> e.getLevel() == Level.WARN).hasSize(1);
+        assertThat(logs.list.get(0).getFormattedMessage())
+                .contains(first.getEventId(), "order.paid", "publish nacked: overloaded")
+                .doesNotContain("unavailable");
+
+        relay.runCycle();
+        relay.runCycle();
+
+        verify(store).markSent(third);
+        verify(store).markFailed(fourth, "publish nacked: overloaded");
+        verify(recovery, never()).failed(any());
+        assertThat(logs.list).filteredOn(e -> e.getLevel() == Level.WARN).hasSize(2);
+        assertThat(logs.list).noneMatch(e -> e.getLevel() == Level.INFO || e.getLevel() == Level.ERROR);
+    }
+
+    @Test
+    @DisplayName("CR-T-007 建议 5 单个事件无法转换为消息：只记为该事件的失败（写入原因），其余事件照常发布，不进入连接退避")
+    void conversionFailureAffectsOnlyThatEvent() {
+        OutboxEvent broken = event(1, "order.paid", "{not json");
+        OutboxEvent fine = event(2, "order.paid", "{}");
+        when(store.lease()).thenReturn(List.of(broken, fine));
+        doAnswer(invocation -> {
+                    CorrelationData correlation = invocation.getArgument(3);
+                    correlation.getFuture().complete(new CorrelationData.Confirm(true, null));
                     return null;
                 })
                 .when(rabbit)
@@ -184,31 +231,37 @@ class OutboxRelayTest {
 
         relay.runCycle();
 
-        ArgumentCaptor<Throwable> cause = ArgumentCaptor.forClass(Throwable.class);
-        verify(recovery).failed(cause.capture());
-        assertThat(cause.getValue()).hasMessage("publish nacked: overloaded");
-        verify(store).markFailed(nacked, "publish nacked: overloaded");
+        verify(store).markFailed(eq(broken), startsWith("message conversion failed: "));
+        verify(store).markSent(fine);
+        verify(rabbit, times(1)).send(anyString(), anyString(), any(Message.class), any(CorrelationData.class));
+        verify(recovery, never()).failed(any());
     }
 
     @Test
     @DisplayName("architecture.md 6.3 RabbitMQ 退避期间：投递周期跳过，不取批、不连接")
     void skipsWhileRecoveryBackingOff() {
-        when(recovery.attemptAllowed()).thenReturn(false);
+        when(recovery.tryAcquireAttempt()).thenReturn(Access.DENIED);
 
         relay.runCycle();
 
         verifyNoInteractions(store, rabbit);
+        verify(recovery, never()).failed(any());
+        verify(recovery, never()).succeeded();
     }
 
     @Test
-    @DisplayName("architecture.md 6.3 不可用期间退避到期：先探测连接，失败则不取批；成功则记恢复后照常取批")
+    @DisplayName("architecture.md 6.3 占用到期的恢复尝试：先探测连接，失败（含非 AMQP 异常）则报告并不取批；成功则记恢复后照常取批")
     void probesConnectionBeforeLeasingWhileDown() {
-        when(recovery.isDown()).thenReturn(true);
-        when(rabbit.execute(any())).thenThrow(new AmqpConnectException(new ConnectException("Connection refused")));
+        when(recovery.tryAcquireAttempt()).thenReturn(Access.RECOVERY_ATTEMPT);
+        when(rabbit.execute(any()))
+                .thenThrow(new AmqpConnectException(new ConnectException("Connection refused")))
+                .thenThrow(new IllegalStateException("unexpected"));
 
+        relay.runCycle();
         relay.runCycle();
 
         verify(recovery).failed(any(AmqpConnectException.class));
+        verify(recovery).failed(any(IllegalStateException.class));
         verifyNoInteractions(store);
 
         doReturn(null).when(rabbit).execute(any());

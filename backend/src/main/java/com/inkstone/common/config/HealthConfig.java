@@ -3,7 +3,6 @@ package com.inkstone.common.config;
 import com.inkstone.common.event.OutboxEventStore;
 import com.inkstone.common.event.OutboxHealthIndicator;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
-import org.springframework.boot.amqp.health.RabbitHealthIndicator;
 import org.springframework.boot.data.redis.health.DataRedisHealthIndicator;
 import org.springframework.boot.health.contributor.HealthIndicator;
 import org.springframework.context.annotation.Bean;
@@ -24,8 +23,10 @@ public class HealthConfig {
     }
 
     @Bean
-    public HealthIndicator rabbitHealthIndicator(RabbitTemplate rabbitTemplate) {
-        return new NonCriticalHealthIndicator(new RabbitHealthIndicator(rabbitTemplate));
+    public HealthIndicator rabbitHealthIndicator(
+            RabbitTemplate rabbitTemplate, RabbitConnectionRecovery rabbitConnectionRecovery) {
+        return new NonCriticalHealthIndicator(
+                new RabbitRecoveryHealthIndicator(rabbitTemplate, rabbitConnectionRecovery));
     }
 
     @Bean
