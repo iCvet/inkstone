@@ -1,6 +1,7 @@
 package com.inkstone.common.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -97,7 +98,7 @@ class RabbitRecoveryHealthIndicatorTest {
     @Test
     @DisplayName("architecture.md 6.3 到期的恢复尝试已被投递器占用：健康检查按退避中处理，不连接")
     void attemptClaimedByRelayIsNotDuplicated() {
-        recovery.failed(new ConnectException("Connection refused"));
+        recovery.failed(Access.AVAILABLE, new ConnectException("Connection refused"));
         nanos.set(TimeUnit.SECONDS.toNanos(5));
         assertThat(recovery.tryAcquireAttempt()).isEqualTo(Access.RECOVERY_ATTEMPT);
 
@@ -111,7 +112,7 @@ class RabbitRecoveryHealthIndicatorTest {
     @Test
     @DisplayName("coding-standards 4.2 意外异常也不抛到健康端点，且释放占用的恢复尝试")
     void unexpectedExceptionIsNotThrown() {
-        recovery.failed(new ConnectException("Connection refused"));
+        recovery.failed(Access.AVAILABLE, new ConnectException("Connection refused"));
         nanos.set(TimeUnit.SECONDS.toNanos(5));
         when(rabbit.execute(any())).thenThrow(new IllegalStateException("boom"));
 
@@ -123,6 +124,20 @@ class RabbitRecoveryHealthIndicatorTest {
         nanos.addAndGet(TimeUnit.SECONDS.toNanos(10));
         assertThat(recovery.tryAcquireAttempt()).isEqualTo(Access.RECOVERY_ATTEMPT);
         assertThat(logs.list).noneMatch(e -> e.getLevel() == Level.ERROR);
+    }
+
+    @Test
+    @DisplayName("CR-T-007 R2-4 探测抛 Error：照常抛出，但占用的恢复尝试已释放（finally 兜底），下一个间隔可以再试")
+    void errorDuringProbeStillReleasesAttempt() {
+        recovery.failed(Access.AVAILABLE, new ConnectException("Connection refused"));
+        nanos.set(TimeUnit.SECONDS.toNanos(5));
+        when(rabbit.execute(any())).thenThrow(new NoClassDefFoundError("com/rabbitmq/client/Missing"));
+
+        assertThatThrownBy(indicators.raw::health).isInstanceOf(NoClassDefFoundError.class);
+
+        assertThat(recovery.tryAcquireAttempt()).isEqualTo(Access.DENIED);
+        nanos.addAndGet(TimeUnit.SECONDS.toNanos(10));
+        assertThat(recovery.tryAcquireAttempt()).isEqualTo(Access.RECOVERY_ATTEMPT);
     }
 
     private final class HealthIndicatorUnderTest {

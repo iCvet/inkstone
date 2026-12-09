@@ -14,9 +14,11 @@ import org.springframework.util.backoff.BackOffExecution;
  * 20、40、60、60… 秒，永不停止），失败只记 DEBUG；任一次访问成功即恢复并记 1 条 INFO，退避从头开始。每次连接尝试都会使 Spring AMQP
  * 连接工厂记一条「Attempting to connect」INFO，按退避尝试才能把这类第三方日志压到每分钟至多 1 次（不调低其日志级别、不过滤）。
  *
- * <p>使用者访问 RabbitMQ 前先调用 {@link #tryAcquireAttempt()}。退避到期的那一次尝试只能被一个使用者占用（先到者得到
- * {@link Access#RECOVERY_ATTEMPT}），占用期间其他使用者仍得到 {@link Access#DENIED}；占用者必须以 {@link #succeeded()} 或
- * {@link #failed(Throwable)} 报告该次尝试的成败（包括非 AMQP 的意外异常），否则不会再有恢复尝试。
+ * <p>使用者访问 RabbitMQ 前先调用 {@link #tryAcquireAttempt()}，访问后以拿到的 {@link Access} 调用 {@link #succeeded(Access)} 或
+ * {@link #failed(Access, Throwable)} 报告成败。退避到期的那一次尝试只能被一个使用者占用（先到者得到 {@link Access#RECOVERY_ATTEMPT}），
+ * 占用期间其他使用者仍得到 {@link Access#DENIED}；占用者必须报告该次尝试的成败（包括意外异常与 {@code Error}，用 {@code finally}
+ * 兜底），否则不会再有恢复尝试。以 {@link Access#AVAILABLE} 访问的使用者在状态已切到不可用之后才报告的结果是迟到的：只记 DEBUG，
+ * 不切换状态、不推迟下次尝试、不释放别人的占用——是否恢复只由占用者的那次尝试决定。
  */
 public class RabbitConnectionRecovery {
 
@@ -67,9 +69,18 @@ public class RabbitConnectionRecovery {
         return down;
     }
 
-    /** 一次访问失败：首次记 WARN 并开始退避；退避中的再次失败只记 DEBUG，并按下一个间隔推迟下次尝试。释放占用的尝试。 */
-    public synchronized void failed(Throwable cause) {
-        attemptInProgress = false;
+    /**
+     * 一次访问失败：首次记 WARN 并开始退避；占用者的恢复尝试失败只记 DEBUG，释放占用并按下一个间隔推迟下次尝试。
+     *
+     * @param access 本次访问前 {@link #tryAcquireAttempt()} 的结果
+     */
+    public synchronized void failed(Access access, Throwable cause) {
+        if (access == Access.RECOVERY_ATTEMPT) {
+            attemptInProgress = false;
+        } else if (down) {
+            log.debug("rabbitmq still unavailable (late report): {}", cause.toString());
+            return;
+        }
         lastFailure = cause.toString();
         if (!down) {
             down = true;
@@ -81,9 +92,18 @@ public class RabbitConnectionRecovery {
         nextAttemptAtNanos = nanoTime.getAsLong() + execution.nextBackOff() * 1_000_000L;
     }
 
-    /** 一次访问成功：从不可用恢复时记 INFO。释放占用的尝试。 */
-    public synchronized void succeeded() {
-        attemptInProgress = false;
+    /**
+     * 一次访问成功：占用者的恢复尝试成功即恢复并记 INFO，释放占用。
+     *
+     * @param access 本次访问前 {@link #tryAcquireAttempt()} 的结果
+     */
+    public synchronized void succeeded(Access access) {
+        if (access == Access.RECOVERY_ATTEMPT) {
+            attemptInProgress = false;
+        } else if (down) {
+            log.debug("ignoring late rabbitmq success report while unavailable");
+            return;
+        }
         if (down) {
             down = false;
             execution = null;

@@ -34,28 +34,36 @@ public class RabbitRecoveryHealthIndicator implements HealthIndicator {
     @Override
     public Health health() {
         try {
-            if (recovery.tryAcquireAttempt() == RabbitConnectionRecovery.Access.DENIED) {
+            RabbitConnectionRecovery.Access access = recovery.tryAcquireAttempt();
+            if (access == RabbitConnectionRecovery.Access.DENIED) {
                 return down(recovery.lastFailure());
             }
-            return probe();
+            return probe(access);
         } catch (RuntimeException e) {
             log.debug("rabbit health check failed: {}", e.toString());
             return down(e.toString());
         }
     }
 
-    private Health probe() {
-        String version;
+    /** 探测并报告成败；连 {@code Error} 也要报告（{@code finally} 兜底），否则占用的恢复尝试永不释放。 */
+    private Health probe(RabbitConnectionRecovery.Access access) {
+        boolean reported = false;
         try {
-            version = rabbitTemplate.execute(channel ->
+            String version = rabbitTemplate.execute(channel ->
                     String.valueOf(channel.getConnection().getServerProperties().get("version")));
+            recovery.succeeded(access);
+            reported = true;
+            return Health.up().withDetail("version", version).build();
         } catch (RuntimeException e) {
-            recovery.failed(e);
+            recovery.failed(access, e);
+            reported = true;
             log.debug("rabbit health probe failed: {}", e.toString());
             return down(e.toString());
+        } finally {
+            if (!reported) {
+                recovery.failed(access, new IllegalStateException("rabbit health probe aborted"));
+            }
         }
-        recovery.succeeded();
-        return Health.up().withDetail("version", version).build();
     }
 
     private static Health down(String error) {

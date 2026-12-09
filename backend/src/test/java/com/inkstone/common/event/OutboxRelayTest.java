@@ -1,6 +1,7 @@
 package com.inkstone.common.event;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -32,6 +33,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.AmqpConnectException;
 import org.springframework.amqp.core.Message;
@@ -40,6 +45,7 @@ import org.springframework.amqp.core.ReturnedMessage;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.util.backoff.BackOff;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.PropertyNamingStrategies;
 import tools.jackson.databind.json.JsonMapper;
@@ -96,7 +102,7 @@ class OutboxRelayTest {
         verify(store).markSent(first);
         verify(store).markSent(second);
         verify(store, never()).markFailed(any(), anyString());
-        verify(recovery).succeeded();
+        verify(recovery).succeeded(Access.AVAILABLE);
 
         Message message = messages.get(0);
         assertThat(message.getMessageProperties().getMessageId()).isEqualTo(first.getEventId());
@@ -132,8 +138,8 @@ class OutboxRelayTest {
         verify(store).markFailed(eq(first), startsWith("org.springframework.amqp.AmqpConnectException"));
         verify(store).markFailed(eq(second), startsWith("org.springframework.amqp.AmqpConnectException"));
         verify(store, never()).markSent(any());
-        verify(recovery).failed(any(AmqpConnectException.class));
-        verify(recovery, never()).succeeded();
+        verify(recovery).failed(eq(Access.AVAILABLE), any(AmqpConnectException.class));
+        verify(recovery, never()).succeeded(any());
         assertThat(logs.list).noneMatch(e -> e.getLevel().isGreaterOrEqual(Level.WARN));
     }
 
@@ -148,7 +154,7 @@ class OutboxRelayTest {
                     CorrelationData correlation = invocation.getArgument(3);
                     String id = correlation.getId();
                     if (id.equals(nacked.getEventId())) {
-                        correlation.getFuture().complete(new CorrelationData.Confirm(false, "internal error"));
+                        correlation.getFuture().complete(new CorrelationData.Confirm(false, null));
                         return null;
                     }
                     if (id.equals(returned.getEventId())) {
@@ -164,10 +170,10 @@ class OutboxRelayTest {
         relay.runCycle();
 
         verify(store).markSent(acked);
-        verify(store).markFailed(nacked, "publish nacked: internal error");
+        verify(store).markFailed(nacked, "publish nacked");
         verify(store).markFailed(returned, "publish returned: 312 NO_ROUTE");
-        verify(recovery).succeeded();
-        verify(recovery, never()).failed(any());
+        verify(recovery).succeeded(Access.AVAILABLE);
+        verify(recovery, never()).failed(any(), any());
         assertThat(logs.list).filteredOn(e -> e.getLevel() == Level.WARN).hasSize(2);
     }
 
@@ -188,7 +194,7 @@ class OutboxRelayTest {
         doAnswer(invocation -> {
                     CorrelationData correlation = invocation.getArgument(3);
                     boolean ack = acks.remove(0);
-                    correlation.getFuture().complete(new CorrelationData.Confirm(ack, ack ? null : "overloaded"));
+                    correlation.getFuture().complete(new CorrelationData.Confirm(ack, null));
                     return null;
                 })
                 .when(rabbit)
@@ -197,22 +203,124 @@ class OutboxRelayTest {
         relay.runCycle();
         relay.runCycle();
 
-        verify(store).markFailed(first, "publish nacked: overloaded");
-        verify(store).markFailed(second, "publish nacked: overloaded");
-        verify(recovery, never()).failed(any());
+        verify(store).markFailed(first, "publish nacked");
+        verify(store).markFailed(second, "publish nacked");
+        // CR-T-007 R2-1：整批未确认不向连接恢复报告任何结果
+        verify(recovery, never()).failed(any(), any());
+        verify(recovery, never()).succeeded(any());
         assertThat(logs.list).filteredOn(e -> e.getLevel() == Level.WARN).hasSize(1);
         assertThat(logs.list.get(0).getFormattedMessage())
-                .contains(first.getEventId(), "order.paid", "publish nacked: overloaded")
+                .contains(first.getEventId(), "order.paid", "publish nacked")
                 .doesNotContain("unavailable");
 
         relay.runCycle();
         relay.runCycle();
 
         verify(store).markSent(third);
-        verify(store).markFailed(fourth, "publish nacked: overloaded");
-        verify(recovery, never()).failed(any());
+        verify(store).markFailed(fourth, "publish nacked");
+        verify(recovery, never()).failed(any(), any());
+        verify(recovery).succeeded(Access.AVAILABLE);
         assertThat(logs.list).filteredOn(e -> e.getLevel() == Level.WARN).hasSize(2);
         assertThat(logs.list).noneMatch(e -> e.getLevel() == Level.INFO || e.getLevel() == Level.ERROR);
+    }
+
+    @Test
+    @DisplayName("CR-T-007 R2-1 在途消息因通道 / 连接关闭被 nack（带关闭原因）：按连接故障报告给连接恢复，投递器只记 DEBUG")
+    void inFlightNackByChannelShutdownIsConnectionFailure() {
+        OutboxEvent first = event(1, "order.paid", "{}");
+        OutboxEvent second = event(2, "order.paid", "{}");
+        when(store.lease()).thenReturn(List.of(first, second));
+        String shutdown = "connection error; protocol method: #method<connection.close>(reply-code=320, "
+                + "reply-text=CONNECTION_FORCED - broker forced connection closure with reason 'shutdown', class-id=0, "
+                + "method-id=0)";
+        doAnswer(invocation -> {
+                    CorrelationData correlation = invocation.getArgument(3);
+                    correlation.getFuture().complete(new CorrelationData.Confirm(false, shutdown));
+                    return null;
+                })
+                .when(rabbit)
+                .send(anyString(), anyString(), any(Message.class), any(CorrelationData.class));
+
+        relay.runCycle();
+
+        ArgumentCaptor<Throwable> cause = ArgumentCaptor.forClass(Throwable.class);
+        verify(recovery).failed(eq(Access.AVAILABLE), cause.capture());
+        assertThat(cause.getValue()).hasMessageContaining("CONNECTION_FORCED");
+        verify(recovery, never()).succeeded(any());
+        verify(store).markFailed(first, "publish nacked: " + shutdown);
+        verify(store).markFailed(second, "publish nacked: " + shutdown);
+        assertThat(logs.list).noneMatch(e -> e.getLevel().isGreaterOrEqual(Level.WARN));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "Channel closed by application")
+    @DisplayName("CR-T-007 R2-1 故障边界：健康检查已判定不可用并占用了恢复尝试，投递器的在途整批随后被 nack（broker nack / 通道关闭）——"
+            + "仍为不可用、占用不被释放、不记 recovered，同一故障只 1 条 WARN")
+    void inFlightBatchDoesNotFakeRecoveryAtOutageBoundary(String nackReason) {
+        BackOff immediate = () -> () -> 0L;
+        RabbitConnectionRecovery shared = new RabbitConnectionRecovery(immediate);
+        OutboxRelay boundaryRelay = new OutboxRelay(store, rabbit, shared, jsonMapper);
+        Logger recoveryLogger = (Logger) LoggerFactory.getLogger(RabbitConnectionRecovery.class);
+        ListAppender<ILoggingEvent> recoveryLogs = new ListAppender<>();
+        recoveryLogs.start();
+        recoveryLogger.addAppender(recoveryLogs);
+        try {
+            when(store.lease()).thenReturn(List.of(event(1, "order.paid", "{}"), event(2, "order.paid", "{}")));
+            doAnswer(invocation -> {
+                        // 消息在途时：健康检查发现 broker 中断（进入不可用），并在退避到期时占用了恢复尝试
+                        if (!shared.isDown()) {
+                            shared.failed(Access.AVAILABLE, new ConnectException("Connection refused"));
+                            assertThat(shared.tryAcquireAttempt()).isEqualTo(Access.RECOVERY_ATTEMPT);
+                        }
+                        CorrelationData correlation = invocation.getArgument(3);
+                        correlation.getFuture().complete(new CorrelationData.Confirm(false, nackReason));
+                        return null;
+                    })
+                    .when(rabbit)
+                    .send(anyString(), anyString(), any(Message.class), any(CorrelationData.class));
+
+            assertThat(boundaryRelay.relayBatch()).isZero();
+
+            assertThat(shared.isDown()).isTrue();
+            assertThat(shared.tryAcquireAttempt())
+                    .as("health check still holds the attempt")
+                    .isEqualTo(Access.DENIED);
+            assertThat(recoveryLogs.list)
+                    .filteredOn(e -> e.getLevel() == Level.WARN)
+                    .hasSize(1);
+            assertThat(recoveryLogs.list).noneMatch(e -> e.getLevel() == Level.INFO);
+        } finally {
+            recoveryLogger.detachAppender(recoveryLogs);
+        }
+    }
+
+    @Test
+    @DisplayName("CR-T-007 R2-2 WARN 按「事件类型 + 原因类别」节流：原因文本不同（如各自的转换异常）也只记 1 条 WARN，完整原因写入 last_error")
+    void rejectionWarnThrottledByCategory() {
+        OutboxEvent first = event(1, "order.paid", "{broken");
+        OutboxEvent second = event(2, "order.paid", "[also broken");
+        when(store.lease()).thenReturn(List.of(first, second));
+
+        relay.runCycle();
+
+        verify(store).markFailed(eq(first), startsWith("message conversion failed: "));
+        verify(store).markFailed(eq(second), startsWith("message conversion failed: "));
+        assertThat(logs.list).filteredOn(e -> e.getLevel() == Level.WARN).hasSize(1);
+        verify(recovery, never()).failed(any(), any());
+        verify(recovery, never()).succeeded(any());
+    }
+
+    @Test
+    @DisplayName("CR-T-007 R2-4 投递器的恢复探测抛 Error：照常抛出，但占用已报告失败释放（finally 兜底）")
+    void errorDuringProbeStillReportsFailure() {
+        when(recovery.tryAcquireAttempt()).thenReturn(Access.RECOVERY_ATTEMPT);
+        when(rabbit.execute(any())).thenThrow(new NoClassDefFoundError("com/rabbitmq/client/Missing"));
+
+        assertThatThrownBy(relay::relayBatch).isInstanceOf(NoClassDefFoundError.class);
+
+        verify(recovery).failed(eq(Access.RECOVERY_ATTEMPT), any(IllegalStateException.class));
+        verifyNoInteractions(store);
     }
 
     @Test
@@ -234,7 +342,7 @@ class OutboxRelayTest {
         verify(store).markFailed(eq(broken), startsWith("message conversion failed: "));
         verify(store).markSent(fine);
         verify(rabbit, times(1)).send(anyString(), anyString(), any(Message.class), any(CorrelationData.class));
-        verify(recovery, never()).failed(any());
+        verify(recovery, never()).failed(any(), any());
     }
 
     @Test
@@ -245,8 +353,8 @@ class OutboxRelayTest {
         relay.runCycle();
 
         verifyNoInteractions(store, rabbit);
-        verify(recovery, never()).failed(any());
-        verify(recovery, never()).succeeded();
+        verify(recovery, never()).failed(any(), any());
+        verify(recovery, never()).succeeded(any());
     }
 
     @Test
@@ -260,8 +368,8 @@ class OutboxRelayTest {
         relay.runCycle();
         relay.runCycle();
 
-        verify(recovery).failed(any(AmqpConnectException.class));
-        verify(recovery).failed(any(IllegalStateException.class));
+        verify(recovery).failed(eq(Access.RECOVERY_ATTEMPT), any(AmqpConnectException.class));
+        verify(recovery).failed(eq(Access.RECOVERY_ATTEMPT), any(IllegalStateException.class));
         verifyNoInteractions(store);
 
         doReturn(null).when(rabbit).execute(any());
@@ -269,7 +377,7 @@ class OutboxRelayTest {
 
         relay.runCycle();
 
-        verify(recovery).succeeded();
+        verify(recovery).succeeded(Access.RECOVERY_ATTEMPT);
         verify(store).lease();
     }
 

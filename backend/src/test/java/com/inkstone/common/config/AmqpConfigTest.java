@@ -78,14 +78,14 @@ class AmqpConfigTest {
 
         // 每秒检查一次（投递器周期），记录实际放行尝试之间的间隔
         List<Long> gapsSeconds = new ArrayList<>();
-        recovery.failed(new ConnectException("Connection refused"));
+        recovery.failed(Access.AVAILABLE, new ConnectException("Connection refused"));
         long lastAttempt = 0;
         for (long second = 1; second <= 3600; second++) {
             nanos.set(TimeUnit.SECONDS.toNanos(second));
             if (recovery.tryAcquireAttempt() == Access.RECOVERY_ATTEMPT) {
                 gapsSeconds.add(second - lastAttempt);
                 lastAttempt = second;
-                recovery.failed(new ConnectException("Connection refused"));
+                recovery.failed(Access.RECOVERY_ATTEMPT, new ConnectException("Connection refused"));
             }
         }
 
@@ -97,14 +97,16 @@ class AmqpConfigTest {
         assertThat(count(Level.WARN)).isEqualTo(1);
         assertThat(count(Level.ERROR)).isZero();
 
-        recovery.succeeded();
-        recovery.succeeded();
+        nanos.addAndGet(TimeUnit.SECONDS.toNanos(60));
+        assertThat(recovery.tryAcquireAttempt()).isEqualTo(Access.RECOVERY_ATTEMPT);
+        recovery.succeeded(Access.RECOVERY_ATTEMPT);
+        recovery.succeeded(Access.AVAILABLE);
         assertThat(recovery.isDown()).isFalse();
         assertThat(recovery.tryAcquireAttempt()).isEqualTo(Access.AVAILABLE);
         assertThat(count(Level.INFO)).isEqualTo(1);
 
         // 再次故障：重新记 1 条 WARN，退避从 5 秒开始
-        recovery.failed(new ConnectException("Connection refused"));
+        recovery.failed(Access.AVAILABLE, new ConnectException("Connection refused"));
         nanos.addAndGet(TimeUnit.SECONDS.toNanos(4));
         assertThat(recovery.tryAcquireAttempt()).isEqualTo(Access.DENIED);
         nanos.addAndGet(TimeUnit.SECONDS.toNanos(1));
@@ -117,7 +119,7 @@ class AmqpConfigTest {
     void dueAttemptCanBeAcquiredOnlyOnce() throws Exception {
         AtomicLong nanos = new AtomicLong(0);
         RabbitConnectionRecovery recovery = new RabbitConnectionRecovery(AmqpConfig.recoveryBackOff(), nanos::get);
-        recovery.failed(new ConnectException("Connection refused"));
+        recovery.failed(Access.AVAILABLE, new ConnectException("Connection refused"));
         nanos.set(TimeUnit.SECONDS.toNanos(5));
 
         int contenders = 16;
@@ -147,7 +149,7 @@ class AmqpConfigTest {
         assertThat(recovery.tryAcquireAttempt()).isEqualTo(Access.DENIED);
 
         // 报告失败释放占用，按下一个间隔（10 秒）再放行一次
-        recovery.failed(new ConnectException("Connection refused"));
+        recovery.failed(Access.RECOVERY_ATTEMPT, new ConnectException("Connection refused"));
         nanos.addAndGet(TimeUnit.SECONDS.toNanos(9));
         assertThat(recovery.tryAcquireAttempt()).isEqualTo(Access.DENIED);
         nanos.addAndGet(TimeUnit.SECONDS.toNanos(1));
@@ -155,9 +157,39 @@ class AmqpConfigTest {
         assertThat(recovery.lastFailure()).isEqualTo("java.net.ConnectException: Connection refused");
 
         // 报告成功释放占用并恢复
-        recovery.succeeded();
+        recovery.succeeded(Access.RECOVERY_ATTEMPT);
         assertThat(recovery.tryAcquireAttempt()).isEqualTo(Access.AVAILABLE);
         assertThat(recovery.lastFailure()).isNull();
+    }
+
+    @Test
+    @DisplayName("CR-T-007 R2-1 迟到的报告（以 AVAILABLE 访问、状态已切到不可用后才报告）：不切换状态、不释放别人的占用、不推迟下次尝试、" + "不记 recovered")
+    void lateReportsFromAvailableAccessAreIgnoredWhileDown() {
+        AtomicLong nanos = new AtomicLong(0);
+        RabbitConnectionRecovery recovery = new RabbitConnectionRecovery(AmqpConfig.recoveryBackOff(), nanos::get);
+        assertThat(recovery.tryAcquireAttempt()).isEqualTo(Access.AVAILABLE);
+        recovery.failed(Access.AVAILABLE, new ConnectException("Connection refused"));
+
+        // 迟到的失败报告不推迟下次尝试：仍在 5 秒到期
+        nanos.set(TimeUnit.SECONDS.toNanos(4));
+        recovery.failed(Access.AVAILABLE, new ConnectException("Connection reset"));
+        nanos.set(TimeUnit.SECONDS.toNanos(5));
+        assertThat(recovery.tryAcquireAttempt()).isEqualTo(Access.RECOVERY_ATTEMPT);
+
+        // 另一方（健康检查）持有占用时，迟到的成功报告不恢复、不释放占用
+        recovery.succeeded(Access.AVAILABLE);
+        recovery.failed(Access.AVAILABLE, new ConnectException("Connection reset"));
+        assertThat(recovery.isDown()).isTrue();
+        nanos.addAndGet(TimeUnit.MINUTES.toNanos(10));
+        assertThat(recovery.tryAcquireAttempt()).isEqualTo(Access.DENIED);
+        assertThat(recovery.lastFailure()).isEqualTo("java.net.ConnectException: Connection refused");
+        assertThat(count(Level.WARN)).isEqualTo(1);
+        assertThat(count(Level.INFO)).isZero();
+
+        // 占用者报告成功才恢复
+        recovery.succeeded(Access.RECOVERY_ATTEMPT);
+        assertThat(recovery.isDown()).isFalse();
+        assertThat(count(Level.INFO)).isEqualTo(1);
     }
 
     private long count(Level level) {

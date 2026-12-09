@@ -1,6 +1,7 @@
 package com.inkstone.common.event;
 
 import com.inkstone.common.config.RabbitConnectionRecovery;
+import com.inkstone.common.config.RabbitConnectionRecovery.Access;
 import com.inkstone.common.time.BeijingTime;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -41,8 +42,9 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>RabbitMQ 不可用（发送时的连接异常、恢复探测失败）交给 {@link RabbitConnectionRecovery}：只记 1 条 WARN、恢复记 1 条 INFO，并按
  *       5→60 秒退避决定何时再试连接（到期的那一次尝试与健康检查争用，只有一个使用者发起）。不可用期间不取批，事件保持待投递，恢复后按到期
  *       顺序补投；单个事件的失败只记 DEBUG。
- *   <li>连接正常而消息未被确认（nack、被退回、确认超时）或无法转换为消息：不是 RabbitMQ 不可用，不进入连接退避；事件按自身退避重试
- *       （{@link OutboxEventStore#markFailed}），同一事件类型与原因只在首次记 WARN、之后 DEBUG，该类型再有事件确认后重新计。
+ *   <li>在途消息因通道 / 连接关闭而未确认同样按 RabbitMQ 不可用处理。至少一条被确认才向连接恢复报告「成功」。
+ *   <li>连接正常而消息未被确认（broker nack、被退回、确认超时）或无法转换为消息：不是 RabbitMQ 不可用，不向连接恢复报告；事件按自身退避
+ *       重试（{@link OutboxEventStore#markFailed}），同一事件类型与原因类别只在首次记 WARN、之后 DEBUG，该类型再有事件确认后重新计。
  * </ul>
  */
 @Component
@@ -177,6 +179,7 @@ public class OutboxRelay implements SmartLifecycle {
                 // 照常取批
             }
         }
+        // 到这里时要么一直可用，要么本投递器的恢复探测已成功并释放了占用：之后的报告都以 AVAILABLE 身份
         List<OutboxEvent> batch = store.lease();
         if (batch.isEmpty()) {
             return 0;
@@ -186,58 +189,76 @@ public class OutboxRelay implements SmartLifecycle {
             store.markSent(event);
             warnedRejections.removeIf(key -> key.startsWith(event.getEventType() + " "));
         }
-        result.failures().forEach((event, error) -> {
-            if (result.sendFailure() == null) {
-                logRejection(event, error);
+        Throwable connectionFailure = result.sendFailure();
+        for (Map.Entry<OutboxEvent, Failure> entry : result.failures().entrySet()) {
+            OutboxEvent event = entry.getKey();
+            Failure failure = entry.getValue();
+            if (failure.category() == FailureCategory.CONNECTION) {
+                log.debug("outbox event {} ({}) not published: {}", event.getEventId(), event.getEventType(), failure);
+                if (connectionFailure == null) {
+                    connectionFailure = new AmqpException(failure.message());
+                }
             } else {
-                log.debug("outbox event {} ({}) not published: {}", event.getEventId(), event.getEventType(), error);
+                logRejection(event, failure);
             }
-            store.markFailed(event, error);
-        });
-        if (result.sendFailure() != null) {
-            recovery.failed(result.sendFailure());
-        } else {
-            recovery.succeeded();
+            store.markFailed(event, failure.message());
+        }
+        // 连接故障交给连接恢复；至少一条被确认才说明连接可用；整批未确认（nack、退回、超时、转换失败）不报告
+        if (connectionFailure != null) {
+            recovery.failed(Access.AVAILABLE, connectionFailure);
+        } else if (!result.confirmed().isEmpty()) {
+            recovery.succeeded(Access.AVAILABLE);
         }
         return result.confirmed().size();
     }
 
-    /** 连接正常而未确认：同一事件类型与原因首次 WARN，之后 DEBUG。 */
-    private void logRejection(OutboxEvent event, String error) {
-        if (warnedRejections.add(event.getEventType() + " " + error)) {
+    /** 连接正常而未确认：同一事件类型与原因类别首次 WARN，之后 DEBUG（完整原因写入 {@code last_error}）。 */
+    private void logRejection(OutboxEvent event, Failure failure) {
+        if (warnedRejections.add(event.getEventType() + " " + failure.category())) {
             log.warn(
                     "outbox event {} ({}) not confirmed, will retry with backoff: {}",
                     event.getEventId(),
                     event.getEventType(),
-                    error);
+                    failure.message());
         } else {
-            log.debug("outbox event {} ({}) not confirmed: {}", event.getEventId(), event.getEventType(), error);
+            log.debug(
+                    "outbox event {} ({}) not confirmed: {}",
+                    event.getEventId(),
+                    event.getEventType(),
+                    failure.message());
         }
     }
 
     /**
      * 不可用期间占用到期的恢复尝试时先探测连接（不取批）：恢复与否不取决于是否还有待投递事件——其他实例可能已把积压投完，本实例仍要据此记恢复
-     * 日志、回到每秒扫描。任何异常都要报告给 {@link RabbitConnectionRecovery}，否则占用不会释放。
+     * 日志、回到每秒扫描。成败（连 {@code Error} 也算，{@code finally} 兜底）都要报告给 {@link RabbitConnectionRecovery}，否则占用不会释放。
      */
     private boolean probe() {
+        boolean reported = false;
         try {
             rabbitTemplate.execute(channel -> null);
+            recovery.succeeded(Access.RECOVERY_ATTEMPT);
+            reported = true;
+            return true;
         } catch (RuntimeException e) {
-            recovery.failed(e);
+            recovery.failed(Access.RECOVERY_ATTEMPT, e);
+            reported = true;
             return false;
+        } finally {
+            if (!reported) {
+                recovery.failed(Access.RECOVERY_ATTEMPT, new IllegalStateException("outbox relay probe aborted"));
+            }
         }
-        recovery.succeeded();
-        return true;
     }
 
     /** 发布并等待确认。 */
     private PublishResult publish(List<OutboxEvent> batch) {
         Map<OutboxEvent, CorrelationData> sent = new LinkedHashMap<>();
-        Map<OutboxEvent, String> failures = new LinkedHashMap<>();
+        Map<OutboxEvent, Failure> failures = new LinkedHashMap<>();
         AmqpException sendFailure = null;
         for (OutboxEvent event : batch) {
             if (sendFailure != null) {
-                failures.put(event, sendFailure.toString());
+                failures.put(event, new Failure(FailureCategory.CONNECTION, sendFailure.toString()));
                 continue;
             }
             Message message;
@@ -245,7 +266,7 @@ public class OutboxRelay implements SmartLifecycle {
                 message = toMessage(event);
             } catch (RuntimeException e) {
                 // 载荷无法转换：只是这一条的问题，记入该事件的失败，继续处理其余事件
-                failures.put(event, "message conversion failed: " + e);
+                failures.put(event, new Failure(FailureCategory.CONVERSION, "message conversion failed: " + e));
                 continue;
             }
             CorrelationData correlation = new CorrelationData(event.getEventId());
@@ -255,17 +276,17 @@ public class OutboxRelay implements SmartLifecycle {
             } catch (AmqpException e) {
                 // 连接不可用：本批其余事件不再尝试
                 sendFailure = e;
-                failures.put(event, e.toString());
+                failures.put(event, new Failure(FailureCategory.CONNECTION, e.toString()));
             }
         }
         List<OutboxEvent> confirmed = new ArrayList<>();
         long deadline = System.nanoTime() + CONFIRM_TIMEOUT.toNanos();
         for (Map.Entry<OutboxEvent, CorrelationData> entry : sent.entrySet()) {
-            String error = awaitConfirm(entry.getValue(), deadline);
-            if (error == null) {
+            Failure failure = awaitConfirm(entry.getValue(), deadline);
+            if (failure == null) {
                 confirmed.add(entry.getKey());
             } else {
-                failures.put(entry.getKey(), error);
+                failures.put(entry.getKey(), failure);
             }
         }
         return new PublishResult(confirmed, failures, sendFailure);
@@ -279,27 +300,60 @@ public class OutboxRelay implements SmartLifecycle {
      * @param sendFailure 发送时的连接异常（没有时为 {@code null}）
      */
     private record PublishResult(
-            List<OutboxEvent> confirmed, Map<OutboxEvent, String> failures, AmqpException sendFailure) {}
+            List<OutboxEvent> confirmed, Map<OutboxEvent, Failure> failures, AmqpException sendFailure) {}
 
-    /** 等待一条消息的发布确认；成功返回 {@code null}，否则返回原因。被退回（无队列可路由）的消息视为失败。 */
-    private static String awaitConfirm(CorrelationData correlation, long deadline) {
+    /** 未确认的原因类别：{@link #CONNECTION} 交给连接恢复，其余按事件退避；也是 WARN 节流键的一部分。 */
+    enum FailureCategory {
+        /** 发送时连接异常，或在途消息因通道 / 连接关闭而未确认。 */
+        CONNECTION,
+        /** broker 拒绝（basic.nack）。 */
+        NACKED,
+        /** 无队列可路由而被退回。 */
+        RETURNED,
+        /** 等待确认超时。 */
+        TIMEOUT,
+        /** 载荷无法转换为消息。 */
+        CONVERSION,
+        /** 等待确认时线程被中断（应用正在关闭）。 */
+        INTERRUPTED
+    }
+
+    /** 一条事件未确认的原因：类别与完整描述（写入 {@code last_error}）。 */
+    private record Failure(FailureCategory category, String message) {
+        @Override
+        public String toString() {
+            return message;
+        }
+    }
+
+    /**
+     * 等待一条消息的发布确认；成功返回 {@code null}。被退回（无队列可路由）的消息视为失败。
+     *
+     * <p>通道或连接关闭时，Spring AMQP 以 nack 完成全部在途确认，原因为关闭信号的描述（如 {@code connection error; … CONNECTION_FORCED}、
+     * {@code Channel closed by application}）；broker 自身的 basic.nack 不带原因。据此把「带原因的 nack」与确认异常归为连接故障。
+     */
+    private static Failure awaitConfirm(CorrelationData correlation, long deadline) {
         CorrelationData.Confirm confirm;
         try {
             confirm = correlation.getFuture().get(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
         } catch (TimeoutException e) {
-            return "publish confirm timeout";
+            return new Failure(FailureCategory.TIMEOUT, "publish confirm timeout");
         } catch (ExecutionException e) {
-            return "publish confirm failed: " + e.getCause();
+            return new Failure(FailureCategory.CONNECTION, "publish confirm failed: " + e.getCause());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return "interrupted while waiting for publish confirm";
+            return new Failure(FailureCategory.INTERRUPTED, "interrupted while waiting for publish confirm");
         }
         if (!confirm.ack()) {
-            return "publish nacked: " + confirm.reason();
+            return confirm.reason() == null
+                    ? new Failure(FailureCategory.NACKED, "publish nacked")
+                    : new Failure(FailureCategory.CONNECTION, "publish nacked: " + confirm.reason());
         }
         ReturnedMessage returned = correlation.getReturned();
         if (returned != null) {
-            return "publish returned: " + returned.getReplyCode() + " " + returned.getReplyText();
+            return new Failure(
+                    FailureCategory.RETURNED,
+                    "publish returned: " + returned.getReplyCode() + " " + returned.getReplyText());
         }
         return null;
     }
