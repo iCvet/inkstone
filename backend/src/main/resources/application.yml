@@ -37,6 +37,11 @@ spring:
     password: ${INKSTONE_RABBITMQ_PASSWORD}
     virtual-host: ${INKSTONE_RABBITMQ_VHOST}
     connection-timeout: 2s
+    # 事务外发表投递器等待发布确认、被退回（无队列可路由）的消息不算投递成功（architecture.md 3.9.2）
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
 
 server:
   port: 8080

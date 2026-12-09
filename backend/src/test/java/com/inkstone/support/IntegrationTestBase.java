@@ -1,5 +1,10 @@
 package com.inkstone.support;
 
+import com.github.dockerjava.api.exception.NotModifiedException;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.ServerSocket;
+import java.util.List;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -20,6 +25,10 @@ import org.testcontainers.utility.MountableFile;
  * <p>通用 IP 限流（api.md 1.14）对全部 {@code /api/} 请求生效，而 MockMvc 的来源固定为 127.0.0.1、Redis 容器在全部集成测试间共用：
  * 这里把门限放大，避免与被测功能无关的 42901（CR-T-006 问题 3）。只影响后端集成测试，{@code application-test.yml} 与 test 环境
  * 仍为 600；验证限流本身的测试用 {@code @TestPropertySource} 设回 600（优先级高于这里）。
+ *
+ * <p>RabbitMQ 的 AMQP 端口固定映射到启动时选定的本机端口，{@link #stopRabbitMq()} / {@link #startRabbitMq()} 停止再启动后端口不变，
+ * 已缓存的各测试上下文都能自行恢复连接（「RabbitMQ 停止」的集成测试，coding-standards 8.3-12）。停止期间所有上下文的投递器都连不上，
+ * 不会有别的上下文把事件投到别处。
  */
 @SpringBootTest(properties = "inkstone.rate-limit.general.ip-per-minute=1000000")
 @ActiveProfiles("test")
@@ -48,7 +57,9 @@ public abstract class IntegrationTestBase {
         }
         REDIS = new GenericContainer<>(DockerImageName.parse(ContainerImages.REDIS)).withExposedPorts(6379);
         REDIS.start();
+        int amqpPort = freePort();
         RABBITMQ = new RabbitMQContainer(DockerImageName.parse(ContainerImages.RABBITMQ));
+        RABBITMQ.setPortBindings(List.of(amqpPort + ":5672"));
         RABBITMQ.start();
     }
 
@@ -75,6 +86,30 @@ public abstract class IntegrationTestBase {
         registry.add("spring.rabbitmq.username", RABBITMQ::getAdminUsername);
         registry.add("spring.rabbitmq.password", RABBITMQ::getAdminPassword);
         registry.add("spring.rabbitmq.virtual-host", () -> "/");
+    }
+
+    /** 停止 RabbitMQ 容器（数据与端口保留）。 */
+    protected static void stopRabbitMq() {
+        RABBITMQ.getDockerClient().stopContainerCmd(RABBITMQ.getContainerId()).exec();
+    }
+
+    /** 重新启动 {@link #stopRabbitMq()} 停止的 RabbitMQ 容器（已在运行时不做任何事）；返回时 broker 可能尚未就绪。 */
+    protected static void startRabbitMq() {
+        try {
+            RABBITMQ.getDockerClient()
+                    .startContainerCmd(RABBITMQ.getContainerId())
+                    .exec();
+        } catch (NotModifiedException alreadyRunning) {
+            // 已在运行
+        }
+    }
+
+    private static int freePort() {
+        try (ServerSocket socket = new ServerSocket(0)) {
+            return socket.getLocalPort();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     private static String env(String name, String defaultValue) {
