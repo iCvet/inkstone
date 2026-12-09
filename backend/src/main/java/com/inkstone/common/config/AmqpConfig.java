@@ -12,6 +12,11 @@ import org.springframework.util.backoff.ExponentialBackOff;
  * 都按 {@link #recoveryBackOff()} 指数退避。引入消费的任务直接使用 Spring Boot 自动配置的监听容器工厂（{@code @RabbitListener}），
  * 本类的定制器会作用于它创建的每个容器。
  *
+ * <p><b>约束</b>（coding-standards 7.3-9）：全应用只能有这一个 {@code ContainerCustomizer<SimpleMessageListenerContainer>}，需要其他
+ * 容器定制时并入 {@link #listenerRecoveryBackOffCustomizer()}；不自定义 {@code rabbitListenerContainerFactory}、不改
+ * {@code spring.rabbitmq.listener.type}。Spring Boot 只在该类型的定制器唯一时（{@code ObjectProvider.ifUnique}）把它设置到自动配置的
+ * 工厂上，任一情况都会让本退避静默失效，监听容器回到默认 5 秒固定间隔（{@code AmqpListenerContainerIT} 守卫）。
+ *
  * <p>不调低 {@code org.springframework.amqp} / {@code com.rabbitmq} 的日志级别、不过滤其日志：监听容器恢复过程中每次失败记录的
  * WARN 属第三方行为，按退避稳定在每分钟至多 1 次，作为 6.3 的登记例外。
  */
