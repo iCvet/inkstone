@@ -8,6 +8,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -30,12 +31,13 @@ public class OutboxEventStore {
     static final int LAST_ERROR_MAX_LENGTH = 500;
 
     private final OutboxEventMapper mapper;
-    private final TransactionTemplate transactionTemplate;
+    private final TransactionTemplate leaseTransaction;
     private final Clock clock;
 
     public OutboxEventStore(OutboxEventMapper mapper, TransactionTemplate transactionTemplate, Clock clock) {
         this.mapper = mapper;
-        this.transactionTemplate = transactionTemplate;
+        this.leaseTransaction = new TransactionTemplate(transactionTemplate.getTransactionManager());
+        this.leaseTransaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         this.clock = clock;
     }
 
@@ -51,9 +53,13 @@ public class OutboxEventStore {
     /**
      * 租约取批：短事务内 {@code FOR UPDATE SKIP LOCKED} 取到期的待投递事件，把它们的 {@code next_attempt_at} 设为 now + 30 秒后提交。
      * 多实例并发取批时各自取到不相交的事件。
+     *
+     * <p>取批事务用 READ COMMITTED：默认的 REPEATABLE READ 下，{@code FOR UPDATE} 扫描索引 {@code (status, next_attempt_at)} 会加
+     * 间隙锁，而推后租约要在该索引的新位置插入条目（插入意向锁），多个实例并发取批时互相等待对方的间隙锁而死锁。READ COMMITTED 不加间隙锁，
+     * 每个实例只锁住自己跳过锁定取到的行。
      */
     List<OutboxEvent> lease() {
-        return transactionTemplate.execute(status -> {
+        return leaseTransaction.execute(status -> {
             LocalDateTime now = now();
             List<OutboxEvent> batch = mapper.selectList(new LambdaQueryWrapper<OutboxEvent>()
                     .eq(OutboxEvent::getStatus, OutboxEvent.PENDING)
