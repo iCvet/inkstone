@@ -2,3 +2,8 @@
 spring:
   flyway:
     locations: classpath:db/migration,classpath:db/seed/base,classpath:db/seed/demo
+
+inkstone:
+  params:
+    # P-18 大模型月度调用预算：演示环境 200 元 / 月（Q-01）
+    llm-monthly-budget: 200

@@ -53,4 +53,8 @@ class ArchitectureArchTest {
 
     @ArchTest
     static final ArchRule noJavaUtilDate = InkstoneArchitectureRules.noJavaUtilDate(ROOT);
+
+    @ArchTest
+    static final ArchRule operatorNameOnlySetByOperationLogService =
+            InkstoneArchitectureRules.operatorNameOnlySetByOperationLogService(ROOT);
 }

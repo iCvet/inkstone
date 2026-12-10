@@ -111,4 +111,21 @@ class ClientIpResolverTest {
     void normalizesLiterals(String value, String expected) {
         assertThat(ClientIpResolver.normalize(value)).isEqualTo(expected);
     }
+
+    @Test
+    @DisplayName("api/system.md 第 1 节 令牌判定只有一份：test profile + 已配置令牌 + 请求头相等才有效")
+    void sharedTokenCheck() {
+        MockHttpServletRequest valid = request("127.0.0.1");
+        valid.addHeader(ClientIpResolver.TEST_SUPPORT_TOKEN_HEADER, TOKEN);
+        MockHttpServletRequest wrong = request("127.0.0.1");
+        wrong.addHeader(ClientIpResolver.TEST_SUPPORT_TOKEN_HEADER, TOKEN + "x");
+
+        assertThat(testResolver.hasValidTestSupportToken(valid)).isTrue();
+        assertThat(testResolver.hasValidTestSupportToken(wrong)).isFalse();
+        assertThat(testResolver.hasValidTestSupportToken(request("127.0.0.1"))).isFalse();
+        assertThat(new ClientIpResolver(false, TOKEN).hasValidTestSupportToken(valid))
+                .isFalse();
+        assertThat(new ClientIpResolver(true, " ").hasValidTestSupportToken(valid))
+                .isFalse();
+    }
 }

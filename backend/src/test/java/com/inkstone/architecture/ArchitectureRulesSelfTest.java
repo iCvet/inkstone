@@ -8,6 +8,7 @@ import com.inkstone.architecture.fixture.violation.message.realtime.RealtimeUsin
 import com.inkstone.architecture.fixture.violation.payment.consumer.ConsumerUsingIntegration;
 import com.inkstone.architecture.fixture.violation.scheduler.SchedulerUsingIntegration;
 import com.inkstone.architecture.fixture.violation.shop.dto.NotViewShapedBrief;
+import com.inkstone.architecture.fixture.violation.system.service.OperatorNameWriter;
 import com.inkstone.architecture.fixture.violation.trade.controller.BigDecimalParamWithoutMoneyInputController;
 import com.inkstone.architecture.fixture.violation.trade.controller.ControllerCallingOtherModule;
 import com.inkstone.architecture.fixture.violation.trade.controller.ControllerUsingOwnMapper;
@@ -61,6 +62,7 @@ class ArchitectureRulesSelfTest {
     private static final String VIEW_SHAPED = "nonNullDtosAreViewShaped";
     private static final String VIEW_FACTORY = "viewShapedBuiltByFactories";
     private static final String VIEW_OPTIONAL = "optionalFieldsOnlyInViewShaped";
+    private static final String OPERATOR_NAME = "operatorNameOnlySetByOperationLogService";
 
     static Stream<Arguments> violations() {
         return Stream.of(
@@ -83,7 +85,8 @@ class ArchitectureRulesSelfTest {
                 Arguments.of(MONEY_BODY_ONLY, MoneyQueryObjectController.class),
                 Arguments.of(VIEW_SHAPED, NotViewShapedBrief.class),
                 Arguments.of(VIEW_FACTORY, ConstructedOutsideFactory.class),
-                Arguments.of(VIEW_OPTIONAL, OptionalOutsideViewShaped.class));
+                Arguments.of(VIEW_OPTIONAL, OptionalOutsideViewShaped.class),
+                Arguments.of(OPERATOR_NAME, OperatorNameWriter.class));
     }
 
     @ParameterizedTest(name = "{1} 只违反 {0}")
@@ -144,6 +147,7 @@ class ArchitectureRulesSelfTest {
         factories.put(VIEW_SHAPED, InkstoneArchitectureRules::nonNullDtosAreViewShaped);
         factories.put(VIEW_FACTORY, InkstoneArchitectureRules::viewShapedBuiltByFactories);
         factories.put(VIEW_OPTIONAL, InkstoneArchitectureRules::optionalFieldsOnlyInViewShaped);
+        factories.put(OPERATOR_NAME, InkstoneArchitectureRules::operatorNameOnlySetByOperationLogService);
         Map<String, ArchRule> rules = new LinkedHashMap<>();
         factories.forEach((name, factory) -> rules.put(name, factory.apply(root)));
         return rules;
