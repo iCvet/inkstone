@@ -7,6 +7,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.inkstone.support.Latches;
 import com.inkstone.support.MutableClock;
 import com.inkstone.support.Poll;
 import java.io.IOException;
@@ -457,7 +458,7 @@ class DeadlineScannerTest {
             enter();
             try {
                 blocked.countDown();
-                awaitIgnoringInterrupts(release);
+                Latches.awaitIgnoringInterrupts(release);
                 processed.incrementAndGet();
                 return Outcome.PROCESSED;
             } finally {
@@ -467,22 +468,6 @@ class DeadlineScannerTest {
 
         private void enter() {
             maxConcurrent.accumulateAndGet(active.incrementAndGet(), Math::max);
-        }
-    }
-
-    /** 等待闩锁且不响应中断（结束后恢复中断标志），模拟不理会中断的阻塞调用。 */
-    static void awaitIgnoringInterrupts(CountDownLatch latch) {
-        boolean interrupted = false;
-        while (true) {
-            try {
-                latch.await();
-                break;
-            } catch (InterruptedException e) {
-                interrupted = true;
-            }
-        }
-        if (interrupted) {
-            Thread.currentThread().interrupt();
         }
     }
 

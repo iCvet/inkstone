@@ -22,6 +22,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.inkstone.common.config.RabbitConnectionRecovery;
 import com.inkstone.common.config.RabbitConnectionRecovery.Access;
+import com.inkstone.support.Latches;
 import com.inkstone.support.Poll;
 import java.net.ConnectException;
 import java.nio.charset.StandardCharsets;
@@ -453,7 +454,7 @@ class OutboxRelayTest {
             try {
                 if (leases.incrementAndGet() == 1) {
                     blocked.countDown();
-                    awaitIgnoringInterrupts(release);
+                    Latches.awaitIgnoringInterrupts(release);
                 }
                 return List.of();
             } finally {
@@ -517,22 +518,6 @@ class OutboxRelayTest {
 
         verifyNoInteractions(store, rabbit);
         assertThat(relay.isRunning()).isFalse();
-    }
-
-    /** 等待闩锁且不响应中断（结束后恢复中断标志），模拟不理会中断的阻塞调用。 */
-    private static void awaitIgnoringInterrupts(CountDownLatch latch) {
-        boolean interrupted = false;
-        while (true) {
-            try {
-                latch.await();
-                break;
-            } catch (InterruptedException e) {
-                interrupted = true;
-            }
-        }
-        if (interrupted) {
-            Thread.currentThread().interrupt();
-        }
     }
 
     private static OutboxEvent event(long id, String type, String payload) {
