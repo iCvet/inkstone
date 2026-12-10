@@ -11,6 +11,7 @@ import com.inkstone.common.id.BizNoGenerator;
 import com.inkstone.common.id.BizNoType;
 import com.inkstone.common.web.ClientIpResolver;
 import com.inkstone.support.IntegrationTestBase;
+import io.lettuce.core.resource.ClientResources;
 import java.time.Duration;
 import java.util.HashSet;
 import java.util.List;
@@ -25,6 +26,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessException;
+import org.springframework.data.redis.connection.RedisConnectionFactory;
+import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -82,6 +85,12 @@ class RedisCapabilitiesIT extends IntegrationTestBase {
 
     @Autowired
     private IdempotencyStore idempotencyStore;
+
+    @Autowired
+    private ClientResources clientResources;
+
+    @Autowired
+    private RedisConnectionFactory connectionFactory;
 
     /** 本次运行已用过的 IP：保证同一用例内各来源互不相同。 */
     private final Set<String> usedIps = new HashSet<>();
@@ -271,6 +280,17 @@ class RedisCapabilitiesIT extends IntegrationTestBase {
         IdempotencyStore.Claim own = idempotencyStore.claim(released);
         idempotencyStore.release(released, own.token());
         assertThat(redis.hasKey(released)).isFalse();
+    }
+
+    @Test
+    @DisplayName("architecture.md 3.9.4 Lettuce 重连退避作用于 Boot 自动配置的 ClientResources，连接工厂使用的正是该实例（未自建）")
+    void lettuceUsesAutoConfiguredClientResourcesWithBackoff() {
+        assertThat(clientResources.reconnectDelay()).isInstanceOf(LettuceReconnectDelay.class);
+        assertThat(connectionFactory)
+                .isInstanceOfSatisfying(
+                        LettuceConnectionFactory.class,
+                        factory -> assertThat(factory.getClientConfiguration().getClientResources())
+                                .containsSame(clientResources));
     }
 
     /** 让键立即过期（沿用 50 毫秒写法），等到它确实消失（最长 5 秒）。 */

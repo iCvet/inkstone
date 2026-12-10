@@ -39,10 +39,8 @@ import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisConnectionDetails;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
-import org.springframework.data.redis.connection.lettuce.LettuceClientConfiguration;
-import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -56,7 +54,8 @@ import org.testcontainers.utility.DockerImageName;
  * DEGRADED，重启后 UP。
  *
  * <p>日志断言覆盖全部 logger（不只应用代码）：从停止前到恢复，应用对该故障只记 1 条 WARN、恢复 1 条 INFO，没有 Boot 健康指标的 WARN，
- * 也没有其他应用 WARN / ERROR。测试方法按顺序执行，最后一个重启 Redis。
+ * 也没有其他应用 WARN / ERROR；Lettuce {@code ConnectionWatchdog} 的重连 WARN 按 5→60 秒退避有界（≤ ⌈停机秒数 / 60⌉ + 4）。测试方法
+ * 按顺序执行，最后一个重启 Redis。
  */
 @AutoConfigureMockMvc
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -72,17 +71,26 @@ class RedisDownIT extends IntegrationTestBase {
         REDIS.start();
     }
 
-    /** 本上下文的 Redis 连接工厂指向独立容器；超时同 {@code application.yml}（2 秒）。 */
+    /**
+     * 本上下文的 Redis 连接信息指向独立容器。只换连接信息、连接工厂与 Lettuce {@code ClientResources} 仍由 Boot 自动配置（超时同
+     * {@code application.yml}），因而应用了 Lettuce 重连退避（architecture.md 3.9.4）。
+     */
     @TestBean
-    private LettuceConnectionFactory redisConnectionFactory;
+    private DataRedisConnectionDetails redisConnectionDetails;
 
-    static LettuceConnectionFactory redisConnectionFactory() {
-        return new LettuceConnectionFactory(
-                new RedisStandaloneConfiguration(REDIS.getHost(), REDIS_PORT),
-                LettuceClientConfiguration.builder()
-                        .commandTimeout(Duration.ofSeconds(2))
-                        .build());
+    static DataRedisConnectionDetails redisConnectionDetails() {
+        return new DataRedisConnectionDetails() {
+            @Override
+            public Standalone getStandalone() {
+                return Standalone.of(REDIS.getHost(), REDIS_PORT);
+            }
+        };
     }
+
+    /** 停止 Redis 与重新启动它的时刻（{@code System.nanoTime()}），用于按停机时长核对 Lettuce 重连日志条数。 */
+    private static long stoppedAtNanos;
+
+    private static long restartedAtNanos;
 
     @Autowired
     private MockMvc mockMvc;
@@ -128,6 +136,7 @@ class RedisDownIT extends IntegrationTestBase {
         logs.start();
         root.addAppender(logs);
         REDIS.getDockerClient().stopContainerCmd(REDIS.getContainerId()).exec();
+        stoppedAtNanos = System.nanoTime();
     }
 
     @AfterAll
@@ -231,7 +240,8 @@ class RedisDownIT extends IntegrationTestBase {
         assertThat(events(Level.WARN, RedisFailover.class.getName())).hasSize(1);
 
         startRedis();
-        Poll.until(Duration.ofSeconds(60), "redis health UP after restart", () -> {
+        // Lettuce 重连退避上限 60 秒（architecture.md 3.9.4）：恢复后最长约 60 秒 + 一次 2 秒命令超时才重新连上
+        Poll.until(Duration.ofSeconds(90), "redis health UP after restart", () -> {
             try {
                 mockMvc.perform(get("/actuator/health"))
                         .andExpect(jsonPath("$.components.redis.status").value("UP"));
@@ -266,6 +276,12 @@ class RedisDownIT extends IntegrationTestBase {
                         || name.equals(RedisPushBroadcaster.class.getName())
                         || name.startsWith("io.lettuce.core.protocol."));
         assertThat(events(Level.ERROR, "")).isEmpty();
+
+        // Lettuce 重连退避 5→60 秒（coding-standards 7.2-8）：ConnectionWatchdog 的 WARN ≤ ⌈停机秒数 / 60⌉ + 4
+        long downSeconds = Duration.ofNanos(restartedAtNanos - stoppedAtNanos).toSeconds() + 1;
+        assertThat(events(Level.WARN, "io.lettuce.core.protocol.ConnectionWatchdog"))
+                .as("ConnectionWatchdog WARN while redis was down for %d s", downSeconds)
+                .hasSizeLessThanOrEqualTo((int) ((downSeconds + 59) / 60) + 4);
     }
 
     private List<ILoggingEvent> events(Level level, String loggerPrefix) {
@@ -284,6 +300,7 @@ class RedisDownIT extends IntegrationTestBase {
     private static void startRedis() {
         try {
             REDIS.getDockerClient().startContainerCmd(REDIS.getContainerId()).exec();
+            restartedAtNanos = System.nanoTime();
         } catch (NotModifiedException alreadyRunning) {
             // 已在运行
         }
