@@ -4,6 +4,7 @@ import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Environment;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -25,6 +26,13 @@ public class RedisCapabilitiesConfig {
     @Bean
     public RedisKeys redisKeys(Environment environment) {
         return RedisKeys.fromEnvironment(environment);
+    }
+
+    /** 测试数据重置删除本环境 Redis 键（API-397，仅 test profile）。 */
+    @Bean
+    @Profile("test")
+    public RedisEnvKeyCleaner redisEnvKeyCleaner(StringRedisTemplate redis, RedisKeys redisKeys) {
+        return new RedisEnvKeyCleaner(redis, redisKeys);
     }
 
     @Bean

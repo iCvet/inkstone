@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.inkstone.support.IntegrationTestBase;
 import java.math.BigDecimal;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,30 +22,32 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
 /** 种子集成测试（TL-A09、coding-standards 8.3-8）：空库执行全部迁移与 base + demo 种子，断言行数与关键行。 */
-class SeedDataIT extends IntegrationTestBase {
+public class SeedDataIT extends IntegrationTestBase {
 
-    /** 每张种子表的期望行数（docs/03-design/seed.sql）。 */
-    private static final Map<String, Integer> EXPECTED_ROWS = new LinkedHashMap<>();
+    /** 每张种子表的期望行数（docs/03-design/seed.sql）；API-397 重置后的断言共用（T-009 DoD）。 */
+    public static final Map<String, Integer> EXPECTED_ROWS;
 
     static {
-        EXPECTED_ROWS.put("sys_param", 8);
-        EXPECTED_ROWS.put("sys_region", 38);
-        EXPECTED_ROWS.put("acc_ops", 2);
-        EXPECTED_ROWS.put("acc_merchant", 2);
-        EXPECTED_ROWS.put("shop", 2);
-        EXPECTED_ROWS.put("shop_return_address", 3);
-        EXPECTED_ROWS.put("sys_file", 24);
-        EXPECTED_ROWS.put("prd_product", 10);
-        EXPECTED_ROWS.put("prd_media", 24);
-        EXPECTED_ROWS.put("prd_spec", 4);
-        EXPECTED_ROWS.put("prd_spec_value", 8);
-        EXPECTED_ROWS.put("prd_sku", 15);
-        EXPECTED_ROWS.put("cul_archive", 10);
-        EXPECTED_ROWS.put("cul_archive_version", 10);
-        EXPECTED_ROWS.put("cul_archive_pattern", 6);
-        EXPECTED_ROWS.put("cul_knowledge_entry", 9);
-        EXPECTED_ROWS.put("cul_knowledge_revision", 9);
-        EXPECTED_ROWS.put("cul_knowledge_source", 14);
+        Map<String, Integer> rows = new LinkedHashMap<>();
+        rows.put("sys_param", 8);
+        rows.put("sys_region", 38);
+        rows.put("acc_ops", 2);
+        rows.put("acc_merchant", 2);
+        rows.put("shop", 2);
+        rows.put("shop_return_address", 3);
+        rows.put("sys_file", 24);
+        rows.put("prd_product", 10);
+        rows.put("prd_media", 24);
+        rows.put("prd_spec", 4);
+        rows.put("prd_spec_value", 8);
+        rows.put("prd_sku", 15);
+        rows.put("cul_archive", 10);
+        rows.put("cul_archive_version", 10);
+        rows.put("cul_archive_pattern", 6);
+        rows.put("cul_knowledge_entry", 9);
+        rows.put("cul_knowledge_revision", 9);
+        rows.put("cul_knowledge_source", 14);
+        EXPECTED_ROWS = Collections.unmodifiableMap(rows);
     }
 
     @Autowired
