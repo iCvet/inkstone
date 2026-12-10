@@ -133,18 +133,27 @@ public class DeadlineScanner implements SmartLifecycle {
     }
 
     /**
-     * 停止周期运行并等待进行中的批次结束，最长 {@code timeout}；返回是否已结束（未在运行时为 true）。测试数据重置第 1 步据此判定暂停
-     * 是否完成（api/system.md API-397，超时即该步失败）。超时后旧线程处理完当前条目即退出；其间再 {@link #start()} 的新线程等它结束才扫描。
+     * 停止周期运行并等待进行中的批次结束，最长 {@code timeout}；返回 {@code true} 表示本实例已没有扫描在运行（含此前停止超时后仍在
+     * 运行的旧线程与 {@link #scanAll()} 的同步调用），超时返回 {@code false}。测试数据重置第 1 步据此判定暂停是否完成（api/system.md
+     * API-397，超时即该步失败）。超时后旧线程处理完当前条目即退出；其间再 {@link #start()} 的新线程等它结束才扫描。
      */
     public synchronized boolean stopAndAwait(Duration timeout) {
+        long deadline = System.nanoTime() + timeout.toNanos();
         ScheduledExecutorService pool = executor;
-        if (pool == null) {
-            return true;
-        }
         executor = null;
-        pool.shutdownNow();
         try {
-            return pool.awaitTermination(timeout.toMillis(), TimeUnit.MILLISECONDS);
+            if (pool != null) {
+                pool.shutdownNow();
+                if (!pool.awaitTermination(timeout.toNanos(), TimeUnit.NANOSECONDS)) {
+                    return false;
+                }
+            }
+            // 线程池已结束不代表没有周期在跑：此前停止超时的旧线程（或同步调用）可能仍持有 runLock
+            if (!runLock.tryLock(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS)) {
+                return false;
+            }
+            runLock.unlock();
+            return true;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return false;

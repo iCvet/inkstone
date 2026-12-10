@@ -483,6 +483,36 @@ class OutboxRelayTest {
     }
 
     @Test
+    @DisplayName("CR-T-133 问题 1 停止超时后再启动、立即再停止：旧线程仍在投递时 stopAndAwait 返回 false（含未启动时），旧线程结束后返回 true")
+    void stopAndAwaitWaitsForCycleOfEarlierThread() throws Exception {
+        CountDownLatch blocked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        when(store.lease()).thenAnswer(invocation -> {
+            blocked.countDown();
+            Latches.awaitIgnoringInterrupts(release);
+            return List.of();
+        });
+
+        relay.start();
+        try {
+            assertThat(blocked.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(relay.stopAndAwait(Duration.ofMillis(200))).isFalse();
+
+            relay.start();
+            assertThat(relay.stopAndAwait(Duration.ofMillis(200))).isFalse();
+            assertThat(relay.isRunning()).isFalse();
+            assertThat(relay.stopAndAwait(Duration.ofMillis(200)))
+                    .as("未在运行但旧线程仍在投递")
+                    .isFalse();
+
+            release.countDown();
+            assertThat(relay.stopAndAwait(Duration.ofSeconds(5))).isTrue();
+        } finally {
+            release.countDown();
+        }
+    }
+
+    @Test
     @DisplayName("architecture.md 6.3 投递周期自身失败（如数据库不可用）：连续失败只记 1 条 WARN，恢复记 1 条 INFO")
     void cycleFailureLoggedOnce() {
         when(store.lease())

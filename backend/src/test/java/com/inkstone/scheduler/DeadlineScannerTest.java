@@ -384,6 +384,32 @@ class DeadlineScannerTest {
     }
 
     @Test
+    @DisplayName("CR-T-133 问题 1 停止超时后再启动、立即再停止：旧线程仍在扫描时 stopAndAwait 返回 false（含未启动时），旧线程结束后返回 true")
+    void stopAndAwaitWaitsForScanOfEarlierThread() throws Exception {
+        BlockingJob job = new BlockingJob();
+        DeadlineScanner scanner = new DeadlineScanner(List.of(job), clock, Duration.ofMillis(100));
+
+        scanner.start();
+        try {
+            assertThat(job.blocked.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(scanner.stopAndAwait(Duration.ofMillis(200))).isFalse();
+
+            scanner.start();
+            assertThat(scanner.stopAndAwait(Duration.ofMillis(200))).isFalse();
+            assertThat(scanner.isRunning()).isFalse();
+            assertThat(scanner.stopAndAwait(Duration.ofMillis(200)))
+                    .as("未在运行但旧线程仍在扫描")
+                    .isFalse();
+
+            job.release.countDown();
+            assertThat(scanner.stopAndAwait(Duration.ofSeconds(5))).isTrue();
+            assertThat(job.processed).hasValue(1);
+        } finally {
+            job.release.countDown();
+        }
+    }
+
+    @Test
     @DisplayName("architecture.md 6.5 自动运行开关不写入任何 application*.yml（缺省 true，只由集成测试基类设置）")
     void autoStartupPropertyNotInApplicationYaml() throws IOException {
         Resource[] files = new PathMatchingResourcePatternResolver().getResources("classpath*:application*.yml");
