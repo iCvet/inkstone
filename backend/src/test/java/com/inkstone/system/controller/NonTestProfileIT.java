@@ -1,6 +1,7 @@
 package com.inkstone.system.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -14,6 +15,7 @@ import com.inkstone.system.service.TechParamService;
 import com.inkstone.system.service.TestDataResetService;
 import com.inkstone.system.service.TestParamOverrideService;
 import java.math.BigDecimal;
+import java.net.URI;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -71,6 +73,19 @@ class NonTestProfileIT extends IntegrationTestBase {
                     .as(testOnly.getSimpleName())
                     .isEmpty();
         }
+    }
+
+    @Test
+    @DisplayName("api.md 2.2 全部 profile 拒绝路径含 ; 或 % 的请求：404 + 40401（查询串不受影响）")
+    void rejectsSemicolonAndPercentPaths() throws Exception {
+        mockMvc.perform(get("/api/v1/common/dicts;jsessionid=1"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value(40401));
+        mockMvc.perform(get(URI.create("/api/v1/common/%64icts")))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value(40401));
+        mockMvc.perform(get(URI.create("/api/v1/common/dicts?types=ORDER_STATUS%2CCANCEL_REASON")))
+                .andExpect(status().isOk());
     }
 
     @Test

@@ -10,14 +10,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * 测试辅助接口的令牌校验（api/system.md 第 1 节、api.md 1.2，TL-B03；只在 test profile 注册）：{@code /api/v1/test-support/**} 的请求
+ * 测试辅助接口的令牌校验（api/system.md 第 1 节、api.md 1.2，TL-B03；只在 test profile 注册）：测试辅助路径（{@link TestSupportPaths}）的请求
  * 必须带有效 {@code X-Test-Support-Token}（判定见 {@link ClientIpResolver#hasValidTestSupportToken}），否则在路由匹配与参数解析之前
  * 直接返回 HTTP 404、无响应体——与路由不存在无法区分，也不会因方法不符等得到其他状态而暴露存在性。不记录请求参数。
  */
 public class TestSupportTokenFilter extends OncePerRequestFilter {
-
-    /** 测试辅助接口路径前缀。 */
-    public static final String PATH_PREFIX = "/api/v1/test-support/";
 
     private static final Logger log = LoggerFactory.getLogger(TestSupportTokenFilter.class);
 
@@ -27,10 +24,10 @@ public class TestSupportTokenFilter extends OncePerRequestFilter {
         this.clientIpResolver = clientIpResolver;
     }
 
+    /** 路径判定只用 {@link TestSupportPaths}（规范化路径按段比较），与路由匹配口径一致。 */
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        String path = request.getRequestURI().substring(request.getContextPath().length());
-        return !(path.startsWith(PATH_PREFIX) || path.equals(PATH_PREFIX.substring(0, PATH_PREFIX.length() - 1)));
+        return !TestSupportPaths.matches(request);
     }
 
     @Override

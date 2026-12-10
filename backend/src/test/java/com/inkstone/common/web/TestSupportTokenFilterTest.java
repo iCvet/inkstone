@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -42,6 +44,24 @@ class TestSupportTokenFilterTest {
             assertThat(response.getStatus()).isEqualTo(404);
             assertThat(response.getContentAsByteArray()).isEmpty();
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "/api/v1/test-support;a=b/reset",
+                "/api/v1;x/test-support/reset",
+                "/api/v1/%74est-support/reset",
+                "/api/v1/test%2Dsupport/reset",
+                "/api/v1/TEST-SUPPORT/../test-support/reset"
+            })
+    @DisplayName("CR-T-009 问题 1 第二道防线：路径参数 / 百分号编码等变体同样按测试辅助路径校验令牌（无令牌 404 无体，有令牌放行）")
+    void pathVariantsCannotBypassToken(String uri) throws Exception {
+        MockHttpServletResponse response = call("POST", uri, null);
+
+        assertThat(response.getStatus()).as(uri).isEqualTo(404);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+        assertThat(call("POST", uri, TOKEN).getStatus()).isEqualTo(299);
     }
 
     @Test
