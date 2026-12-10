@@ -55,7 +55,7 @@ public class ClientIpResolver {
     }
 
     private String resolveUncached(HttpServletRequest request) {
-        if (hasValidTestToken(request)) {
+        if (hasValidTestSupportToken(request)) {
             String testIp = normalize(request.getHeader(TEST_CLIENT_IP_HEADER));
             if (testIp != null) {
                 return testIp;
@@ -69,7 +69,12 @@ public class ClientIpResolver {
         return remote != null ? remote : request.getRemoteAddr();
     }
 
-    private boolean hasValidTestToken(HttpServletRequest request) {
+    /**
+     * 测试辅助令牌判定（api/system.md 第 1 节「令牌判定只有一份」）：test profile、已配置 {@code inkstone.test-support.token} 且请求头
+     * {@code X-Test-Support-Token} 与之相等（常量时间比较）。测试辅助拦截器（{@link TestSupportTokenFilter}）、{@code X-Test-Client-IP}
+     * 与通用限流豁免都用这一个判定，不另读环境变量。
+     */
+    public boolean hasValidTestSupportToken(HttpServletRequest request) {
         String token = request.getHeader(TEST_SUPPORT_TOKEN_HEADER);
         return testSupportToken != null
                 && token != null
