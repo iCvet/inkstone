@@ -2,6 +2,7 @@ package com.inkstone.common.redis;
 
 import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.data.redis.autoconfigure.ClientResourcesBuilderCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -19,6 +20,8 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>技术配置：{@code inkstone.redis.fallback.retry-interval}（降级后多久再试 Redis，缺省 5 秒）、
  * {@code inkstone.redis.fallback.instance-count}（实例数，进程内限流门限按它折算，缺省 1）。
+ *
+ * <p>Lettuce 客户端资源与连接工厂沿用 Spring Boot 自动配置，这里只经 {@link ClientResourcesBuilderCustomizer} 定制重连退避。
  */
 @Configuration(proxyBeanMethods = false)
 public class RedisCapabilitiesConfig {
@@ -33,6 +36,17 @@ public class RedisCapabilitiesConfig {
     @Profile("test")
     public RedisEnvKeyCleaner redisEnvKeyCleaner(StringRedisTemplate redis, RedisKeys redisKeys) {
         return new RedisEnvKeyCleaner(redis, redisKeys);
+    }
+
+    /**
+     * Lettuce 重连退避 5、10、20、40、60、60… 秒、永不停止（architecture.md 3.9.4、coding-standards 7.2-8）：应用到 Boot 自动配置的
+     * {@code ClientResources}，业务连接与监听容器的订阅连接共用，一并生效。{@code ClientOptions.autoReconnect} 保持缺省 {@code true}；
+     * {@code ConnectionWatchdog} 每次重连的 INFO / WARN 属第三方日志，不调低级别、不过滤，由退避压到每分钟至多 1 组（architecture.md
+     * 6.3 登记例外）。代价：Redis 恢复后最长约 60 秒才重连，期间保持降级。
+     */
+    @Bean
+    public ClientResourcesBuilderCustomizer lettuceReconnectBackoff() {
+        return builder -> builder.reconnectDelay(new LettuceReconnectDelay());
     }
 
     @Bean

@@ -11,6 +11,7 @@ import com.inkstone.common.id.BizNoGenerator;
 import com.inkstone.common.id.BizNoType;
 import com.inkstone.common.web.ClientIpResolver;
 import com.inkstone.support.IntegrationTestBase;
+import io.lettuce.core.resource.ClientResources;
 import java.time.Duration;
 import java.util.HashSet;
 import java.util.List;
@@ -25,6 +26,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessException;
+import org.springframework.data.redis.connection.RedisConnectionFactory;
+import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -82,6 +85,12 @@ class RedisCapabilitiesIT extends IntegrationTestBase {
 
     @Autowired
     private IdempotencyStore idempotencyStore;
+
+    @Autowired
+    private ClientResources clientResources;
+
+    @Autowired
+    private RedisConnectionFactory connectionFactory;
 
     /** 本次运行已用过的 IP：保证同一用例内各来源互不相同。 */
     private final Set<String> usedIps = new HashSet<>();
@@ -215,23 +224,83 @@ class RedisCapabilitiesIT extends IntegrationTestBase {
     @DisplayName("api.md 1.8 占位 TTL ≤ 60 秒，首次结果 TTL ≤ 600 秒且 > 60 秒；占位过期后不写入结果，同键再请求按新请求执行")
     void placeholderAndResultTtls() throws Exception {
         String key = keys.key("idem", "buyer", "1", UUID.randomUUID().toString());
-        assertThat(idempotencyStore.claim(key).state()).isEqualTo(IdempotencyStore.State.ACQUIRED);
+        IdempotencyStore.Claim claim = idempotencyStore.claim(key);
+        assertThat(claim.state()).isEqualTo(IdempotencyStore.State.ACQUIRED);
         assertThat(redis.getExpire(key)).isBetween(1L, 60L);
 
-        idempotencyStore.complete(key, "{\"pay_no\":\"ZF-IT\"}");
+        idempotencyStore.complete(key, claim.token(), "{\"pay_no\":\"ZF-IT\"}");
         assertThat(redis.getExpire(key)).isGreaterThan(60L).isLessThanOrEqualTo(600L);
         assertThat(idempotencyStore.claim(key)).isEqualTo(IdempotencyStore.Claim.completed("{\"pay_no\":\"ZF-IT\"}"));
 
         String expiring = keys.key("idem", "buyer", "1", UUID.randomUUID().toString());
-        assertThat(idempotencyStore.claim(expiring).state()).isEqualTo(IdempotencyStore.State.ACQUIRED);
-        redis.expire(expiring, Duration.ofMillis(50));
-        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
-        while (Boolean.TRUE.equals(redis.hasKey(expiring)) && System.nanoTime() < deadline) {
-            Thread.sleep(20);
-        }
-        idempotencyStore.complete(expiring, "{\"pay_no\":\"late\"}");
+        IdempotencyStore.Claim expired = idempotencyStore.claim(expiring);
+        assertThat(expired.state()).isEqualTo(IdempotencyStore.State.ACQUIRED);
+        expireNow(expiring);
+        idempotencyStore.complete(expiring, expired.token(), "{\"pay_no\":\"late\"}");
         assertThat(redis.hasKey(expiring)).isFalse();
         assertThat(idempotencyStore.claim(expiring).state()).isEqualTo(IdempotencyStore.State.ACQUIRED);
+    }
+
+    @Test
+    @DisplayName(
+            "api.md 1.8 占位属于本请求：A 的占位过期、B 重新占位后，A 完成不覆盖 B 的占位、A 失败不删除 B 的占位；B 照常写入首次结果；" + "占位值以 P 开头、两次占位的 token 不同")
+    void placeholderBelongsToItsRequest() throws Exception {
+        String key = keys.key("idem", "buyer", "1", UUID.randomUUID().toString());
+        IdempotencyStore.Claim a = idempotencyStore.claim(key);
+        assertThat(a.state()).isEqualTo(IdempotencyStore.State.ACQUIRED);
+        assertThat(redis.opsForValue().get(key)).isEqualTo(RedisIdempotencyStore.IN_PROGRESS_PREFIX + a.token());
+        expireNow(key);
+
+        IdempotencyStore.Claim b = idempotencyStore.claim(key);
+        assertThat(b.state()).isEqualTo(IdempotencyStore.State.ACQUIRED);
+        assertThat(b.token()).isNotBlank().isNotEqualTo(a.token());
+        String bPlaceholder = redis.opsForValue().get(key);
+        assertThat(bPlaceholder)
+                .startsWith(RedisIdempotencyStore.IN_PROGRESS_PREFIX)
+                .endsWith(b.token());
+
+        idempotencyStore.complete(key, a.token(), "{\"pay_no\":\"from-a\"}");
+        assertThat(redis.opsForValue().get(key)).isEqualTo(bPlaceholder);
+        assertThat(redis.getExpire(key)).isBetween(1L, 60L);
+        assertThat(idempotencyStore.claim(key).state()).isEqualTo(IdempotencyStore.State.IN_PROGRESS);
+
+        idempotencyStore.release(key, a.token());
+        assertThat(redis.opsForValue().get(key)).isEqualTo(bPlaceholder);
+
+        idempotencyStore.complete(key, b.token(), "{\"pay_no\":\"from-b\"}");
+        assertThat(idempotencyStore.claim(key)).isEqualTo(IdempotencyStore.Claim.completed("{\"pay_no\":\"from-b\"}"));
+        assertThat(redis.getExpire(key)).isGreaterThan(60L).isLessThanOrEqualTo(600L);
+
+        // 首次结果写入后，持有旧 token 的删除也不生效
+        idempotencyStore.release(key, b.token());
+        assertThat(redis.opsForValue().get(key))
+                .isEqualTo(RedisIdempotencyStore.DONE_PREFIX + "{\"pay_no\":\"from-b\"}");
+
+        String released = keys.key("idem", "buyer", "1", UUID.randomUUID().toString());
+        IdempotencyStore.Claim own = idempotencyStore.claim(released);
+        idempotencyStore.release(released, own.token());
+        assertThat(redis.hasKey(released)).isFalse();
+    }
+
+    @Test
+    @DisplayName("architecture.md 3.9.4 Lettuce 重连退避作用于 Boot 自动配置的 ClientResources，连接工厂使用的正是该实例（未自建）")
+    void lettuceUsesAutoConfiguredClientResourcesWithBackoff() {
+        assertThat(clientResources.reconnectDelay()).isInstanceOf(LettuceReconnectDelay.class);
+        assertThat(connectionFactory)
+                .isInstanceOfSatisfying(
+                        LettuceConnectionFactory.class,
+                        factory -> assertThat(factory.getClientConfiguration().getClientResources())
+                                .containsSame(clientResources));
+    }
+
+    /** 让键立即过期（沿用 50 毫秒写法），等到它确实消失（最长 5 秒）。 */
+    private void expireNow(String key) throws InterruptedException {
+        redis.expire(key, Duration.ofMillis(50));
+        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (Boolean.TRUE.equals(redis.hasKey(key)) && System.nanoTime() < deadline) {
+            Thread.sleep(20);
+        }
+        assertThat(redis.hasKey(key)).isFalse();
     }
 
     @Test

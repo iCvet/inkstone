@@ -22,12 +22,17 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.inkstone.common.config.RabbitConnectionRecovery;
 import com.inkstone.common.config.RabbitConnectionRecovery.Access;
+import com.inkstone.support.Latches;
+import com.inkstone.support.Poll;
 import java.net.ConnectException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -403,6 +408,108 @@ class OutboxRelayTest {
 
         verify(store, times(2)).lease();
         verify(store, times(OutboxEventStore.BATCH_SIZE + 1)).markSent(any());
+    }
+
+    @Test
+    @DisplayName("CR-T-009 R2-2 线程被中断（停止中）时整批成功也不再取下一批")
+    void interruptStopsBeforeNextBatch() {
+        List<OutboxEvent> full = IntStream.rangeClosed(1, OutboxEventStore.BATCH_SIZE)
+                .mapToObj(i -> event(i, "order.paid", "{}"))
+                .toList();
+        when(store.lease()).thenReturn(full, List.of());
+        doAnswer(invocation -> {
+                    CorrelationData correlation = invocation.getArgument(3);
+                    correlation.getFuture().complete(new CorrelationData.Confirm(true, null));
+                    return null;
+                })
+                .when(rabbit)
+                .send(anyString(), anyString(), any(Message.class), any(CorrelationData.class));
+        doAnswer(invocation -> {
+                    Thread.currentThread().interrupt();
+                    return null;
+                })
+                .when(store)
+                .markSent(full.getLast());
+
+        try {
+            relay.runCycle();
+        } finally {
+            Thread.interrupted();
+        }
+
+        verify(store, times(1)).lease();
+        verify(store, times(OutboxEventStore.BATCH_SIZE)).markSent(any());
+    }
+
+    @Test
+    @DisplayName("CR-T-009 R2-2 停止等待超时（替身阻塞）后再启动：旧线程结束前新线程不投递，任一时刻只有一个线程在投递；旧线程结束后正常运行")
+    void restartAfterStopTimeoutNeverRunsTwoRelays() throws Exception {
+        CountDownLatch blocked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicInteger leases = new AtomicInteger();
+        AtomicInteger active = new AtomicInteger();
+        AtomicInteger maxConcurrent = new AtomicInteger();
+        when(store.lease()).thenAnswer(invocation -> {
+            maxConcurrent.accumulateAndGet(active.incrementAndGet(), Math::max);
+            try {
+                if (leases.incrementAndGet() == 1) {
+                    blocked.countDown();
+                    Latches.awaitIgnoringInterrupts(release);
+                }
+                return List.of();
+            } finally {
+                active.decrementAndGet();
+            }
+        });
+
+        relay.start();
+        try {
+            assertThat(blocked.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(relay.stopAndAwait(Duration.ofMillis(200))).isFalse();
+
+            relay.start();
+            assertThat(relay.isRunning()).isTrue();
+            relay.trigger();
+            Thread.sleep(1_500);
+            assertThat(leases).as("新线程在旧线程结束前不取批").hasValue(1);
+
+            release.countDown();
+            Poll.until(Duration.ofSeconds(5), "new relay thread runs after old one finished", () -> leases.get() >= 2);
+            assertThat(maxConcurrent).hasValue(1);
+        } finally {
+            release.countDown();
+            assertThat(relay.stopAndAwait(Duration.ofSeconds(5))).isTrue();
+        }
+    }
+
+    @Test
+    @DisplayName("CR-T-133 问题 1 停止超时后再启动、立即再停止：旧线程仍在投递时 stopAndAwait 返回 false（含未启动时），旧线程结束后返回 true")
+    void stopAndAwaitWaitsForCycleOfEarlierThread() throws Exception {
+        CountDownLatch blocked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        when(store.lease()).thenAnswer(invocation -> {
+            blocked.countDown();
+            Latches.awaitIgnoringInterrupts(release);
+            return List.of();
+        });
+
+        relay.start();
+        try {
+            assertThat(blocked.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(relay.stopAndAwait(Duration.ofMillis(200))).isFalse();
+
+            relay.start();
+            assertThat(relay.stopAndAwait(Duration.ofMillis(200))).isFalse();
+            assertThat(relay.isRunning()).isFalse();
+            assertThat(relay.stopAndAwait(Duration.ofMillis(200)))
+                    .as("未在运行但旧线程仍在投递")
+                    .isFalse();
+
+            release.countDown();
+            assertThat(relay.stopAndAwait(Duration.ofSeconds(5))).isTrue();
+        } finally {
+            release.countDown();
+        }
     }
 
     @Test

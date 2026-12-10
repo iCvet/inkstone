@@ -113,8 +113,8 @@ class LocalFallbacksTest {
 
         SkippingIdempotencyStore store = new SkippingIdempotencyStore();
         assertThat(store.claim("k").state()).isEqualTo(IdempotencyStore.State.SKIPPED);
-        store.complete("k", "{}");
-        store.release("k");
+        store.complete("k", "any-token", "{}");
+        store.release("k", "any-token");
         assertThat(store.claim("k").state()).isEqualTo(IdempotencyStore.State.SKIPPED);
     }
 }

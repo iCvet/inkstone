@@ -12,7 +12,9 @@ import com.inkstone.common.error.ErrorCode;
 import com.inkstone.common.error.FieldErrorItem;
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
@@ -38,31 +40,36 @@ class IdempotentExecutorTest {
         }
     }
 
-    /** 与 Redis 实现同语义的内存替身。 */
+    /** 与 Redis 实现同语义的内存替身：占位值 {@code P} + token，写结果 / 删除只作用于同一 token 的占位；记录各次删除传入的 token。 */
     static class MapStore implements IdempotencyStore {
         final Map<String, String> values = new HashMap<>();
+        final List<String> claimedTokens = new ArrayList<>();
+        final List<String> releasedTokens = new ArrayList<>();
 
         @Override
         public Claim claim(String key) {
-            String value = values.putIfAbsent(key, "P");
+            String token = "token-" + (claimedTokens.size() + 1);
+            String value = values.putIfAbsent(key, "P" + token);
             if (value == null) {
-                return Claim.acquired();
+                claimedTokens.add(token);
+                return Claim.acquired(token);
             }
             return value.startsWith("D") ? Claim.completed(value.substring(1)) : Claim.inProgress();
         }
 
         @Override
-        public void complete(String key, String resultJson) {
-            values.computeIfPresent(key, (k, v) -> "D" + resultJson);
+        public void complete(String key, String token, String resultJson) {
+            values.computeIfPresent(key, (k, v) -> v.equals("P" + token) ? "D" + resultJson : v);
         }
 
         @Override
-        public void release(String key) {
-            values.remove(key);
+        public void release(String key, String token) {
+            releasedTokens.add(token);
+            values.remove(key, "P" + token);
         }
     }
 
-    /** 写结果（可选再加删除占位）时抛出的替身，模拟业务成功后 Redis 中断。 */
+    /** 写结果（可选再加删除占位）时抛出的替身，模拟 Redis 命令执行错误等故障切换不吸收的异常。 */
     static final class FailingCompleteStore extends MapStore {
         final boolean releaseFails;
 
@@ -71,16 +78,17 @@ class IdempotentExecutorTest {
         }
 
         @Override
-        public void complete(String key, String resultJson) {
+        public void complete(String key, String token, String resultJson) {
             throw new IllegalStateException("redis gone during complete");
         }
 
         @Override
-        public void release(String key) {
+        public void release(String key, String token) {
             if (releaseFails) {
+                releasedTokens.add(token);
                 throw new IllegalStateException("redis gone during release");
             }
-            super.release(key);
+            super.release(key, token);
         }
     }
 
@@ -125,7 +133,7 @@ class IdempotentExecutorTest {
     @Test
     @DisplayName("api.md 1.8 同键首个请求未完成 → 40902，不执行")
     void inProgressIsRejected() {
-        store.values.put(REDIS_KEY, "P");
+        store.values.put(REDIS_KEY, "Pfirst-request-token");
 
         assertThatThrownBy(() -> executor.execute("buyer", 7, KEY, PayResult.class, this::pay))
                 .isInstanceOfSatisfying(
@@ -142,10 +150,33 @@ class IdempotentExecutorTest {
                 }))
                 .isSameAs(rejected);
         assertThat(store.values).isEmpty();
+        assertThat(store.releasedTokens).containsExactly("token-1");
 
         assertThat(executor.execute("buyer", 7, KEY, PayResult.class, this::pay))
                 .isNotNull();
         assertThat(executions).hasValue(1);
+    }
+
+    @Test
+    @DisplayName("coding-standards 6-1 业务失败且删除占位抛异常：抛出的仍是原业务异常（错误码不变），只记 1 条 WARN，占位由 60 秒过期兜底")
+    void failureWithReleaseErrorKeepsBusinessException() {
+        FailingCompleteStore failing = new FailingCompleteStore(true);
+        IdempotentExecutor executor = new IdempotentExecutor(
+                failing, new RedisKeys("test"), JsonMapper.builder().build());
+        BizException rejected = BizException.of(ErrorCode.NOT_FOUND);
+
+        assertThatThrownBy(() -> executor.execute("buyer", 7, KEY, PayResult.class, () -> {
+                    throw rejected;
+                }))
+                .isSameAs(rejected)
+                .isInstanceOfSatisfying(
+                        BizException.class, e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.NOT_FOUND));
+        assertThat(failing.releasedTokens).containsExactly("token-1");
+        assertThat(failing.values).containsEntry(REDIS_KEY, "Ptoken-1");
+        assertThat(logs.list).singleElement().satisfies(event -> {
+            assertThat(event.getLevel()).isEqualTo(Level.WARN);
+            assertThat(event.getFormattedMessage()).contains(REDIS_KEY, "redis gone during release");
+        });
     }
 
     @Test
@@ -158,6 +189,7 @@ class IdempotentExecutorTest {
                 .isInstanceOf(JacksonException.class);
         assertThat(executions).hasValue(1);
         assertThat(store.values).isEmpty();
+        assertThat(store.releasedTokens).containsExactly("token-1");
 
         executor.execute("buyer", 7, KEY, PayResult.class, this::pay);
         assertThat(executions).hasValue(2);
@@ -174,6 +206,7 @@ class IdempotentExecutorTest {
 
         assertThat(result.payNo()).isEqualTo("ZF2026112114353901");
         assertThat(failing.values).isEmpty();
+        assertThat(failing.releasedTokens).containsExactly("token-1");
         assertThat(logs.list).singleElement().satisfies(event -> {
             assertThat(event.getLevel()).isEqualTo(Level.WARN);
             assertThat(event.getFormattedMessage()).contains(REDIS_KEY, "redis gone during complete");
@@ -191,7 +224,8 @@ class IdempotentExecutorTest {
 
         assertThat(result).isNotNull();
         assertThat(executions).hasValue(1);
-        assertThat(failing.values).containsEntry(REDIS_KEY, "P");
+        assertThat(failing.values).containsEntry(REDIS_KEY, "Ptoken-1");
+        assertThat(failing.releasedTokens).containsExactly("token-1");
         assertThat(logs.list)
                 .isNotEmpty()
                 .allSatisfy(event -> assertThat(event.getLevel()).isEqualTo(Level.WARN))

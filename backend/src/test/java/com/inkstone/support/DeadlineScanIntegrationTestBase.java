@@ -36,7 +36,7 @@ import org.springframework.test.context.TestPropertySource;
  * <p><b>到期任务的 {@code findDue} 实现要求</b>（coding-standards 5-10 ①）：按 {@code ORDER BY 截止列, id} 键集续批，续批条件写展开的
  * {@code OR}（{@code 截止列 > after.sortAt OR (截止列 = after.sortAt AND id > after.id)}）。每个到期任务的集成测试须覆盖「同一截止时刻
  * 多条、跨批边界」不重不漏：构造 101 条截止时刻相同的到期数据，推进时钟后 {@code scanNow()} 一次，断言 101 条全部处理且每条只处理一次
- * （写法见 {@code scheduler/DeadlineScanTemplateIT}）。
+ * （写法见 {@code scheduler/DeadlineScannerManualRunIT}）。
  *
  * <p><b>注意</b>：{@code @Primary} 时钟作用于上下文内一切取 {@code Clock} 的组件，包括事务外发表投递器的租约与失败退避
  * （{@code OutboxEventStore} 的 {@code next_attempt_at}）和业务编号。时钟冻结或不推进时，首次投递失败的事件不会重试、租约不会过期；断言
