@@ -16,6 +16,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -38,7 +39,9 @@ import org.springframework.stereotype.Service;
  * {@link TestDataResetGate} 拒绝其他请求（50301），同一时刻只允许一次重置。
  *
  * <ol>
- *   <li>暂停本实例的事务外发表投递器与各监听方的后台处理（截止扫描器等），等待进行中的批次结束；
+ *   <li>前置校验与暂停：(a) {@code SELECT DATABASE()} 必须为 {@value #TEST_DATABASE}；(b) 等待已通过闸门的在途请求结束；(c) 暂停
+ *       事务外发表投递器与各监听方的后台处理（截止扫描器等），等待进行中的批次结束。(b)、(c) 各最长 10 秒，超时即本步失败；本步失败时库与
+ *       缓存都未改动；
  *   <li>对当前库全部表（不含 {@code flyway_schema_history}）执行 {@code TRUNCATE}——测试库专用，含禁删表；
  *   <li>执行 {@code db/seed/base} 种子，{@code DEMO} 时再执行 {@code db/seed/demo}（与部署同一套脚本，任何违反约束的行都使本步失败）；
  *   <li>删除本环境 Redis 键 {@code ink:test:*}；
@@ -55,6 +58,13 @@ import org.springframework.stereotype.Service;
 public class TestDataResetService {
 
     static final String FLYWAY_HISTORY_TABLE = "flyway_schema_history";
+
+    /** 测试环境约定库名（api/system.md API-397 第 1 步 (a)、architecture.md 6.5 {@code INKSTONE_DB_NAME}）。 */
+    static final String TEST_DATABASE = "inkstone_test";
+
+    /** 第 1 步 (b)、(c) 的最长等待时间。 */
+    static final Duration PAUSE_TIMEOUT = Duration.ofSeconds(10);
+
     static final int FAILURE_SUMMARY_MAX_LENGTH = 200;
 
     private static final Logger log = LoggerFactory.getLogger(TestDataResetService.class);
@@ -103,10 +113,7 @@ public class TestDataResetService {
         BizException failure = null;
         try {
             try {
-                step("1", () -> {
-                    outboxRelay.stop();
-                    listeners.forEach(TestDataResetListener::pauseForReset);
-                });
+                step("1", this::checkAndPause);
                 step("2", this::truncateAllTables);
                 step("3", () -> runSeeds(dataset));
                 step("4", redisCleaner::deleteAll);
@@ -138,6 +145,39 @@ public class TestDataResetService {
                 OffsetDateTime.now(clock),
                 OffsetDateTime.now(BeijingTime.systemClock()),
                 durationMs);
+    }
+
+    private void checkAndPause() {
+        String database = currentDatabase();
+        if (!TEST_DATABASE.equals(database)) {
+            throw new IllegalStateException("database is '" + database + "', expected '" + TEST_DATABASE + "'");
+        }
+        try {
+            if (!gate.awaitIdle(PAUSE_TIMEOUT)) {
+                throw new IllegalStateException(
+                        "in-flight requests did not finish within " + PAUSE_TIMEOUT.toSeconds() + "s");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("interrupted while waiting for in-flight requests", e);
+        }
+        if (!outboxRelay.stopAndAwait(PAUSE_TIMEOUT)) {
+            throw new IllegalStateException(
+                    "outbox relay: running batch did not finish within " + PAUSE_TIMEOUT.toSeconds() + "s");
+        }
+        listeners.forEach(TestDataResetListener::pauseForReset);
+    }
+
+    private String currentDatabase() {
+        Connection connection = DataSourceUtils.getConnection(dataSource);
+        try (Statement statement = connection.createStatement();
+                ResultSet rs = statement.executeQuery("SELECT DATABASE()")) {
+            return rs.next() ? rs.getString(1) : null;
+        } catch (SQLException e) {
+            throw new IllegalStateException(e.getMessage(), e);
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
+        }
     }
 
     private void resume(boolean relayWasRunning) {

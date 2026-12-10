@@ -101,18 +101,27 @@ public class OutboxRelay implements SmartLifecycle {
 
     @Override
     public synchronized void stop() {
+        if (!stopAndAwait(CONFIRM_TIMEOUT)) {
+            log.warn("outbox relay did not stop in time");
+        }
+    }
+
+    /**
+     * 停止周期运行并等待进行中的批次结束，最长 {@code timeout}；返回是否已结束（未在运行时为 true）。测试数据重置第 1 步据此判定暂停
+     * 是否完成（api/system.md API-397，超时即该步失败）。
+     */
+    public synchronized boolean stopAndAwait(Duration timeout) {
         ScheduledExecutorService pool = executor;
         if (pool == null) {
-            return;
+            return true;
         }
         executor = null;
         pool.shutdownNow();
         try {
-            if (!pool.awaitTermination(CONFIRM_TIMEOUT.toSeconds(), TimeUnit.SECONDS)) {
-                log.warn("outbox relay did not stop in time");
-            }
+            return pool.awaitTermination(timeout.toMillis(), TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+            return false;
         }
     }
 

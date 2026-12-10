@@ -1,6 +1,8 @@
 package com.inkstone.system.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.Mockito.doThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -9,7 +11,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.inkstone.common.event.EventQueue;
+import com.inkstone.common.event.EventQueuePurger;
 import com.inkstone.common.event.EventTopology;
+import com.inkstone.common.event.OutboxRelay;
 import com.inkstone.common.web.ClientIpResolver;
 import com.inkstone.common.web.TestDataResetGate;
 import com.inkstone.db.SeedDataIT;
@@ -18,6 +22,7 @@ import com.inkstone.system.domain.ParamCode;
 import com.inkstone.system.service.ParamService;
 import com.inkstone.system.service.TechParamService;
 import java.math.BigDecimal;
+import java.net.URI;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -33,6 +38,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -66,6 +72,12 @@ class TestSupportIT extends IntegrationTestBase {
 
     @Autowired
     private TestDataResetGate gate;
+
+    @Autowired
+    private OutboxRelay outboxRelay;
+
+    @MockitoSpyBean
+    private EventQueuePurger queuePurger;
 
     /** 其他集成测试共用这个库：每个用例结束都恢复为 DEMO 种子状态。 */
     @AfterEach
@@ -175,33 +187,106 @@ class TestSupportIT extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("API-398 P-01～P-09 更新 sys_param 并删缓存，不受可调范围限制、不写操作日志；P-10～P-18 写进程内覆盖值")
-    void overridesParams() throws Exception {
+    @DisplayName("API-398 P-01～P-09 更新 sys_param、提交后删缓存，不受可调范围限制（同步放宽 min/max）、不写操作日志")
+    void overridesStoredParams() throws Exception {
         assertThat(paramService.getDuration(ParamCode.P02)).isEqualTo(Duration.ofMinutes(14400));
 
         overrideParam("P-02", "2")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.code").value("P-02"))
+                .andExpect(jsonPath("$.data.item").value(nullValue()))
                 .andExpect(jsonPath("$.data.param_value").value("2"));
         overrideParam("P-01", "999").andExpect(status().isOk());
-        overrideParam("P-11", "1").andExpect(status().isOk());
 
         assertThat(paramService.getDuration(ParamCode.P02)).isEqualTo(Duration.ofMinutes(2));
         assertThat(paramService.getDuration(ParamCode.P01)).isEqualTo(Duration.ofMinutes(999));
-        assertThat(techParamService.loginLockDuration()).isEqualTo(Duration.ofMinutes(1));
+        assertThat(jdbcTemplate.queryForObject("SELECT max_value FROM sys_param WHERE code = 'P-01'", BigDecimal.class))
+                .isEqualByComparingTo("999");
         assertThat(count("sys_operation_log")).isZero();
     }
 
     @Test
-    @DisplayName("API-398 非正整数或未知参数 → 40001")
+    @DisplayName("API-398 V1.7 P-10 / P-11 按 item 覆盖子项（P-10 重发间隔按秒、P-11 缺省锁定时长），P-13 按秒，响应回显 item")
+    void overridesTechParamItems() throws Exception {
+        overrideParam("P-10", "daily_limit", "2")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.code").value("P-10"))
+                .andExpect(jsonPath("$.data.item").value("daily_limit"))
+                .andExpect(jsonPath("$.data.param_value").value("2"));
+        overrideParam("P-10", "resend_interval", "5").andExpect(status().isOk());
+        overrideParam("P-11", "1")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.item").value("lock_duration"));
+        overrideParam("P-11", "max_failures", "2").andExpect(status().isOk());
+        overrideParam("P-13", "3")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.item").value(nullValue()));
+
+        assertThat(techParamService.smsCode().dailyLimit()).isEqualTo(2);
+        assertThat(techParamService.smsCode().resendInterval()).isEqualTo(Duration.ofSeconds(5));
+        assertThat(techParamService.loginLockDuration()).isEqualTo(Duration.ofMinutes(1));
+        assertThat(techParamService.loginMaxFailures()).isEqualTo(2);
+        assertThat(techParamService.guideTimeout()).isEqualTo(Duration.ofSeconds(3));
+    }
+
+    @Test
+    @DisplayName("API-398 非正整数、不可覆盖的编码（P-07 / P-12 / P-18）、P-10 缺 item → 40001")
     void rejectsInvalidOverride() throws Exception {
         overrideParam("P-02", "1.5")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(40001))
                 .andExpect(jsonPath("$.errors[0].field").value("param_value"));
-        overrideParam("P-07", "2")
+        for (String code : List.of("P-07", "P-12", "P-18")) {
+            overrideParam(code, "2")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0].field").value("code"));
+        }
+        overrideParam("P-10", "2")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors[0].field").value("code"));
+                .andExpect(jsonPath("$.errors[0].field").value("item"));
+        assertThat(techParamService.llmMonthlyBudget()).isEqualByComparingTo("100");
+    }
+
+    @Test
+    @DisplayName("CR-T-009 问题 1 / api.md 2.2 路径参数与百分号编码的变体无令牌：404，不执行重置（库未清空）")
+    void pathVariantsCannotResetWithoutToken() throws Exception {
+        jdbcTemplate.update("DELETE FROM prd_sku WHERE id = 1101");
+
+        for (var request : List.of(
+                post("/api/v1/test-support;a=b/reset"),
+                post("/api/v1;x/test-support/reset"),
+                post(URI.create("/api/v1/%74est-support/reset")),
+                post(URI.create("/api/v1/test%2Dsupport/reset")),
+                put("/api/v1/test-support;x=1/params/P-02"))) {
+            mockMvc.perform(request.contentType(MediaType.APPLICATION_JSON).content("{\"param_value\":\"2\"}"))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value(40401));
+        }
+
+        assertThat(count("prd_sku")).isEqualTo(SeedDataIT.EXPECTED_ROWS.get("prd_sku") - 1);
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT param_value FROM sys_param WHERE code = 'P-02'", BigDecimal.class))
+                .isEqualByComparingTo("14400");
+    }
+
+    @Test
+    @DisplayName("CR-T-009 问题 5 某一步失败：HTTP 500、code = 50000、data.failed_step；闸门已释放、投递器已恢复")
+    void failedStepResponse() throws Exception {
+        assertThat(outboxRelay.isRunning()).isTrue();
+        doThrow(new IllegalStateException("broker unreachable"))
+                .doCallRealMethod()
+                .when(queuePurger)
+                .purgeAll();
+
+        reset("{\"dataset\":\"DEMO\"}")
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value(50000))
+                .andExpect(jsonPath("$.data.failed_step").value("6: IllegalStateException: broker unreachable"));
+
+        assertThat(gate.isResetting()).isFalse();
+        assertThat(gate.inFlight()).isZero();
+        assertThat(outboxRelay.isRunning()).isTrue();
+        mockMvc.perform(get("/api/v1/common/dicts")).andExpect(status().isOk());
     }
 
     private ResultActions reset(String body) throws Exception {
@@ -212,10 +297,15 @@ class TestSupportIT extends IntegrationTestBase {
     }
 
     private ResultActions overrideParam(String code, String value) throws Exception {
+        return overrideParam(code, null, value);
+    }
+
+    private ResultActions overrideParam(String code, String item, String value) throws Exception {
+        String itemJson = item == null ? "" : ",\"item\":\"" + item + "\"";
         return mockMvc.perform(put("/api/v1/test-support/params/{code}", code)
                 .header(ClientIpResolver.TEST_SUPPORT_TOKEN_HEADER, TOKEN)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"param_value\":\"" + value + "\"}"));
+                .content("{\"param_value\":\"" + value + "\"" + itemJson + "}"));
     }
 
     private Map<String, Integer> countRows(Iterable<String> tables) {
