@@ -3,10 +3,10 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.10 |
+| 版本 | V1.11 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
-| 依据 | 设计澄清（CR-T-008 遗留、CR-T-132 遗留）：代码评审记录 docs/05-dev/reviews/CR-T-008.md 第 2 轮问题 10、CR-T-132.md 第 1 轮建议 1～3、api.md V1.9、architecture.md V1.10；设计澄清（CR-T-008、CR-T-007 遗留）：代码评审记录 docs/05-dev/reviews/CR-T-008.md 第 1 轮、CR-T-007.md 第 2 轮与补充复核、architecture.md V1.9、database.md V1.6；设计澄清（CR-T-007）：代码评审记录 docs/05-dev/reviews/CR-T-007.md 第 1 轮、architecture.md V1.8、database.md V1.5；设计澄清（CR-T-006）：代码评审记录 docs/05-dev/reviews/CR-T-006.md、api.md V1.8、architecture.md V1.7；设计澄清（T-005 开发）：api.md V1.7、architecture.md V1.6；设计澄清（CR-T-004 建议 14）；设计澄清（CR-T-004）：代码评审记录 docs/05-dev/reviews/CR-T-004.md 第 1 轮、api.md V1.6；设计澄清（T-004 开发）：architecture.md V1.5；设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）：architecture.md V1.4、api.md V1.4；CHG-004 联动：PRD V1.4、architecture.md V1.3、api/guide.md V1.2、api/trade.md V1.1；原依据：概要设计 architecture.md V0.5、数据库设计 database.md V0.5、接口设计 api.md V0.4、技术评审记录 reviews/design-review-v0.4.md、变更单 CHG-002 第 4.1 节、用户 2026-11-25 选型决策 |
+| 依据 | 设计澄清（T-009 开发 / CR-T-009 第 1 轮意见 4、问题 1）：代码评审记录 docs/05-dev/reviews/CR-T-009.md、api.md V1.10 2.2、api/system.md V1.7 第 1 节、database.md V1.7 4.48；设计澄清（CR-T-008 遗留、CR-T-132 遗留）：代码评审记录 docs/05-dev/reviews/CR-T-008.md 第 2 轮问题 10、CR-T-132.md 第 1 轮建议 1～3、api.md V1.9、architecture.md V1.10；设计澄清（CR-T-008、CR-T-007 遗留）：代码评审记录 docs/05-dev/reviews/CR-T-008.md 第 1 轮、CR-T-007.md 第 2 轮与补充复核、architecture.md V1.9、database.md V1.6；设计澄清（CR-T-007）：代码评审记录 docs/05-dev/reviews/CR-T-007.md 第 1 轮、architecture.md V1.8、database.md V1.5；设计澄清（CR-T-006）：代码评审记录 docs/05-dev/reviews/CR-T-006.md、api.md V1.8、architecture.md V1.7；设计澄清（T-005 开发）：api.md V1.7、architecture.md V1.6；设计澄清（CR-T-004 建议 14）；设计澄清（CR-T-004）：代码评审记录 docs/05-dev/reviews/CR-T-004.md 第 1 轮、api.md V1.6；设计澄清（T-004 开发）：architecture.md V1.5；设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）：architecture.md V1.4、api.md V1.4；CHG-004 联动：PRD V1.4、architecture.md V1.3、api/guide.md V1.2、api/trade.md V1.1；原依据：概要设计 architecture.md V0.5、数据库设计 database.md V0.5、接口设计 api.md V0.4、技术评审记录 reviews/design-review-v0.4.md、变更单 CHG-002 第 4.1 节、用户 2026-11-25 选型决策 |
 | 更新日期 | 2026-12-09 |
 
 ## 修订记录
@@ -27,6 +27,7 @@
 | V1.8 | 2026-12-08 | 设计澄清（CR-T-007）：(1) 4.2 新增「健康指标」规则——不得向健康端点抛出异常；Redis / RabbitMQ 健康指标共用故障状态与退避、退避期内不连接、自身不记 WARN / ERROR（architecture.md V1.8 6.3）；(2) 7.3-5 确认时机明确为容器 `AUTO` 确认并写明约束，新增 7.3-9 监听容器工厂与定制器唯一口径（architecture.md V1.8 3.9.3）；(3) 7.3-2 补「新增事件类型同时新增迁移重建 CHECK」，8.3-12 补事件类型目录守卫测试，8.3-13 补健康检查必测场景 | 架构师 | 设计澄清（CR-T-007） |
 | V1.9 | 2026-12-09 | 设计澄清（CR-T-008、CR-T-007 遗留）：(1) 4.2 MDC 改为 5 个固定字段与行格式（architecture.md V1.9 6.3），扫描批次结果有落库才记 INFO；(2) 5-10 取 ID 统一 `ORDER BY 截止列, id` 并改为键集续批、结束条件「取不满或 20 批」，`DeadlineJob` 契约随之调整；自动运行开关 `inkstone.scheduler.deadline-scan.auto-startup`；(3) 5-15 登记取批事务 READ COMMITTED 及原因，禁止回退；(4) 7.2-5 日志量按「具备独立恢复逻辑的组件」计数，新增 7.2-8 Lettuce 重连退避 5→60 秒；(5) 8.3-8 补扫描器续批与开关必测场景 | 架构师 | 设计澄清（CR-T-008）、设计澄清（CR-T-007 遗留） |
 | V1.10 | 2026-12-09 | 设计澄清（CR-T-008 遗留、CR-T-132 遗留）：(1) 8.1 新增「完整上下文集成测试的基类」——启动完整应用上下文的集成测试必须继承 `IntegrationTestBase` 体系，不得另写 `@SpringBootTest`，由单独的 ArchUnit 测试类（`ImportOption.OnlyIncludeTests`）守卫；第 9 节 ArchUnit 行同步（CR-T-008 第 2 轮问题 10）；(2) 6-1 幂等占位改为**带本请求标识**：占位值 `P` + UUID，写首次结果与删除占位用 Lua 比较后替换 / 比较后删除，只作用于本请求自己的占位（api.md V1.9 1.8，CR-T-132 建议 3）；业务失败分支删除占位改用 `releaseQuietly`，不让 Redis 命令错误盖掉业务错误码（建议 1）；写结果失败两类路径的 Javadoc 口径（建议 2）；补必测场景 | 架构师 | 设计澄清（CR-T-008 遗留、CR-T-132 遗留） |
+| V1.11 | 2026-12-09 | 设计澄清（T-009 开发 / CR-T-009 第 1 轮）：(1) 7.1 新增「操作日志」行：操作人只经 `Operator` 工厂、写入只经 `OperationLogWriter`，ArchUnit 限制 `OperationLog.setOperatorName` 只由 `OperationLogService` 调用；(2) 7.1 新增「按路径工作的过滤器」行：不得用原始 `getRequestURI()` 做前缀判断，测试辅助路径用 `common/web` 唯一判定工具（api/system.md V1.7 第 1 节），含 `;` / `%` 的路径已由最早的过滤器拒绝（api.md V1.10 2.2）；(3) 测试工具表 ArchUnit 行同步 | 架构师 | 设计澄清（T-009 开发）、CR-T-009 |
 
 ---
 
@@ -294,6 +295,8 @@ throw BizException.invalidField("reason", "REQUIRED", "请选择售后原因"); 
 | 外部能力 | 业务代码只依赖 `integration` 的端口接口；不得出现 `if (channel == ALIPAY)` 式分支（渠道差异在适配器内） |
 | 导购提示词 | 放 `resources/prompts/guide/v{n}/`；任何修改（含 `manifest.yaml` 的 `generation` 参数）都新建版本目录并更新配置中的版本号（5.5 通用判定规则第 2 项的版本锁定）。目录内每个文件都在 `manifest.yaml` 中标注 `visibility: private / public`（api/guide.md 1.8，CHG-004）：行为规则、角色设定、数据块格式、内部标记名、意图识别提示为 `private`；固定表述（FS-01～FS-42）原文**只**写在 public 文件 `fixed-statements.yaml`，private 文件与 Java 代码只以编号 / 占位键（`{{FS-03}}`）引用，不得内联原文。`PromptManifestTest` 必须通过（文件与清单一致、占位键可解析、private 文件不含任一固定表述中连续 20 字） |
 | 导购计时与长度 | P-13 用一个从 `accepted` 起的服务端整体计时器判定超时，到时取消编排、发 `error` 并立即 flush；`ChatModelPort` 调用的读超时取「剩余时间 + 2 秒」与配置上限的较小者，不得短于剩余时间；P-13 用真实时间，不用注入的测试 `Clock`。正文长度只靠提示词（目标 500 字）控制，`max_tokens` 只作保护；模型返回的 `finish_reason` 必须写入 `gd_message.gen_params`；不在运行时按字数截断（api/guide.md 1.5、1.7，CHG-004） |
+| 操作日志 | 操作人只经 `common/audit` 的 `Operator` 静态工厂构造（展示名按 ux-spec 6.17 生成，构造时按码点校验 ≤ 50），写入只经 `OperationLogWriter.write(OperationLogEntry)`；`OperationLog.setOperatorName` 只允许 `system.service.OperationLogService` 调用（**ArchUnit**，V1.11）。`operator_name` 的取回依赖快照格式受控（database.md 4.48） |
+| 按路径工作的过滤器 | 判定「请求属于哪类路径」时不得对原始 `getRequestURI()` 做字符串前缀比较；用与路由匹配一致的规范化路径（去路径参数、解码）按路径段比较。测试辅助路径只用 `common/web` 的唯一判定工具（api/system.md 第 1 节）。含 `;` 或 `%` 的请求路径由 `RequestIdFilter` 之后最早的过滤器统一按 40401 / 404 拒绝（api.md 2.2，V1.11） |
 | 完成订单 | 「已发货 → 已完成」只能经 `TradeOrderService.completeReceipt(orderId, method)`（api/trade.md 第 6 节，CHG-004）；其他代码（含 fulfillment 扫描器、测试辅助）不得直接更新 `trd_order.status = 'COMPLETED'`，ArchUnit / 代码评审检查。完成方式由该方法按 `Clock.now() >= auto_confirm_at` 决定，调用方不得自行推断 |
 | 导购数据 | 商家 / 买家文本、知识库内容只进入带分隔符的数据块；来源与卡片只能由服务端按引用编号组装，模型输出的编号不在数据块内的一律丢弃；**不做运行时关键词拦截或替换**（CHG-002 要点 3-1）；判定词表只存在于 `tests/guide-eval` |
 | 推送与消息 | 可靠副作用经事务外发表；易失推送在事务提交后经 Redis Pub/Sub；事件类型、站内消息事件编码、推送 type 用 database.md 5.19 / 5.14、api.md 1.11 中的值 |
@@ -381,7 +384,7 @@ throw BizException.invalidField("reason", "REQUIRED", "请选择售后原因"); 
 |---|---|---|---|
 | Spotless + palantir-java-format | Java 格式化（含 import 排序、去除未用 import） | `backend/pom.xml` | 检查 `.\mvnw.cmd spotless:check`；修复 `.\mvnw.cmd spotless:apply` |
 | javac `-Xlint:all` | 编译告警 | `backend/pom.xml` | 随 `.\mvnw.cmd compile`；新增告警须在评审中说明 |
-| ArchUnit | 分层、模块依赖方向、金额字段类型、禁止 `java.util.Date`；完整上下文集成测试必须继承 `IntegrationTestBase` 体系（8.1，V1.10，导入测试类的单独规则类） | `backend/src/test/java/com/inkstone/architecture/` | 随 `.\mvnw.cmd test` |
+| ArchUnit | 分层、模块依赖方向、金额字段类型、禁止 `java.util.Date`；`OperationLog.setOperatorName` 只由 `OperationLogService` 调用（V1.11）；完整上下文集成测试必须继承 `IntegrationTestBase` 体系（8.1，V1.10，导入测试类的单独规则类） | `backend/src/test/java/com/inkstone/architecture/` | 随 `.\mvnw.cmd test` |
 | JaCoCo | 覆盖率与阈值 | `backend/pom.xml` | `.\mvnw.cmd verify` |
 | ESLint 9（flat config）+ eslint-plugin-vue + typescript-eslint | 前端 lint | `frontend/eslint.config.js` | `cd frontend; npm run lint`（修复 `npm run lint -- --fix`） |
 | Prettier 3 | 前端格式化 | `frontend/.prettierrc` | `npm run format:check`（修复 `npm run format`） |

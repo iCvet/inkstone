@@ -3,10 +3,10 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.6 |
+| 版本 | V1.7 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
-| 依据 | PRD V1.4（含 CHG-001～CHG-004）、交互说明 V1.1、概要设计 architecture.md V0.4、接口设计 api.md V0.3、用户 2026-11-25 选型决策、用户 2026-11-26 决策、技术评审记录 reviews/design-review-v0.4.md、设计澄清 PRE-10、设计澄清（CR-T-007）、设计澄清（CR-T-008、CR-T-007 遗留） |
+| 依据 | PRD V1.4（含 CHG-001～CHG-004）、交互说明 V1.1、概要设计 architecture.md V0.4、接口设计 api.md V0.3、用户 2026-11-25 选型决策、用户 2026-11-26 决策、技术评审记录 reviews/design-review-v0.4.md、设计澄清 PRE-10、设计澄清（CR-T-007）、设计澄清（CR-T-008、CR-T-007 遗留）、设计澄清（T-009 开发） |
 | 更新日期 | 2026-12-09 |
 
 > 本文分两部分编写。**第一部分（V0.1～V0.2）**定下：数据库与命名规范、公共字段与类型约定、概念模型、全量表清单、统一枚举与状态字典（含事件类型）、业务编号规则。**第二部分（V0.3，数据库包）**补充第 4 节物理表结构与索引、5.17 操作日志动作、第 7～9 节，并同步编写 `schema.sql`（建表）与 `seed.sql`（种子）；第二部分没有改动第一部分定下的表名、枚举编码和编号格式，需要调整框架的事项另行提出。
@@ -26,6 +26,7 @@
 | V1.4 | 2026-12-05 | 设计澄清（RISK-07 ②、CR-T-003 偏差 ⑧；**不改表结构、CHECK 与种子数据**，schema.sql / seed.sql 不变）：8.1「测试环境重置」——`clock_at` 下限改为 `2026-10-01T00:00:00+08:00`（允许早于种子最晚时刻），`DEMO` 重置后按实际文件回填 `sys_file` 演示图片的 `sha256` / `size_bytes`；与 api/system.md V1.3 API-397 一致 | 架构师 | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07） |
 | V1.5 | 2026-12-08 | 设计澄清（CR-T-007 需转架构师的问题 1；**只改一条 CHECK，不改表结构与种子数据**）：`ck_sys_outbox_event_event_type` 补 `product.violation_lifted`、`shop.unfrozen`，与 5.19 的 22 个事件类型一致。这两个类型在 V0.5（PM-D05）登记到 5.19 时只同步了 `msg_notice` 的 CHECK，漏改本约束；V1.1（CHG-003）写「不改 CHECK」沿用了这一遗漏。4.51「约束与备注」改为「5.19 的 22 个类型」并写明守卫测试；schema.sql 同步。已合入的基线迁移不修改，按第 9 节新增迁移重建该约束（T-007 返工实现） | 架构师 | 设计澄清（CR-T-007）；CHG-003 遗留 |
 | V1.6 | 2026-12-09 | 设计澄清（CR-T-008 问题 6、CR-T-007 遗留；**不改表结构、索引、CHECK 与种子数据**，schema.sql 不变）：(1) 4.51 登记投递器取批事务固定 READ COMMITTED 及原因（避免多实例范围 `FOR UPDATE` 间隙锁死锁），禁止回退；(2) 4.52 扫描查询写法改为 `ORDER BY 截止列, id` + 键集续批，说明现有「状态 + 截止列」索引隐含主键次序、无需新增索引 | 架构师 | 设计澄清（CR-T-008）、设计澄清（CR-T-007 遗留） |
+| V1.7 | 2026-12-09 | 设计澄清（T-009 开发；**不改表结构、索引、CHECK 与种子数据**，schema.sql / seed.sql 不变）：(1) 8.1「测试环境重置」改为清空**全部 51 张表（含禁删表与 `sys_region`）**、只保留 `flyway_schema_history`，`sys_region` 随 base 种子恢复（原写「除 `sys_region` 外」，与 api/system.md API-397 第 2 步矛盾，按实现与接口统一）；原 ①～⑥ 编号清单删去，步骤与各步承接任务以 api/system.md V1.7 API-397 为唯一来源，写明密码哈希重写由 T-012、知识片段补建由 T-048、可见快照由 T-049 经 `TestDataResetListener` 实现；并要求 T-013 的完整行政区划种子用多行 `INSERT`；(2) 4.47 登记 API-398 越界时同步放宽 `min_value` / `max_value`（仅测试库）；5.16 登记 P-07 不可单独覆盖、P-10～P-18 编码不实现字典接口的理由；(3) 4.48 `operator_name` 写明展示名快照的取回规则（「申请人」按动作判定，不按名称文字），不加列；(4) 5.17 写明「每个动作只属于一个对象类型」，`target_type` 由动作决定；(5) 补充（CR-T-009 第 1 轮）：4.48 写明快照最长 39 字、`Operator` 构造按 ≤ 50 码点校验、写入只经工厂（ArchUnit）；8.1 写明重置前校验库名 `inkstone_test` | 架构师 | 设计澄清（T-009 开发） |
 
 ---
 
@@ -1585,7 +1586,7 @@ erDiagram
 |---|---|---|---|
 | uk_sys_param_code | code | 唯一 | 按编码读参数（Redis 缓存未命中时）；参数配置页 |
 
-约束与备注：CHECK `ck_sys_param_range`（`min_value <= param_value AND param_value <= max_value`）、`ck_sys_param_scale`（`value_scale IN (0, 2)`）。修改历史写 `sys_operation_log`（`PARAM_UPDATE`，`target_type = 'PARAM'`，`target_id = sys_param.id`，前后值 JSON 含参数编码，REQ-038 规则 3）。修改只影响之后新开始的计时：截止时刻在计时开始时写入业务表（1.4）。
+约束与备注：CHECK `ck_sys_param_range`（`min_value <= param_value AND param_value <= max_value`）、`ck_sys_param_scale`（`value_scale IN (0, 2)`）。修改历史写 `sys_operation_log`（`PARAM_UPDATE`，`target_type = 'PARAM'`，`target_id = sys_param.id`，前后值 JSON 含参数编码，REQ-038 规则 3）。修改只影响之后新开始的计时：截止时刻在计时开始时写入业务表（1.4）。**测试环境例外**（V1.7，设计澄清（T-009 开发））：test profile 的 API-398 不受可调范围限制，值越界时同一 `UPDATE` 内把 `min_value` / `max_value` 放宽到包含该值以满足 `ck_sys_param_range`，不写操作日志；API-397 重置随 base 种子恢复原范围。
 
 ### 4.48 `sys_operation_log`（操作日志 · system，只追加）
 说明：关键操作留痕（NFR-014），在对象详情页「操作记录」区块展示（ux-spec 6.17）；保留 ≥ 180 天，首期不清理。
@@ -1594,7 +1595,7 @@ erDiagram
 |---|---|---|---|---|---|
 | operator_type | VARCHAR(32) | 否 | — | | 5.1：`BUYER` / `MERCHANT` / `OPS` / `SYSTEM` |
 | operator_id | BIGINT | 是 | NULL | | 操作人账号 ID；`SYSTEM` 为 NULL |
-| operator_name | VARCHAR(50) | 否 | — | | 按 ux-spec 6.17 渲染后的展示名快照：「买家（砚友0001）」「申请人（歙韵堂）」「墨石斋」「运营管理员（admin）」「系统」 |
+| operator_name | VARCHAR(50) | 否 | — | | 按 ux-spec 6.17 渲染后的展示名快照：「买家（砚友0001）」「申请人（歙韵堂）」「墨石斋」「运营管理员（admin）」「系统」。最长 39 字（「运营管理员（」6 + 账号 32 + 「）」1；买家 19、申请人 25、商家 20），不会截断；`Operator` 构造时仍按码点校验 ≤ 50（防御，超长即 `IllegalArgumentException`）。**写入只经 `Operator` 静态工厂与 `OperationLogWriter`**，`OperationLog.setOperatorName` 只允许 `OperationLogService` 调用（ArchUnit，coding-standards.md V1.11 7.1「操作日志」）——取回规则依赖这一点。**取回名称本身**（`OperationRecord.operator_name`，V1.7 设计澄清（T-009 开发））：`BUYER` / `OPS` 去掉**恰好一层**固定前缀「买家（」/「运营管理员（」与末尾「）」（写入时必定带这一层，名称中含同样字样也不影响）；`MERCHANT` 仅当 `action` 为 `APPLICATION_SUBMIT` / `APPLICATION_WITHDRAW` 时去掉一层「申请人（…）」，其余原样即店铺名；`SYSTEM` 为空。不按名称文字猜测身份，因此不单独加名称列 |
 | action | VARCHAR(48) | 否 | — | | 动作编码（5.17） |
 | target_type | VARCHAR(32) | 否 | — | IDX | 对象类型（5.17） |
 | target_id | BIGINT | 否 | — | IDX | 对象 ID（各对象表的 `id`；参数为 `sys_param.id`） |
@@ -1955,8 +1956,11 @@ architecture.md 3.5 的每个扫描任务都有「状态 + 截止列」复合索
 
 时长类参数统一以**分钟**存储，测试和演示环境可设到分钟级（C-07）；P-02、P-03、P-05、P-06 的最小值 1 分钟。
 
+- **P-07** 没有独立取值，读 P-03；test profile 的运行时覆盖（API-398）对 P-07 返回 40001，覆盖 P-03 即同时作用于 P-07（V1.7）。
+- **P-10～P-18 的编码**只用于运营后台只读展示与 API-398 / API-400，不入库、不进公共字典（API-395），因此代码中的技术参数编码枚举（`TechParamCode`）**不实现 `DictEnum`**：`DictEnum` 约定「编码即接口与数据库中的取值」，并由守卫测试按本节字典表核对，P-10～P-18 在本表只有一行汇总、无逐项字典行（V1.7）。配置属性名见 architecture.md 6.5「技术配置属性」。
+
 ### 5.17 操作日志动作（`sys_operation_log.action`，V0.3 补全）
-按「对象_动作」命名。操作人类型与展示名写法见 5.1 与 ux-spec 6.17；「系统」动作的操作人为 `SYSTEM`。下表汇总了 V0.3 时已落盘接口分册（account、catalog、product、system、trade、payment、guide、cs、supervise、message）中使用的编码，其余分册新增动作时追加到对应对象组末尾，由一致性核对统一登记。
+按「对象_动作」命名。操作人类型与展示名写法见 5.1 与 ux-spec 6.17；「系统」动作的操作人为 `SYSTEM`。下表汇总了 V0.3 时已落盘接口分册（account、catalog、product、system、trade、payment、guide、cs、supervise、message）中使用的编码，其余分册新增动作时追加到对应对象组末尾，由一致性核对统一登记。**每个动作只属于一个对象类型**（下方动作表「对象」列）：写日志时 `target_type` 由动作决定，调用方不另传（代码中动作枚举持有该映射，V1.7 设计澄清（T-009 开发））；新增动作必须指定所属对象。
 
 **对象类型**（`sys_operation_log.target_type`，`target_id` 为对象表 `id`）：
 
@@ -2182,7 +2186,7 @@ architecture.md 3.5 的每个扫描任务都有「状态 + 截止列」复合索
 
 - **Flyway 可重复迁移（`R__`）**：在全部版本迁移之后执行，文件内容变化才重新执行；脚本一律幂等（`INSERT … ON DUPLICATE KEY UPDATE id = id` + 固定主键 / 唯一键；不用 `INSERT IGNORE`，因为它会把 CHECK 违规也静默跳过，TL-A09），**重复执行不覆盖运营已修改的数据**（如参数值、店铺简介）。
 - **种子集成测试**（TL-A09）：集成测试在空库执行全部迁移与 base + demo 种子，断言每张种子表的行数与关键行（G1 在售、¥6,800.00、生效档案 V1），保证种子与 CHECK 一致。
-- **测试环境重置**（system.md API-397，仅 test）：① 清空除 `flyway_schema_history`、`sys_region` 之外的全部业务表（`TRUNCATE`，按表清单逆序）；② 重新执行 base + demo 种子（参数恢复默认值）；③ 按种子账号重写 bootstrap 密码哈希；④ 删除本环境前缀的 Redis 键（`ink:test:*`，含模拟通道开关）；⑤ 清空 `/inkstone-test` 虚拟主机的队列；⑥ 重建知识片段（architecture.md 3.5 补建切片）。重置期间拒绝其他请求（返回 50301）。另（PRE-10）：时钟偏移随 ④ 的 Redis 键（`ink:test:clock`）与进程内状态一并清除；请求带 `fixtures` 时在种子之后执行夹具，带 `clock_at` 时把时钟设为该时刻（V1.4 设计澄清 RISK-07 ②：下限改为 `2026-10-01T00:00:00+08:00`，允许早于种子最晚时刻，以便绝对时刻类 AC 按原日期执行；此时少量种子行的时刻晚于时钟，种子不含截止时刻与交易数据，不影响业务判定）。`DEMO` 重置在种子之后按实际文件重新回填 `sys_file` 演示图片行的 `sha256` / `size_bytes`（种子中为占位值，V1.4，CR-T-003 偏差 ⑧）。完整步骤以 api/system.md API-397 为准。
+- **测试环境重置**（system.md API-397，仅 test；**步骤与承接任务以 api/system.md API-397 为唯一来源**，本条只记与数据有关的口径，V1.7 设计澄清（T-009 开发）改写）：先校验当前库名为 `inkstone_test`（不符即失败、不做任何改动，CR-T-009 问题 7），再对**全部 51 张表（含禁删表与 `sys_region`）**执行 `TRUNCATE`，只保留 `flyway_schema_history`（全库无外键，顺序不限）；再执行 base（参数恢复默认值、行政区划、运营账号）与（`DEMO` 时）demo 种子——`sys_region` 是只读基础数据，随 base 种子整表恢复比维护排除名单更简单、也保证与种子一致。**T-013 的完整行政区划种子（约 3,500 行）须写成多行 `INSERT`（每条语句 ≤ 500 行）**，使重置耗时保持在秒级。之后：种子账号密码哈希按 bootstrap 规则重写（T-012）、知识片段补建（T-048）与可见来源快照重建（T-049），均经 `system/port/TestDataResetListener` 在 API-397 第 5 步执行；删除本环境 Redis 键（`ink:test:*`，含时钟 `ink:test:clock` 与模拟开关）；清空 `/inkstone-test` 虚拟主机的队列。重置期间拒绝其他请求（返回 50301）。请求带 `fixtures` 时在种子之后执行夹具，带 `clock_at` 时把时钟设为该时刻（V1.4 设计澄清 RISK-07 ②：下限 `2026-10-01T00:00:00+08:00`，允许早于种子最晚时刻；此时少量种子行的时刻晚于时钟，种子不含截止时刻与交易数据，不影响业务判定）。`DEMO` 重置在种子之后按实际文件重新回填 `sys_file` 演示图片行的 `sha256` / `size_bytes`（种子中为占位值，V1.4，CR-T-003 偏差 ⑧）。
 - **base 必须在所有环境加载**：应用启动依赖 `sys_param`（`spring.flyway.locations` 默认包含 `classpath:db/migration,classpath:db/seed/base`，dev / test / demo profile 再追加 `classpath:db/seed/demo`；已落实到 architecture.md 8.1）。
 - **密码不入库、不入文档**：运营与预置商家的 `password_hash` 种子为 NULL；应用在 demo / test / dev 启动时，若环境变量 `INKSTONE_BOOTSTRAP_OPS_PASSWORD`、`INKSTONE_BOOTSTRAP_MERCHANT_PASSWORD` 存在，则只对 `password_hash IS NULL` 的种子账号写入 BCrypt 哈希（已有密码不覆盖）。
 - **不预置买家**：演示前由演示者用手机号验证码注册（演示验证码直接显示，不计步），既满足 G-1「买家已登录、有默认地址」，也不与 REQ-001-AC1「13800000001 未注册」冲突。

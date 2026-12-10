@@ -3,10 +3,10 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.10 |
+| 版本 | V1.11 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
-| 依据 | PRD V1.4（含 CHG-001～CHG-004）、交互说明 V1.1（ux-spec.md 总册）、需求访谈记录、变更单 CHG-002 第 4 节、用户 2026-11-25 选型决策、用户 2026-11-26 对 Q-10～Q-13 的决策、P3 第二部分各包（database.md、api/ 15 个分册）与用户 2026-11-26 决策、技术评审记录 reviews/design-review-v0.4.md 与用户 2026-11-27 决策、设计澄清 PRE-10（test-cases.md 9.2 B 类、tasks.md R-11）、设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）、设计澄清（T-004 开发）、设计澄清（T-005 开发）、设计澄清（CR-T-006）、设计澄清（CR-T-007）、设计澄清（CR-T-008）、设计澄清（CR-T-007 遗留）、设计澄清（CR-T-008 遗留、CR-T-132 遗留） |
+| 依据 | PRD V1.4（含 CHG-001～CHG-004）、交互说明 V1.1（ux-spec.md 总册）、需求访谈记录、变更单 CHG-002 第 4 节、用户 2026-11-25 选型决策、用户 2026-11-26 对 Q-10～Q-13 的决策、P3 第二部分各包（database.md、api/ 15 个分册）与用户 2026-11-26 决策、技术评审记录 reviews/design-review-v0.4.md 与用户 2026-11-27 决策、设计澄清 PRE-10（test-cases.md 9.2 B 类、tasks.md R-11）、设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）、设计澄清（T-004 开发）、设计澄清（T-005 开发）、设计澄清（CR-T-006）、设计澄清（CR-T-007）、设计澄清（CR-T-008）、设计澄清（CR-T-007 遗留）、设计澄清（CR-T-008 遗留、CR-T-132 遗留）、设计澄清（T-009 开发） |
 | 更新日期 | 2026-12-09 |
 
 > 本文是 P3 第一部分（总体设计）的产出：技术选型、概要设计、外部能力适配、Redis 与消息队列职责、定时任务、非功能设计、部署、本地开发约定、ADR、需求覆盖和第二部分分包方案。数据库物理表结构见 `database.md`（第二部分补充），接口详情见 `api.md` 及 `api/*.md`（第二部分补充）。三份文档中的表名、枚举编码、事件类型、错误码段和接口编号段以本次定下的框架为准。
@@ -30,6 +30,7 @@
 | V1.8 | 2026-12-08 | 设计澄清（CR-T-007；**模块划分、依赖方向、表与接口数量不变**）：(1) 3.9.3 消费确认措辞由「手动确认」澄清为 Spring AMQP 容器 **`AUTO` 确认**，写明 4 条约束与首个消费任务的配置和集成测试要求，并登记监听容器工厂的唯一定制口径；(2) 6.3 日志口径扩展到**健康检查**：Redis / RabbitMQ 健康指标与业务访问共用 `RedisFailover` / `RabbitConnectionRecovery` 的故障状态与退避，退避期内直接报告不可用、不发起连接，健康指标自身不记 WARN / ERROR、不得向健康端点抛出异常；RabbitMQ 退避到期的那次尝试只由一个使用者发起；(3) 6.3「监控」补登健康详情组件与键名（`db`、`redis`、`rabbit`、`outbox` 的 `pending_count` / `oldest_pending_at` / `error`）；(4) 新增 13.15 登记。database.md V1.5、schema.sql 同步补事件类型 CHECK（CR-T-007 问题 1） | 架构师 | 设计澄清（CR-T-007） |
 | V1.9 | 2026-12-09 | 设计澄清（CR-T-008、CR-T-007 遗留；**模块划分、依赖方向、表结构与接口数量不变**）：(1) 3.5 截止扫描取批改为**键集续批**（按 `(排序时刻, id)` 升序，续批从上一批末行之后取），结束条件为「某批取不满」或「达到 20 批 / 任务」，消除持续失败条目造成的队首阻塞（CR-T-008 问题 6）；批次结果 INFO 只在本次有落库时记录（问题 7）；(2) 6.5 技术配置属性新增 `inkstone.scheduler.deadline-scan.auto-startup`（缺省 `true`，只控制周期自动运行，不经环境变量），6.6 写明集成测试基类的开关口径（问题 1）；(3) 6.3 登记应用日志行格式与 MDC 字段顺序、缺失占位 `-`（问题 4）；「同一故障 1 条 WARN」改为按具备独立恢复逻辑的组件计数并登记组件清单（CR-T-007 上报 ②）；Lettuce `ConnectionWatchdog` 重连日志列为第三方登记例外；健康详情键顺序不保证（上报 ③）；(4) 3.9.4 新增 Lettuce 客户端重连退避 5→60 秒及其代价（上报 ①）；(5) 新增 13.16 登记。同步：coding-standards.md V1.9、database.md V1.6（4.51 取批事务 READ COMMITTED、4.52 续批写法）、api/system.md V1.6（API-404 `run_jobs` 口径） | 架构师 | 设计澄清（CR-T-008）、设计澄清（CR-T-007 遗留） |
 | V1.10 | 2026-12-09 | 设计澄清（CR-T-008 遗留、CR-T-132 遗留；**模块划分、依赖方向、表结构与接口数量不变**）：(1) 3.9.1 幂等键行：「处理中」占位值带本请求标识，写首次结果 / 删除占位只作用于本请求自己的占位（api.md V1.9 1.8，CR-T-132 建议 3）；(2) 6.6「集成测试中的截止扫描器」补 ArchUnit 守卫（CR-T-008 第 2 轮问题 10）；(3) 新增 13.17 登记。同步：coding-standards.md V1.10 6-1 / 8.1、api.md V1.9、api/trade.md V1.6 | 架构师 | 设计澄清（CR-T-008 遗留、CR-T-132 遗留） |
+| V1.11 | 2026-12-09 | 设计澄清（T-009 开发；**模块划分、依赖方向、表结构与接口数量不变**）：(1) 6.5「技术配置属性」补登 P-10～P-18 的 `inkstone.params.*`（16 个属性，均不经环境变量；P-18 演示环境在 `application-demo.yml` 覆盖为 200）及运行时覆盖入口（API-398 / API-400）；(2) 6.6 测试辅助接口补「重置参与方」端口 `system/port/TestDataResetListener` 与承接任务；(3) 新增 13.18 登记 6 项结论及 CR-T-009 第 1 轮转架构师的 5 项（测试辅助路径规范化判定与 `;` / `%` 路径统一拒绝、重置前库名校验与不校验虚拟主机的理由、第 1 步超时即失败与在途请求归零、`operator_name` 写入 ArchUnit、长度校验）；6.5 环境变量表 `INKSTONE_DB_NAME` 注明 test 必须为 `inkstone_test`。同步：api/system.md V1.7（API-397 清空范围、参与方与第 1 步、API-398 子项与单位、4.3 申请人判定、第 1 节路径判定）、api.md V1.10（2.2）、database.md V1.7、coding-standards.md V1.11 | 架构师 | 设计澄清（T-009 开发） |
 
 ---
 
@@ -907,7 +908,7 @@ sequenceDiagram
   | `INKSTONE_PUBLIC_BASE_URL` | 穿透地址：回调地址、允许来源、下载链接（7.4） | 不需要（dev 允许来源见 6.1） | 填（必填） |
   | `INKSTONE_HTTP_BIND` / `INKSTONE_HTTP_PORT` | Nginx 发布地址与端口，缺省 `127.0.0.1` / `8088`；局域网测量时临时改 `0.0.0.0`（6.2，deployment.md 3.2） | — | 填（可用缺省） |
   | `INKSTONE_RABBITMQ_MANAGEMENT_PORT` | RabbitMQ 管理界面本机端口（只绑 127.0.0.1），缺省 15672 | —（dev 固定 15673） | 填（可用缺省） |
-  | `INKSTONE_DB_NAME` | 数据库名（`inkstone_demo` / `inkstone_test`），Compose 据此拼 `INKSTONE_DB_URL` | — | 填（必填） |
+  | `INKSTONE_DB_NAME` | 数据库名（`inkstone_demo` / `inkstone_test`），Compose 据此拼 `INKSTONE_DB_URL`；**test 必须为 `inkstone_test`**（API-397 重置前校验，V1.11） | — | 填（必填） |
   | `INKSTONE_DB_URL` | JDBC 地址 | `jdbc:mysql://127.0.0.1:3307/inkstone_dev?…` | 固定（`mysql:3306/${INKSTONE_DB_NAME}`） |
   | `INKSTONE_DB_USERNAME` / `INKSTONE_DB_PASSWORD` | 应用数据库账号 | `inkstone` / dev 缺省口令 | 填（必填） |
   | `INKSTONE_MYSQL_ROOT_PASSWORD` | MySQL 容器 root 口令（只用于容器初始化与备份） | — | 填（必填） |
@@ -936,6 +937,17 @@ sequenceDiagram
   | `inkstone.storage.root` | dev `./data/files` | ← `INKSTONE_FILE_ROOT`（见上表） | 文件存储根目录（3.4） | T-010 |
   | `inkstone.security.allowed-origins` | 按 profile 组成 | 不经环境变量逐项配置（6.1） | `Origin` 校验允许清单 | T-011 |
   | `inkstone.scheduler.deadline-scan.auto-startup` | `true` | **不写入任何 `application*.yml`、不登记环境变量**（dev / test / demo 一律用缺省 `true`）；只由后端集成测试代码设置（6.6） | 截止扫描器是否在应用启动时开始 5 秒周期自动运行（3.5）：`false` 时不启动周期线程，`DeadlineScanner.scanAll()` 与 API-404 `run_jobs = DEADLINE_SCAN` 不受影响 | T-008 |
+| `inkstone.params.sms-code.length` / `.ttl` / `.resend-interval` / `.daily-limit` | `6` / `5m` / `60s` / `10` | `application.yml`；运行时覆盖 API-398 `P-10`（`ttl` 分钟、`resend-interval` 秒、`daily-limit` 次；位数不可覆盖，只在 test） | P-10 短信验证码位数、有效期、重发间隔、每手机号每天上限（PRD 4.3） | T-009（使用方 T-011） |
+| `inkstone.params.login-lock.max-failures` / `.lock-duration` | `5` / `15m` | `application.yml`；API-398 `P-11`（只在 test） | P-11 连续失败锁定次数与锁定时长 | T-009（使用方 T-011 / T-012） |
+| `inkstone.params.guide-limit.max-question-length` / `.user-per-minute` / `.ip-per-minute` / `.site-per-minute` | `500` / `10` / `30` / `200` | `application.yml`（PRD：IP 与全站上限按环境配置，目前各环境相同）；三项限流运行时覆盖**只经 API-400**（只在 test） | P-12 导购单条字数与三级限流 | T-009（使用方 T-055） |
+| `inkstone.params.guide-timeout` | `30s` | `application.yml`；API-398 `P-13`（整数秒，只在 test） | P-13 导购响应超时 | T-009（使用方 T-055） |
+| `inkstone.params.kb-refresh-delay` | `5m` | `application.yml`；API-398 `P-14` | P-14 知识库变更生效时延上限 | T-009（使用方 T-049） |
+| `inkstone.params.handoff-rounds` | `20` | `application.yml`；API-398 `P-15` | P-15 转人工附带的 AI 对话轮数 | T-009 |
+| `inkstone.params.cs-idle-timeout` | `30m` | `application.yml`；API-398 `P-16` | P-16 客服会话无消息自动结束 | T-009 |
+| `inkstone.params.aftersale-apply-limit` | `3` | `application.yml`；API-398 `P-17` | P-17 同一订单商品售后申请次数上限 | T-009 |
+| `inkstone.params.llm-monthly-budget` | `100`（dev / test） | `application.yml`；**demo 在 `application-demo.yml` 覆盖为 `200`**（Q-01）；运行时覆盖**只经 API-400**（只在 test） | P-18 大模型月度调用预算（元） | T-009（使用方 T-047 / T-055） |
+
+- `inkstone.params.*`（V1.11 登记，设计澄清（T-009 开发））：由 `TechParamProperties`（`@ConfigurationProperties` + `@Validated`）绑定，缺失或非法即启动失败；**不登记环境变量**（技术参数随版本发布，按环境差异写在 `application-<profile>.yml`）；时长用 Spring `Duration` 写法（`30s`、`5m`）。读数一律经 `TechParamService`，它在 test profile 下返回「配置值 + API-398 / API-400 进程内覆盖」后的生效值，API-397 第 5 步清除覆盖。
 
 - **dev 缺省口令的约定**（V1.4 定稿，CR-T-001）：`application-dev.yml`、`backend/pom.xml` 的 dev profile（Flyway 插件）、`deploy/docker-compose.dev.yml` **允许**为本机开发依赖容器写缺省口令（当前为 `inkstone_dev` / `inkstone_dev_root`），条件同时满足：① 只出现在 dev 专用文件；② 对应容器端口只绑定 `127.0.0.1`；③ 可被同名环境变量或 `application-local.yml` 覆盖；④ test / demo 配置**不得**有任何口令缺省值（缺失即启动失败，Compose 用 `:?`）。种子账号密码与 API Key 不属于此例外，dev 也不设缺省。coding-standards.md 第 11 节据此登记例外。
 
@@ -946,7 +958,7 @@ sequenceDiagram
 - **外部能力替身**：模拟支付可控制成功 / 失败 / 晚到 / 重复 / 金额不一致 / 下单不可用；模拟退款可配置失败（仅 `test`）；`FakeChatModel`；模拟短信可配置发送失败（仅 `test`，API-405）。支付宝沙箱无法构造的故障由模拟渠道代表（api/payment.md 7.1）。
 - **基础设施降级可测**：Redis 与事件发布的降级实现可在集成测试中强制启用；集成测试覆盖「Redis 停止时登录与下单正常」「RabbitMQ 停止时业务提交成功、恢复后事件补投」。
 - **测试数据**：测试数据工厂；`tests/` 使用 `db/seed/demo` 种子 + 测试前置接口；ux-spec 6.13 作为演示种子来源。
-- **测试辅助接口**：仅 `test` profile 注册 `/api/v1/test-support/**`；全部接口统一校验请求头 `X-Test-Support-Token` = 环境变量 `INKSTONE_TEST_SUPPORT_TOKEN`，缺失或不符返回 **HTTP 404 无响应体**（经穿透公网可达，不能暴露存在性，TL-B03）。重置（API-397）步骤见 database.md 8.1。共 10 个：API-397 重置为种子数据（可带 `clock_at` 与 test 专用夹具 `fixtures`）、API-398 运行时覆盖参数、API-399 导购故障注入、API-400 导购限流与预算调整、API-401 注入支付通知、API-402 模拟支付通道行为开关、API-403 模拟物流行为开关、API-404 可推进时钟、API-405 模拟短信行为开关、API-406 通用 IP 限流临时调整（api/system.md；API-404～406 由设计澄清 PRE-10 新增，结论汇总见 system.md 第 7 节）；API-407～409 保留。另有测试请求头 `X-Test-Client-IP`（6.1）。带有效令牌的 `/api/v1/test-support/**` 请求**不受通用 IP 限流**（V1.7，api.md V1.8 1.14、api/system.md V1.5 第 1 节，T-131 实现），测试机流量超限时仍能调用 API-406 / API-397。
+- **测试辅助接口**：仅 `test` profile 注册 `/api/v1/test-support/**`；全部接口统一校验请求头 `X-Test-Support-Token` = 环境变量 `INKSTONE_TEST_SUPPORT_TOKEN`，缺失或不符返回 **HTTP 404 无响应体**（经穿透公网可达，不能暴露存在性，TL-B03）。重置（API-397）步骤见 database.md 8.1。共 10 个：API-397 重置为种子数据（可带 `clock_at` 与 test 专用夹具 `fixtures`）、API-398 运行时覆盖参数、API-399 导购故障注入、API-400 导购限流与预算调整、API-401 注入支付通知、API-402 模拟支付通道行为开关、API-403 模拟物流行为开关、API-404 可推进时钟、API-405 模拟短信行为开关、API-406 通用 IP 限流临时调整（api/system.md；API-404～406 由设计澄清 PRE-10 新增，结论汇总见 system.md 第 7 节）；API-407～409 保留。另有测试请求头 `X-Test-Client-IP`（6.1）。**重置参与方**（V1.11，设计澄清（T-009 开发））：API-397 的暂停 / 清除进程内状态 / 恢复三个时点由各模块以 `@Profile("test")` Bean 实现 `system/port/TestDataResetListener` 参与（上层模块实现 system 定义的端口，不违反依赖方向）；种子账号密码哈希 T-012、知识片段补建 T-048、可见来源快照 T-049，其余开关由所属任务实现，清单与顺序见 api/system.md V1.7 API-397「重置参与方」。带有效令牌的 `/api/v1/test-support/**` 请求**不受通用 IP 限流**（V1.7，api.md V1.8 1.14、api/system.md V1.5 第 1 节，T-131 实现），测试机流量超限时仍能调用 API-406 / API-397。
 
 ### 6.7 非功能需求对照
 | NFR | 设计落点 |
@@ -1454,3 +1466,18 @@ flowchart LR
 | CR-T-132 建议 3：幂等占位是否带请求标识 | **采纳**。占位值 `P` + 本请求 UUID；`complete` / `release` 用 Lua 比较后替换 / 比较后删除，只作用于自己的占位。理由：现状下首个请求超过 60 秒时，完成会用首次结果覆盖后来请求的占位（第三个同键请求拿到首个结果，而第二个仍在执行），失败则会**删除**后来请求的占位（第三个同键请求绕过 40902 与第二个并发执行）；虽有业务唯一约束兜底，但幂等存储本身的语义应当正确，且改动只在 `common/redis` 内部（两段 Lua + 接口加 token），`IdempotentExecutor.execute` 签名与对外行为不变，现在尚无调用方，成本最低。超过 60 秒的请求在 MySQL 锁等待（`innodb_lock_wait_timeout` 默认 50 秒）+ 外部调用 5 秒的组合下并非不可能 | api.md V1.9 1.8；api/trade.md V1.6 1.2.1；3.9.1；coding-standards.md V1.10 6-1 |
 | CR-T-132 建议 1：业务失败分支删占位 | **采纳**：改用 `releaseQuietly`，删除失败只记 WARN、原业务异常照常抛出 | coding-standards.md V1.10 6-1；api/trade.md V1.6 1.2.1 |
 | CR-T-132 建议 2：`IdempotentExecutor` Javadoc | **采纳评审措辞**：Redis 中断时由故障切换转为跳过实现、静默不写不删；故障切换不吸收的异常（如命令执行错误）→ WARN + 尽力删除；两种情况都由 60 秒过期兜底 | coding-standards.md V1.10 6-1 |
+
+### 13.18 设计澄清登记（2026-12-09，T-009 开发）
+| 事项 | 结论 | 落实 |
+|---|---|---|
+| 1. API-397 是否清空 `sys_region` | **按实现统一：全部 51 张表（含禁删表与 `sys_region`）`TRUNCATE`，只保留 `flyway_schema_history`**。`sys_region` 是只读基础数据，随 base 种子整表恢复；按「全库基表减 Flyway 历史表」取清单比维护排除名单简单，也保证与种子一致。代价是每次重置重新插入约 3,500 行，要求 T-013 用多行 `INSERT`（≤ 500 行 / 语句） | api/system.md V1.7 API-397 第 2 步；database.md V1.7 8.1 |
+| 2. API-398 复合参数与 P-13 粒度 | P-10 / P-11 新增可选 `item` 指定子项（P-10：`ttl` 分钟、`resend_interval` 秒、`daily_limit` 次，位数不可覆盖，`item` 必填；P-11：`lock_duration` 分钟（缺省）、`max_failures` 次）；**P-13 按整数秒**；P-12、P-18 不经本接口，只经 API-400（API-400 另需清除限流计数与预算缓存并带自动失效，两条路径会使生效值与清理不一致）。单位取各项在 PRD 4.3 的自然单位 | api/system.md V1.7 API-398；6.5 |
+| 3. API-398 放宽 min / max；P-07 | **确认现实现**：越界时同一 `UPDATE` 放宽 `min_value` / `max_value`（`ck_sys_param_range` 所需，仅测试库，重置恢复）；放宽后 API-390 / 391 同样按新范围，范围类用例须在重置后执行。P-07 返回 40001（`field=code`），覆盖 P-03 即可 | api/system.md V1.7 API-398；database.md V1.7 4.47、5.16 |
+| 4. 重置第 1 / 5 / 7 步的实现方 | **确认 `system/port/TestDataResetListener` 为唯一参与方式**；种子账号密码哈希 T-012、知识片段补建 T-048（`@Order(100)`）、可见来源快照 T-049（`@Order(200)`），其余开关 T-034 / T-055 / T-056 / T-131。知识片段补建产生的事件写事务外发表，第 7 步恢复投递器后才投递，不受第 6 步清空队列影响 | api/system.md V1.7 API-397「重置参与方」；6.6；database.md V1.7 8.1 |
+| 5. `operator_name` 取回名称 | **不改表**。取回规则改为按结构而非按文字：`BUYER` / `OPS` 去掉恰好一层固定前后缀（写入时必有这一层，名称含同样字样也正确）；`MERCHANT` 只在 `APPLICATION_SUBMIT` / `APPLICATION_WITHDRAW` 时按「申请人（…）」去壳，其余原样；前端「申请人」判定用同一规则。现实现对 `MERCHANT` 按前缀文字判断，店铺名形如「申请人（…）」时会误判，需按动作判定（T-009 小返工） | database.md V1.7 4.48；api/system.md V1.7 4.3 |
+| 6. 登记 `inkstone.params.*`；`OperationAction.targetType()`、`TechParamCode` 非 `DictEnum` | 6.5 补登 16 个属性（无环境变量）；「每个动作只属于一个对象类型、`target_type` 由动作决定」登记到 database.md 5.17；`TechParamCode` 不实现 `DictEnum` 的理由（不入库、不进公共字典、5.16 无逐项字典行，守卫测试无从核对）登记到 database.md 5.16 | 6.5；database.md V1.7 5.16 / 5.17 |
+| CR-T-009 问题 1（阻断）：测试辅助路径被 `;` / 百分号编码绕过 | **两道防线**：① 请求路径含 `;` 或 `%` 一律按不存在的接口 40401 / 404 拒绝（全部 profile，`common/web` 最早的过滤器；全部接口路径段为 ASCII，合法客户端不产生这两种写法；同时保护 `Origin` 校验、Cookie 端前缀等其他按前缀工作的逻辑）；② 测试辅助路径按规范化（去路径参数、解码）后的路径段判定，令牌过滤器、重置闸门、T-131 限流豁免共用一个判定工具 | api.md V1.10 2.2；api/system.md V1.7 第 1 节；coding-standards.md V1.11 |
+| CR-T-009 问题 7：重置前校验库名 / 虚拟主机 | **采纳库名、不采纳虚拟主机**：第 1 步校验 `SELECT DATABASE() = 'inkstone_test'`（`.env.test`、Testcontainers、本机 IT 现有命名一致），不符即失败、无任何改动。不校验虚拟主机：集成测试的 Testcontainers 用缺省 `/`，强制 `/inkstone-test` 要连带改测试基类；清空队列只丢消息、不动权威数据（数据库为唯一权威）；误配多来自同一份 `.env` 文件，库名校验已能拦下 | api/system.md V1.7 API-397 第 1 步；6.5；database.md V1.7 8.1 |
+| CR-T-009 问题 2、6：第 1 步等待 | **均采纳**：暂停后台处理与等待在途请求各最长 10 秒，超时即第 1 步失败（不得只记 WARN 后继续清表），随后照常执行第 7 步。在途计数按 servlet 请求处理，不等待已转异步的 SSE（由测试编排保证重置前无流式回答） | api/system.md V1.7 API-397 第 1 步 |
+| CR-T-009 意见 4：`operator_name` 写入约束 | **采纳 ArchUnit**：`OperationLog.setOperatorName` 只允许 `OperationLogService` 调用（跨模块本已不能访问 system 的 mapper / 实体），保证快照只由 `Operator` 工厂生成，取回规则可靠 | coding-standards.md V1.11；database.md V1.7 4.48 |
+| CR-T-009 问题 8：展示名长度 | **确认**：快照最长 39 字（运营：「运营管理员（」+ 账号 ≤ 32 +「）」；本轮先前写的「25 字」已更正），≤ `VARCHAR(50)`；`Operator` 构造按码点校验 ≤ 50 作为防御 | database.md V1.7 4.48 |

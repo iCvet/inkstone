@@ -3,10 +3,10 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.6 |
+| 版本 | V1.7 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师（接口包 A1） |
-| 依据 | PRD V1.4（CHG-004：REQ-046-AC6）；api.md V0.4（1.10 文件上传、1.13、2.3 的 25xxx / 26xxx 段、G15 编号段 API-390～409）、architecture.md V0.4（3.4 StoragePort、6.5 配置管理、ADR-010 / 011）、database.md V0.4（4.47 sys_param、4.48、4.49 sys_file、sys_param、sys_operation_log、sys_file、5.15 文件用途、5.16 业务参数、5.17 操作日志动作）、PRD V1.2（REQ-038、REQ-044 规则 1 / 6、4.3 业务参数，以及 REQ-008/009/011/013/024/034/035/039/041 的文件规则）、交互说明 V1.1（PG-260、PG-060、PG-061、PG-062、ux-spec 6.14 / 6.17）；设计澄清 PRE-10（测试用例总纲 docs/06-test/test-cases.md 9.2 B 类，用户 2026-12-03 决定）；设计澄清（CR-T-006）：代码评审记录 docs/05-dev/reviews/CR-T-006.md 待确认 1、api.md V1.8 1.8 / 1.14；设计澄清（CR-T-008）：代码评审记录 docs/05-dev/reviews/CR-T-008.md 第 1 轮、architecture.md V1.9 3.5 |
+| 依据 | PRD V1.4（CHG-004：REQ-046-AC6）；api.md V0.4（1.10 文件上传、1.13、2.3 的 25xxx / 26xxx 段、G15 编号段 API-390～409）、architecture.md V0.4（3.4 StoragePort、6.5 配置管理、ADR-010 / 011）、database.md V0.4（4.47 sys_param、4.48、4.49 sys_file、sys_param、sys_operation_log、sys_file、5.15 文件用途、5.16 业务参数、5.17 操作日志动作）、PRD V1.2（REQ-038、REQ-044 规则 1 / 6、4.3 业务参数，以及 REQ-008/009/011/013/024/034/035/039/041 的文件规则）、交互说明 V1.1（PG-260、PG-060、PG-061、PG-062、ux-spec 6.14 / 6.17）；设计澄清 PRE-10（测试用例总纲 docs/06-test/test-cases.md 9.2 B 类，用户 2026-12-03 决定）；设计澄清（CR-T-006）：代码评审记录 docs/05-dev/reviews/CR-T-006.md 待确认 1、api.md V1.8 1.8 / 1.14；设计澄清（CR-T-008）：代码评审记录 docs/05-dev/reviews/CR-T-008.md 第 1 轮、architecture.md V1.9 3.5；设计澄清（T-009 开发）：开发上报 6 项、architecture.md V1.11 6.5 / 13.18、database.md V1.7 |
 | 更新日期 | 2026-12-09 |
 
 ## 修订记录
@@ -23,6 +23,7 @@
 | V1.4 | 2026-12-05 | 设计澄清 RQ-15（与 api.md V1.5 2.5 对齐）：25409 `current_value`、26007 `file_id` 保留并登记到 api.md 2.5（26007 写明多文件时取第一个不满足的）；26006 删除 `data` 中的 `purpose`，改为不带 `data`；API-391「幂等」对 `data.current_value` 的引用保持有效 | 架构师 | 设计澄清 RQ-15 |
 | V1.5 | 2026-12-08 | 设计澄清（CR-T-006；**接口契约不变，无新错误码**）：(1) 第 1 节写明测试辅助令牌判定只有一份（`inkstone.test-support.token`，拦截器、`X-Test-Client-IP`、限流豁免共用）；(2) 第 1 节新增：test profile 下带有效令牌的 `/api/v1/test-support/**` 不受通用 IP 限流（api.md V1.8 1.14，由 T-131 实现），API-406 说明同步；(3) API-404「不随时钟变化」中幂等键改为「处理中」占位 60 秒 / 首次结果 10 分钟（api.md V1.8 1.8） | 架构师 | 设计澄清（CR-T-006） |
 | V1.6 | 2026-12-09 | 设计澄清（CR-T-008 转架构师 3、4；**接口契约不变，无新参数、字段与错误码**）：API-404 `run_jobs = DEADLINE_SCAN` 的执行口径改为与扫描器一致的键集续批——每个任务按「截止时刻, ID」遍历全部到期记录一遍（某批不足 100 条或满 20 批即结束），失败或被他人锁住的记录本次不重试，`processed` 只计实际落库；扫描器自动运行开关不影响本接口 | 架构师 | 设计澄清（CR-T-008） |
+| V1.7 | 2026-12-09 | 设计澄清（T-009 开发；**无新错误码，表结构不变**；API-398 增加可选请求参数 `item`、响应回显 `item`）：(1) API-397 第 2 步写明清空**全部 51 张表（含禁删表与 `sys_region`）**，`sys_region` 随 base 种子恢复，与 database.md V1.7 8.1 统一（原 8.1 写「除 `sys_region` 外」）；(2) API-397 新增「重置参与方」表：第 1 / 5 / 7 步由各模块经 `system/port/TestDataResetListener` 参与，种子账号密码（T-012）、知识片段补建（T-048）、可见来源快照（T-049）及各测试开关的承接任务与执行顺序；(3) API-398 重写：按参数逐项列出可覆盖项与单位——P-10 / P-11 用 `item` 指定子项（P-10 `ttl` 分钟 / `resend_interval` 秒 / `daily_limit` 次，P-10 位数不可覆盖；P-11 `lock_duration` 分钟（缺省）/ `max_failures` 次），P-13 改为**整数秒**；P-12、P-18 不经本接口（→ API-400），P-07 随 P-03 均返回 40001；P-01～P-09 越界时同步放宽 `min_value` / `max_value`（`ck_sys_param_range`，仅测试库，重置恢复）；(4) 4.3 `OperationRecord` 写明 `operator_name` 的取值口径与前端「申请人（…）」的判定（`operator_type = MERCHANT` 且 `action` 为 `APPLICATION_SUBMIT` / `APPLICATION_WITHDRAW`）；(5)**补充（CR-T-009 第 1 轮转架构师事项）**：第 1 节新增「测试辅助路径的判定」——按规范化（去路径参数、解码）后的路径段判定，令牌过滤器、重置闸门、通用限流豁免共用同一判定工具；含 `;` 或 `%` 的请求路径由 api.md V1.10 2.2 统一按「不存在的接口」拒绝；(6) API-397 第 1 步增加库名校验（`inkstone_test`）、在途请求归零等待与「暂停超时即本步失败」（各 10 秒） | 架构师 | 设计澄清（T-009 开发）、CR-T-009 第 1 轮 |
 
 ---
 
@@ -31,6 +32,7 @@
 - **文件**：上传一个请求一个文件；以文件头魔数识别格式，不信任扩展名和 `Content-Type`；图片读取实际宽高；视频读取时长；生成 400px / 800px webp 缩略图（图片）。公开文件随机文件名、经 Nginx `/files/` 直出；私有文件只经 API-394 下载（ADR-011）。上传后 24 小时未被业务对象引用的文件由清理任务删除（architecture.md 3.5）。
 - **测试辅助接口（API-397～API-406，`/api/v1/test-support/**`）通用规则**（TL-B03）：只在 `test` profile 注册路由，演示与开发环境不存在；每个请求必须带请求头 `X-Test-Support-Token`，值等于环境变量 `INKSTONE_TEST_SUPPORT_TOKEN`（未配置该变量时全部拒绝）。令牌缺失或不符时由拦截器在解析参数之前直接返回 **HTTP 404、无响应体**（不使用统一响应结构，与路由不存在无法区分），不记录参数；通过后再按各接口规则校验，参数错误返回 40001。各接口「错误码」一栏统一写作「40001；令牌不符 → HTTP 404（无响应体）」。全部测试辅助状态（参数覆盖、时钟、各类开关）都只在 `test` profile 存在，API-397 重置时一并恢复默认；`dev` / `demo` profile 下对应的 Bean 不装配（实现以 `@Profile("test")` 区分，T-131 / T-009 的 DoD 含「非 test profile 不存在」测试）。
   - **令牌判定只有一份**（V1.5，设计澄清（CR-T-006））：配置项 `inkstone.test-support.token`（← `INKSTONE_TEST_SUPPORT_TOKEN`，只写在 `application-test.yml`，空值 = 一律无效；architecture.md 6.5）。本节的拦截器、`X-Test-Client-IP`（`ClientIpResolver`）与下述通用限流豁免使用**同一个判定**（非 test profile 恒为无效、常量时间比较），不另读环境变量、不另加属性名。
+  - **测试辅助路径的判定**（V1.7，CR-T-009 问题 1）：「是否测试辅助路径」一律按**规范化后的路径**判定——去掉各段的路径参数（`;…`）、百分号解码、在应用上下文内的路径（与 Spring MVC 路由匹配同一口径，如 `UrlPathHelper` / `ServletRequestPathUtils` 得到的查找路径），再按**路径段**比较前三段是否为 `api`、`v1`、`test-support`；不得用原始 `getRequestURI()` 做字符串前缀判断。`common/web` 提供唯一的判定工具（如 `TestSupportPaths.matches(request)`），**令牌过滤器、重置闸门过滤器（API-397）与通用 IP 限流豁免（T-131）共用它**，不各写一份。另，含 `;` 或 `%` 的请求路径在全部 profile 下已被统一拒绝（api.md V1.10 2.2），本判定是第二道防线。必测：`/api/v1/test-support;a=b/reset`、`/api/v1;x/test-support/reset`、`/api/v1/%74est-support/reset` 无令牌 → 不执行重置（得到 404）。
   - **不受通用 IP 限流**（V1.5，api.md V1.8 1.14）：test profile 下带有效令牌的 `/api/v1/test-support/**` 请求不计入、也不受通用 IP 限流（42901），保证在测试机流量超限时仍能调用 API-406 / API-397；令牌缺失或不符的请求照常计数（随后得到 HTTP 404）。豁免只针对本组路径，带令牌的业务接口照常计数。
 - **测试请求头 `X-Test-Client-IP`**（PRE-10，QA-08 / RQ-05）：仅 `test` profile 生效，且**同一请求必须带有效的 `X-Test-Support-Token`**；满足时，应用的客户端 IP 解析器（`common/web` `ClientIpResolver`）以该头的值作为本次请求的客户端 IP（必须是合法的 IPv4 / IPv6 字面量，否则忽略该头），作用于通用 IP 限流（42901）、导购每 IP 限流（15001）与日志中的客户端 IP。该头可用于**任何业务接口**（不只 `/test-support/**`）；令牌缺失或不符时业务接口不返回 404，只是忽略该头、按 `X-Real-IP` 处理。`dev` / `demo` profile 永远忽略该头。用途：在一台测试机上构造多个来源 IP（REQ-016-AC10「不同 IP 的用户」、并发类用例）。
 - **业务接口引用文件**：业务接口只传 `file_id`（或 `file_ids` 数组）。引用方 service 调用 system 的文件校验方法，确认「文件存在、由当前账号上传、用途与字段要求一致」，不满足返回 26007；校验通过后标记文件已被引用（不再被清理）。同一文件可以被同一账号的多个对象引用（如档案修订草稿复制生效版本的配图）。
@@ -134,12 +136,12 @@ API-407～API-409 预留给后续测试辅助接口（一致性核对 2026-11-26
 |---|---|---|
 | `occurred_at` | string | 时刻 |
 | `operator_type` | string | `BUYER` / `MERCHANT` / `OPS` / `SYSTEM`（database.md 5.1） |
-| `operator_name` | string \| null | 买家昵称 / 店铺名（审核通过前为申请的店铺名）/ 运营账号；`SYSTEM` 为 null；买家视图中运营为 null（前端显示「平台」） |
+| `operator_name` | string \| null | 买家昵称 / 店铺名（审核通过前为申请的店铺名）/ 运营账号——**名称本身，不含「买家（」等固定写法**；`SYSTEM` 为 null；买家视图中运营为 null（前端显示「平台」）。服务端由 `sys_operation_log.operator_name` 展示名快照取回（database.md V1.7 4.48 取回规则） |
 | `action` | string | 动作编码（database.md 5.17） |
 | `action_label` | string | 动作中文名（服务端按 database.md 5.17「含义」列映射，便于后台直接展示） |
 | `note` | string \| null | 说明：原因、修改前 → 修改后、不符要点、批次号等（已按视图脱敏） |
 
-前端按 ux-spec 6.17 渲染操作人：「买家（{昵称}）」「申请人（{店铺名}）」「{店铺名}」「运营管理员（{账号}）」「系统」。
+前端按 ux-spec 6.17 渲染操作人：「买家（{昵称}）」「申请人（{店铺名}）」「{店铺名}」「运营管理员（{账号}）」「系统」。**「申请人」与「商家」的区分**（V1.7，设计澄清（T-009 开发））：`operator_type = MERCHANT` 且 `action` 为 `APPLICATION_SUBMIT` / `APPLICATION_WITHDRAW`（入驻申请对象上由商家发起的动作，只发生在审核通过前）时渲染为「申请人（{operator_name}）」，其余 `MERCHANT` 一律渲染为 `{operator_name}`；不按名称文字判断。
 
 ## 5. 接口详情
 
@@ -341,25 +343,75 @@ API-407～API-409 预留给后续测试辅助接口（一致性核对 2026-11-26
   新增夹具 = 新增 SQL 文件 + 在本表登记（走设计澄清，不改接口契约）。
 
 - **重置步骤**（TL-A09，按顺序执行；任一步失败即中止，返回 50000，`data.failed_step` 给出步骤号与错误摘要）：
-  1. 暂停本实例的扫描器与事务外发表投递器（测试环境只部署 1 个实例），等待进行中的批次结束；
-  2. 清空业务表：对 database.md 第 3 节全部 51 张表执行 `TRUNCATE`（含禁删表——仅测试库；不动 `flyway_schema_history`）；
-  3. 执行 `db/seed/base` 种子；`dataset=DEMO` 时再执行 `db/seed/demo` 种子。与部署使用同一套种子脚本，任何违反 CHECK / 唯一约束的行都使本步失败、不得静默跳过（种子写法以 database.md 第 8 节修订为准）；运营与预置商家密码按环境变量写入哈希；
+  1. 前置校验与暂停（V1.7 CR-T-009 问题 2、6、7 补充；本步失败时库与缓存都未改动，照常执行第 7 步恢复）：
+     - (a) **库名校验**：`SELECT DATABASE()` 必须等于 **`inkstone_test`**（测试环境约定库名，与 `deploy/.env.test` 的 `INKSTONE_DB_NAME`、集成测试 Testcontainers / 本机 IT 库名一致；architecture.md 6.5），否则本步失败——防止 test profile 误连其他库后整库清空。不校验 RabbitMQ 虚拟主机（理由见 architecture.md 13.18）；
+     - (b) **在途请求归零**：闸门关闭后，等待此前已通过闸门、仍在执行的请求结束（重置闸门过滤器维护在途计数；测试辅助路径不计入）。按 servlet 请求处理计数，已转入异步的流式响应（导购 SSE）不等待——重置前不应有进行中的流式回答，由测试编排保证；
+     - (c) 暂停本实例的扫描器、事务外发表投递器与各监听方（`pauseForReset`，测试环境只部署 1 个实例），**等待进行中的批次结束**；
+     - (b)、(c) 各最长等待 **10 秒**，超时即本步失败（`failed_step = "1: …"`，写明哪一项未结束），**不得**只记 WARN 后继续清表；
+  2. 清空业务表：对 database.md 第 3 节全部 51 张表执行 `TRUNCATE`（**含禁删表与 `sys_region`**——仅测试库；只保留 `flyway_schema_history`）。实现按当前库全部基表减去 `flyway_schema_history` 取表清单，不维护排除名单；全库无外键，顺序不限。`sys_region` 由第 3 步 base 种子恢复（V1.7 设计澄清（T-009 开发），与 database.md 8.1 统一）；
+  3. 执行 `db/seed/base` 种子；`dataset=DEMO` 时再执行 `db/seed/demo` 种子。与部署使用同一套种子脚本，任何违反 CHECK / 唯一约束的行都使本步失败、不得静默跳过（种子写法以 database.md 第 8 节修订为准）；运营与预置商家密码哈希在第 5 步由账号模块写入（见下方「重置参与方」）；
   3a. `dataset=DEMO` 时**重新回填演示图片的文件摘要**（V1.3，CR-T-003 偏差 ⑧）：种子中 `sys_file` 的 `public/demo/` 行 `sha256` 为占位值，按文件根目录（`inkstone.storage.root`）下实际文件重新计算 `sha256` 与 `size_bytes` 并更新（与 `deploy/demo-assets` 一次性任务相同的口径；演示图片已由该任务复制到 files 卷，重置不删除文件）；任一文件缺失即本步失败（`data.failed_step = "3a"`），提示先执行 demo-assets；
   4. 清空 Redis 中本环境的键：`SCAN MATCH ink:test:*` 分批 `UNLINK`（仅测试辅助允许，业务路径仍禁止 SCAN，architecture.md 3.9.4）；
-  5. 清除进程内状态：参数覆盖（API-398）、导购故障与限流覆盖（API-399 / API-400）、模拟支付与物流开关（API-402 / API-403）、**时钟偏移与冻结（API-404）、模拟短信开关（API-405）、通用限流覆盖（API-406）**恢复默认；参数与字典缓存失效；知识库可见快照全量重建；
+  5. 清除进程内状态：参数覆盖（API-398）、导购故障与限流覆盖（API-399 / API-400）、模拟支付与物流开关（API-402 / API-403）、**时钟偏移与冻结（API-404）、模拟短信开关（API-405）、通用限流覆盖（API-406）**恢复默认；参数与字典缓存失效；种子账号密码哈希重写；知识片段补建与知识库可见快照全量重建（承接任务与顺序见下方「重置参与方」）；
   6. 清空 RabbitMQ 测试虚拟主机 `/inkstone-test` 中全部队列与死信队列的消息；
   6a. 传了 `fixtures` 时按数组顺序执行夹具；传了 `clock_at` 时把时钟设为该时刻（PRE-10）；
   7. 恢复扫描器与投递器。
+- **重置参与方**（V1.7，设计澄清（T-009 开发））：第 1～7 步的骨架由 system（T-009）实现；持有后台处理、进程内状态或「按种子派生的数据」的模块以 `@Profile("test")` Bean 实现 `system/port/TestDataResetListener`（`pauseForReset` 第 1 步、`onDataReset` 第 5 步、`resumeAfterReset` 第 7 步，默认空实现；抛异常即本步失败，第 7 步无论成败都执行）。多个实现按 Spring `@Order` 升序调用（未标注者最后）；只有下表写明顺序的需要标注。新增实现方 = 在本表登记（走设计澄清）。
+
+  | 步骤 | 内容 | 实现方式 | 承接任务 | 状态 / 顺序 |
+  |---|---|---|---|---|
+  | 1 / 7 | 暂停 / 恢复事务外发表投递器 | system 直接调用 `OutboxRelay` | T-009（T-007 提供） | 已实现 |
+  | 1 / 7 | 暂停 / 恢复截止扫描器 | 监听端口（`DeadlineScannerResetPause`） | T-008 | 已实现 |
+  | 1 / 7 | 暂停 / 恢复向量补偿扫描等知识后台处理（若为独立周期任务） | 监听端口 | T-048 | 待实现 |
+  | 5 | 清除 API-398 覆盖、参数缓存失效 | system 直接调用 | T-009 | 已实现 |
+  | 5 | **种子账号密码哈希**：重跑启动时的 bootstrap 例程（只对 `password_hash IS NULL` 的种子运营 / 商家账号按 `INKSTONE_BOOTSTRAP_*_PASSWORD` 写入；变量未配置则跳过，与启动一致） | 监听端口 `onDataReset` | T-012 | 待实现 |
+  | 5 | **知识片段补建**：对可见来源（种子的生效档案版本、已发布修订）执行与启动时相同的「补建切片」（architecture.md 3.5），同事务写 `kb.chunks.created` 到事务外发表——投递器第 7 步恢复后才投递，不会被第 6 步清空队列 | 监听端口 `onDataReset`，`@Order(100)` | T-048 | 待实现 |
+  | 5 | **知识库可见来源快照全量重建**（及其内存检索索引） | 监听端口 `onDataReset`，`@Order(200)`（在知识片段补建之后） | T-049 | 待实现 |
+  | 5 | 导购故障注入、导购限流与预算覆盖（API-399 / API-400）恢复默认 | 监听端口（若 API-400 覆盖存于 `TechParamService`，随 T-009 的清除一并恢复） | T-055 | 待实现 |
+  | 5 | 模拟支付通道开关（API-402） | 监听端口 | T-034 | 待实现 |
+  | 5 | 模拟物流开关（API-403） | 监听端口 | T-056 | 待实现 |
+  | 5 | 时钟进程内缓存（API-404，Redis 键已由第 4 步删除）、模拟短信开关（API-405）、通用限流覆盖（API-406） | 监听端口 | T-131 | 待实现 |
+  | 3a、6a | 演示图片摘要回填、夹具、`clock_at` | system 重置流程内直接实现 | T-131 | 待实现 |
+
 - **响应字段**：`{ "dataset": "DEMO", "fixtures": ["REQ014_SHOP_STORY"], "clock_now": "…", "reset_at": "…", "duration_ms": 1830 }`（`clock_now` 为重置完成时的时钟读数；`reset_at` 为真实时间）
 - **错误码**：40001、50000；令牌不符 → HTTP 404（无响应体）
 
 ### API-398 测试辅助：运行时覆盖参数
 - **方法与路径**：`PUT /api/v1/test-support/params/{code}`
-- **说明**：仅 `test` profile。允许把 P-01～P-18（含技术参数 P-10～P-18）在运行时设为任意正值（如 P-02 设为 2 分钟、P-11 锁定时长设为 1 分钟），用于执行定时类验收标准（C-07）。**不写操作日志**，不受 25001 范围限制。
+- **说明**：仅 `test` profile。在运行时把业务参数或技术配置参数的**单个取值**设为任意正整数（如 P-02 设为 2 分钟、P-11 锁定时长设为 1 分钟），用于执行定时类验收标准（C-07）。**不写操作日志**，不受 25001 范围限制。凡经注入 `Clock` 判定的时长优先用 API-404 推进时钟按真实参数执行（第 7 节），本接口用于确需缩短参数的场景（如按真实时间等待的沙箱回归，payment.md 7.1）。
 - **权限**：测试工具；令牌校验见 1 节
-- **请求参数**：`code`（path，P-01～P-18）；body `{ "param_value": "2" }`（string，时长类为分钟）。**只接受正整数**（时长类即整数分钟，不接受小数分钟；PRE-10 回复 TF-Q02(3)）；不满足 40001。秒级边界（如「截止前 1 秒」「截止时刻起」）不靠缩短参数，用 API-404 把时钟推进到截止时刻前后的指定秒。
-- **响应字段**：`{ "code": "P-02", "param_value": "2" }`
-- **副作用**：P-01～P-09 更新 `sys_param` 并删缓存；P-10～P-18 写入进程内覆盖值（多实例时测试环境只部署 1 个实例）。
+- **请求参数**：`code`（path）；body `{ "param_value": "2", "item": "lock_duration" }`。
+
+  | 参数 | 位置 | 类型 | 必填 | 校验规则 | 说明 |
+  |---|---|---|---|---|---|
+  | `code` | path | string | 是 | 下表「可覆盖项」中的编码；P-07、P-12、P-18 及其他值 → 40001（`field=code`） | 参数编码 |
+  | `param_value` | body | string | 是 | **正整数**（`[1-9][0-9]{0,8}`），按下表单位解释；不接受小数（PRE-10 TF-Q02(3)），否则 40001（`field=param_value`） | 覆盖值 |
+  | `item` | body | string \| null | 视参数 | 只对 P-10（必填）、P-11（可省略，缺省 `lock_duration`）有效，取值见下表；对其他参数传非空值、或取值不在下表 → 40001（`field=item`） | 复合参数的子项 |
+
+  **可覆盖项与单位**（V1.7，设计澄清（T-009 开发）；单位取该项在 PRD 4.3 中的自然单位，秒级边界仍用 API-404 构造）：
+
+  | 编码 | `item` | 单位 | 作用对象 | 说明 |
+  |---|---|---|---|---|
+  | P-01～P-06 | — | 分钟 | `sys_param` | |
+  | P-08 | — | %（整数百分数） | `sys_param` | 只能设为整数百分比 |
+  | P-09 | — | 笔 | `sys_param` | |
+  | P-10 | `ttl` | 分钟 | 进程内覆盖 | 验证码有效期 |
+  | P-10 | `resend_interval` | **秒** | 进程内覆盖 | 重发间隔（配置值 60 秒，分钟粒度不足） |
+  | P-10 | `daily_limit` | 次 | 进程内覆盖 | 每手机号每天发送上限 |
+  | P-11 | `lock_duration`（缺省） | 分钟 | 进程内覆盖 | 锁定时长 |
+  | P-11 | `max_failures` | 次 | 进程内覆盖 | 连续失败多少次锁定 |
+  | P-13 | — | **秒** | 进程内覆盖 | 导购响应超时（配置值 30 秒；V1.1 写的「整数分钟」对 P-13 不适用） |
+  | P-14 | — | 分钟 | 进程内覆盖 | 知识库变更生效时延上限 |
+  | P-15 | — | 轮 | 进程内覆盖 | |
+  | P-16 | — | 分钟 | 进程内覆盖 | 客服会话无消息自动结束 |
+  | P-17 | — | 次 | 进程内覆盖 | |
+
+  **不可覆盖**（40001，`field=code`）：**P-07** 没有独立取值（随 P-03，database.md 5.16），改 P-03 即可；**P-12**（导购字数与三级限流）、**P-18**（月度预算）只经 **API-400** 调整——它同时清除限流计数与预算汇总缓存并带自动失效，两条路径并存会使生效值与清理范围不一致；P-12 单条字数不需要覆盖（直接提交 501 字即可验收）。**P-10 验证码位数**不可覆盖（影响前端输入框与演示验证码展示，且无用例需要）。
+
+- **响应字段**：`{ "code": "P-10", "item": "daily_limit", "param_value": "2" }`（`item`：P-10 / P-11 为生效的子项，P-11 省略时回显 `lock_duration`；其他参数为 `null`）
+- **副作用**：
+  - P-01～P-06、P-08、P-09：更新 `sys_param.param_value` 并删缓存。值超出该行 `min_value` / `max_value` 时**同步放宽**范围到包含该值（`min_value = LEAST(min_value, 值)`、`max_value = GREATEST(max_value, 值)`），因为 `ck_sys_param_range` 要求 `min_value ≤ param_value ≤ max_value`（database.md 4.47）；放宽只发生在测试库，API-397 重置随 base 种子恢复。放宽后的范围在 API-390 展示与 API-391 校验中同样生效，因此**验证可调范围的用例（REQ-038-AC3、25001 边界）须在重置后、未调用本接口时执行**。
+  - P-10～P-17：写入 `TechParamService` 的进程内覆盖值（按「编码 + 子项」存放，多实例时测试环境只部署 1 个实例）；读数方法返回覆盖后的生效值（如 P-10 的验证码规则对象中只替换被覆盖的子项）。API-397 第 5 步清除。
 - **错误码**：40001；令牌不符 → HTTP 404（无响应体）
 
 ### API-399 测试辅助：导购故障注入（1B）
