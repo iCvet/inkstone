@@ -17,6 +17,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.ReentrantLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.AmqpException;
@@ -35,6 +36,10 @@ import tools.jackson.databind.json.JsonMapper;
  * 事务外发表投递器（architecture.md 3.9.2、5.5，ADR-015，TL-A06）：每 1 秒扫描一次，事务提交后另立即触发一次，二者走同一路径——
  * 租约取批（{@link OutboxEventStore#lease()}）→ 事务外发布到 {@code inkstone.events} 并等待发布确认 → 确认的条件更新为已投递，其余按
  * 指数退避留待重试。每个实例一个投递线程；多实例靠租约与 {@code SKIP LOCKED} 互不重复取批，租约过期后的重复发布由消费者幂等吸收。
+ *
+ * <p>停止与再启动（CR-T-009 R2-2）：{@link #stopAndAwait} 中断投递线程，投递周期在批与批之间检查中断、不再取下一批；等待超时时旧线程
+ * 可能仍在发布当前批次，此时再 {@link #start()} 新建的线程要等旧线程的周期结束才开始投递（投递周期在本实例内串行），同一时刻只有一个
+ * 线程在投递。
  *
  * <p>日志口径（architecture.md 6.3）：
  *
@@ -66,12 +71,15 @@ public class OutboxRelay implements SmartLifecycle {
     private final String threadName = "outbox-relay-" + THREAD_SEQUENCE.incrementAndGet();
     private final AtomicBoolean triggered = new AtomicBoolean();
 
+    /** 投递周期在本实例内串行：停止等待超时后旧线程仍在运行时，再启动的新线程等它结束（不可中断，停止新线程时也就等到旧线程结束）。 */
+    private final ReentrantLock runLock = new ReentrantLock();
+
     private volatile ScheduledExecutorService executor;
 
-    /** 投递周期本身失败（如数据库不可用）；只在投递线程中读写。 */
+    /** 投递周期本身失败（如数据库不可用）；只在持有 {@link #runLock} 时读写。 */
     private boolean cycleFailing;
 
-    /** 已记过 WARN 的「事件类型 + 未确认原因」；只在投递线程中读写。 */
+    /** 已记过 WARN 的「事件类型 + 未确认原因」；只在持有 {@link #runLock} 时读写。 */
     private final Set<String> warnedRejections = new HashSet<>();
 
     public OutboxRelay(
@@ -108,7 +116,7 @@ public class OutboxRelay implements SmartLifecycle {
 
     /**
      * 停止周期运行并等待进行中的批次结束，最长 {@code timeout}；返回是否已结束（未在运行时为 true）。测试数据重置第 1 步据此判定暂停
-     * 是否完成（api/system.md API-397，超时即该步失败）。
+     * 是否完成（api/system.md API-397，超时即该步失败）。超时后旧线程结束当前批次即退出；其间再 {@link #start()} 的新线程等它结束才投递。
      */
     public synchronized boolean stopAndAwait(Duration timeout) {
         ScheduledExecutorService pool = executor;
@@ -152,12 +160,20 @@ public class OutboxRelay implements SmartLifecycle {
         }
     }
 
-    /** 一个投递周期：取批 → 发布 → 落库，整批成功时继续取下一批。异常不得逃逸，否则周期调度会被取消。 */
+    /**
+     * 一个投递周期：取批 → 发布 → 落库，整批成功时继续取下一批；线程被中断（停止中）时不再取下一批。异常不得逃逸，否则周期调度会被取消。
+     */
     void runCycle() {
+        runLock.lock();
         try {
-            while (relayBatch() == OutboxEventStore.BATCH_SIZE) {
-                // 整批成功说明可能还有积压，继续
-            }
+            int relayed;
+            // 整批成功说明可能还有积压，继续取下一批
+            do {
+                if (Thread.currentThread().isInterrupted()) {
+                    return;
+                }
+                relayed = relayBatch();
+            } while (relayed == OutboxEventStore.BATCH_SIZE);
             if (cycleFailing) {
                 cycleFailing = false;
                 log.info("outbox relay recovered");
@@ -169,6 +185,8 @@ public class OutboxRelay implements SmartLifecycle {
             } else {
                 log.debug("outbox relay cycle still failing: {}", e.toString());
             }
+        } finally {
+            runLock.unlock();
         }
     }
 

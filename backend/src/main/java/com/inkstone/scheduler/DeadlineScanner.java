@@ -38,6 +38,10 @@ import org.springframework.stereotype.Component;
  * <p>周期自动运行受 {@code inkstone.scheduler.deadline-scan.auto-startup}（缺省 {@code true}）控制（architecture.md 3.5、6.5、6.6）：
  * {@code false} 时不启动周期线程，{@link #scanAll()} 照常可用。该属性只由后端集成测试基类设置。
  *
+ * <p>停止与再启动（CR-T-009 R2-2）：{@link #stopAndAwait} 中断扫描线程，运行在条目之间与批之间检查中断、不再处理下一条或取下一批；等待
+ * 超时时旧线程可能仍在处理当前条目，此时再 {@link #start()} 新建的线程要等它结束才开始扫描（{@code runLock}），同一时刻只有一个线程在
+ * 扫描。
+ *
  * <p>隔离与日志（architecture.md 6.3、coding-standards 4.2）：单条或单个任务的异常不影响其他条目与任务，周期执行体捕获 {@link Throwable}，
  * 调度线程不会因 {@link Error} 停止后续周期。取 ID 失败首次记 ERROR、持续失败记 DEBUG、恢复记 INFO；同一条目处理失败首次记 ERROR
  * （带堆栈）、之后仍失败记 DEBUG。批次结果：本次有落库记 INFO，只有跳过 / 失败记 DEBUG，没有到期条目不记日志。运行期间 MDC 带
@@ -66,6 +70,7 @@ public class DeadlineScanner implements SmartLifecycle {
     private final List<JobState> jobs;
     private final Clock clock;
     private final boolean autoStartup;
+    private final Duration interval;
     private final ReentrantLock runLock = new ReentrantLock();
     private final String threadName = "deadline-scanner-" + THREAD_SEQUENCE.incrementAndGet();
 
@@ -76,14 +81,19 @@ public class DeadlineScanner implements SmartLifecycle {
             ObjectProvider<DeadlineJob> jobs,
             Clock clock,
             @Value("${" + AUTO_STARTUP_PROPERTY + ":true}") boolean autoStartup) {
-        this(jobs.orderedStream().toList(), clock, autoStartup);
+        this(jobs.orderedStream().toList(), clock, autoStartup, INTERVAL);
     }
 
     DeadlineScanner(List<DeadlineJob> jobs, Clock clock) {
-        this(jobs, clock, true);
+        this(jobs, clock, true, INTERVAL);
     }
 
-    private DeadlineScanner(List<DeadlineJob> jobs, Clock clock, boolean autoStartup) {
+    /** 单元测试用：缩短周期以便观察停止后再启动的行为。 */
+    DeadlineScanner(List<DeadlineJob> jobs, Clock clock, Duration interval) {
+        this(jobs, clock, true, interval);
+    }
+
+    private DeadlineScanner(List<DeadlineJob> jobs, Clock clock, boolean autoStartup, Duration interval) {
         Map<String, JobState> byName = new LinkedHashMap<>();
         for (DeadlineJob job : jobs) {
             if (byName.putIfAbsent(job.name(), new JobState(job)) != null) {
@@ -93,6 +103,7 @@ public class DeadlineScanner implements SmartLifecycle {
         this.jobs = List.copyOf(byName.values());
         this.clock = clock;
         this.autoStartup = autoStartup;
+        this.interval = interval;
     }
 
     @Override
@@ -110,7 +121,7 @@ public class DeadlineScanner implements SmartLifecycle {
             thread.setDaemon(true);
             return thread;
         });
-        pool.scheduleWithFixedDelay(this::tick, INTERVAL.toMillis(), INTERVAL.toMillis(), TimeUnit.MILLISECONDS);
+        pool.scheduleWithFixedDelay(this::tick, interval.toMillis(), interval.toMillis(), TimeUnit.MILLISECONDS);
         executor = pool;
     }
 
@@ -123,7 +134,7 @@ public class DeadlineScanner implements SmartLifecycle {
 
     /**
      * 停止周期运行并等待进行中的批次结束，最长 {@code timeout}；返回是否已结束（未在运行时为 true）。测试数据重置第 1 步据此判定暂停
-     * 是否完成（api/system.md API-397，超时即该步失败）。
+     * 是否完成（api/system.md API-397，超时即该步失败）。超时后旧线程处理完当前条目即退出；其间再 {@link #start()} 的新线程等它结束才扫描。
      */
     public synchronized boolean stopAndAwait(Duration timeout) {
         ScheduledExecutorService pool = executor;
@@ -188,6 +199,10 @@ public class DeadlineScanner implements SmartLifecycle {
         try {
             DueItem after = null;
             for (int batch = 0; batch < MAX_BATCHES_PER_RUN; batch++) {
+                if (Thread.currentThread().isInterrupted()) {
+                    // 停止中：不再取下一批
+                    return result(name, attempted.size(), processed, skipped, failed, start);
+                }
                 LocalDateTime now = LocalDateTime.now(clock);
                 List<DueItem> items = state.fetch(now, after);
                 if (items == null) {

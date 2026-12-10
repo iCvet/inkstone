@@ -8,6 +8,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.inkstone.support.MutableClock;
+import com.inkstone.support.Poll;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -21,6 +22,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.AfterEach;
@@ -332,6 +336,53 @@ class DeadlineScannerTest {
     }
 
     @Test
+    @DisplayName("CR-T-009 R2-2 线程被中断（停止中）时处理完当前条目即结束，不再取下一批")
+    void interruptStopsBeforeNextBatch() {
+        TableJob job = new TableJob("a").withDue(LongStream.rangeClosed(1, 150).toArray());
+        job.onProcess = id -> {
+            if (id == DeadlineScanner.BATCH_SIZE) {
+                Thread.currentThread().interrupt();
+            }
+        };
+        DeadlineScanner scanner = scanner(job);
+
+        try {
+            scanner.scanAll();
+        } finally {
+            Thread.interrupted();
+        }
+
+        assertThat(job.fetchCount).isEqualTo(1);
+        assertThat(job.done).hasSize(DeadlineScanner.BATCH_SIZE);
+    }
+
+    @Test
+    @DisplayName("CR-T-009 R2-2 停止等待超时（替身阻塞）后再启动：旧线程结束前新线程不扫描，任一时刻只有一个线程在扫描；旧线程结束后正常运行")
+    void restartAfterStopTimeoutNeverRunsTwoScans() throws Exception {
+        BlockingJob job = new BlockingJob();
+        DeadlineScanner scanner = new DeadlineScanner(List.of(job), clock, Duration.ofMillis(100));
+
+        scanner.start();
+        try {
+            assertThat(job.blocked.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(scanner.stopAndAwait(Duration.ofMillis(200))).isFalse();
+
+            scanner.start();
+            Thread.sleep(600);
+            assertThat(job.fetches).as("新线程在旧线程结束前不取 ID").hasValue(1);
+
+            job.release.countDown();
+            Poll.until(
+                    Duration.ofSeconds(5), "new scan thread runs after old one finished", () -> job.fetches.get() >= 3);
+            assertThat(job.maxConcurrent).hasValue(1);
+            assertThat(job.processed).hasValue(1);
+        } finally {
+            job.release.countDown();
+            assertThat(scanner.stopAndAwait(Duration.ofSeconds(5))).isTrue();
+        }
+    }
+
+    @Test
     @DisplayName("architecture.md 6.5 自动运行开关不写入任何 application*.yml（缺省 true，只由集成测试基类设置）")
     void autoStartupPropertyNotInApplicationYaml() throws IOException {
         Resource[] files = new PathMatchingResourcePatternResolver().getResources("classpath*:application*.yml");
@@ -374,6 +425,65 @@ class DeadlineScannerTest {
 
     private List<String> messages(Level level) {
         return events(level).stream().map(ILoggingEvent::getFormattedMessage).toList();
+    }
+
+    /** 第一次处理时阻塞且不响应中断（模拟停止等待期间不结束的批次）；统计取 ID 次数与同时在扫描的线程数。 */
+    private static final class BlockingJob implements DeadlineJob {
+
+        final CountDownLatch blocked = new CountDownLatch(1);
+        final CountDownLatch release = new CountDownLatch(1);
+        final AtomicInteger fetches = new AtomicInteger();
+        final AtomicInteger processed = new AtomicInteger();
+        final AtomicInteger active = new AtomicInteger();
+        final AtomicInteger maxConcurrent = new AtomicInteger();
+
+        @Override
+        public String name() {
+            return "blocking";
+        }
+
+        @Override
+        public List<DueItem> findDue(LocalDateTime now, DueItem after, int limit) {
+            enter();
+            try {
+                return fetches.incrementAndGet() == 1 ? List.of(new DueItem(1, now)) : List.of();
+            } finally {
+                active.decrementAndGet();
+            }
+        }
+
+        @Override
+        public Outcome process(long id, LocalDateTime now) {
+            enter();
+            try {
+                blocked.countDown();
+                awaitIgnoringInterrupts(release);
+                processed.incrementAndGet();
+                return Outcome.PROCESSED;
+            } finally {
+                active.decrementAndGet();
+            }
+        }
+
+        private void enter() {
+            maxConcurrent.accumulateAndGet(active.incrementAndGet(), Math::max);
+        }
+    }
+
+    /** 等待闩锁且不响应中断（结束后恢复中断标志），模拟不理会中断的阻塞调用。 */
+    static void awaitIgnoringInterrupts(CountDownLatch latch) {
+        boolean interrupted = false;
+        while (true) {
+            try {
+                latch.await();
+                break;
+            } catch (InterruptedException e) {
+                interrupted = true;
+            }
+        }
+        if (interrupted) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     /** 内存中的「业务表」：ID → 截止时刻，按 (截止时刻, ID) 键集续批取到期条目，处理即移出。 */
