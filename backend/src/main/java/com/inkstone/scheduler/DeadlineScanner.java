@@ -207,10 +207,11 @@ public class DeadlineScanner implements SmartLifecycle {
         boolean completed = false;
         try {
             DueItem after = null;
+            // 停止中（线程被中断）：不再处理下一条、不再取下一批，已处理的照常记录批次结果
+            batches:
             for (int batch = 0; batch < MAX_BATCHES_PER_RUN; batch++) {
                 if (Thread.currentThread().isInterrupted()) {
-                    // 停止中：不再取下一批
-                    return result(name, attempted.size(), processed, skipped, failed, start);
+                    break;
                 }
                 LocalDateTime now = LocalDateTime.now(clock);
                 List<DueItem> items = state.fetch(now, after);
@@ -219,7 +220,7 @@ public class DeadlineScanner implements SmartLifecycle {
                 }
                 for (DueItem item : items) {
                     if (Thread.currentThread().isInterrupted()) {
-                        return result(name, attempted.size(), processed, skipped, failed, start);
+                        break batches;
                     }
                     if (!attempted.add(item.id())) {
                         continue;

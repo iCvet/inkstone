@@ -337,7 +337,7 @@ class DeadlineScannerTest {
     }
 
     @Test
-    @DisplayName("CR-T-009 R2-2 线程被中断（停止中）时处理完当前条目即结束，不再取下一批")
+    @DisplayName("CR-T-009 R2-2 线程被中断（停止中）时处理完当前条目即结束，不再取下一批；已处理的照常记批次结果")
     void interruptStopsBeforeNextBatch() {
         TableJob job = new TableJob("a").withDue(LongStream.rangeClosed(1, 150).toArray());
         job.onProcess = id -> {
@@ -355,6 +355,8 @@ class DeadlineScannerTest {
 
         assertThat(job.fetchCount).isEqualTo(1);
         assertThat(job.done).hasSize(DeadlineScanner.BATCH_SIZE);
+        // CR-T-133 建议 2：中断提前结束时已落库的条目照常记批次结果 INFO
+        assertThat(messages(Level.INFO)).singleElement().asString().contains("due=100", "processed=100");
     }
 
     @Test
