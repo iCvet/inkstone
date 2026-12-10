@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -24,6 +25,8 @@ import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.json.JsonMapper;
 
 class ParamServiceTest {
@@ -99,6 +102,28 @@ class ParamServiceTest {
         service.evictCache();
 
         verify(cache).evict(KEY);
+    }
+
+    @Test
+    @DisplayName("CR-T-009 问题 3 事务内修改参数：缓存在提交之后才删除（提交前的并发读不会把旧值回填后保留）；回滚不删；无事务立即删")
+    void evictsAfterCommit() {
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            service.evictCacheAfterCommit();
+            verify(cache, never()).evict(KEY);
+
+            List<TransactionSynchronization> synchronizations = TransactionSynchronizationManager.getSynchronizations();
+            synchronizations.forEach(sync -> sync.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
+            verify(cache, never()).evict(KEY);
+
+            synchronizations.forEach(TransactionSynchronization::afterCommit);
+            verify(cache).evict(KEY);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        service.evictCacheAfterCommit();
+        verify(cache, times(2)).evict(KEY);
     }
 
     private static String cachedJson(String p01) {

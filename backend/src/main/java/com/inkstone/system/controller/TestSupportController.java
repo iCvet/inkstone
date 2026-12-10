@@ -44,6 +44,6 @@ public class TestSupportController {
     @PutMapping("/params/{code}")
     public OverrideParamResponse overrideParam(
             @PathVariable("code") String code, @RequestBody OverrideParamRequest request) {
-        return paramOverrideService.override(code, request.paramValue());
+        return paramOverrideService.override(code, request.paramValue(), request.item());
     }
 }

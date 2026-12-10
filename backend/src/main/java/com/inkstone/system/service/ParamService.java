@@ -17,6 +17,8 @@ import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
@@ -83,6 +85,23 @@ public class ParamService {
     /** 参数在库中被修改后调用（事务提交之后）：删除缓存，之后的读取回源数据库。 */
     public void evictCache() {
         cache.evict(cacheKey);
+    }
+
+    /**
+     * 在修改参数的事务内调用：登记为<b>事务提交之后</b>删除缓存（回滚则不删）；不在事务同步中时立即删除。提交前删除会让并发读取把旧值重新
+     * 写入缓存并保留一个 TTL（CR-T-009 问题 3），修改参数的写路径（API-391 / API-398）都用本方法。
+     */
+    public void evictCacheAfterCommit() {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            evictCache();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                evictCache();
+            }
+        });
     }
 
     private Map<ParamCode, BigDecimal> currentValues() {

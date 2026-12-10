@@ -12,7 +12,8 @@ import org.springframework.validation.annotation.Validated;
 /**
  * 技术配置类参数 P-10～P-18（PRD 4.3、database.md 5.16、architecture.md 6.5）：{@code inkstone.params.*}，缺省值写在
  * {@code application.yml}，按环境在 {@code application-<profile>.yml} 覆盖（P-18：演示 200 元 / 月、测试 100 元 / 月）。启动时校验，
- * 缺失或非法即启动失败。运营后台只读展示；test profile 可经 API-398 在进程内覆盖（见 {@link TechParamService}）。
+ * 缺失或非法即启动失败。属性名、单位与各环境取值登记在 architecture.md 6.5「技术配置属性」（均不经环境变量）。运营后台只读展示；test profile
+ * 可经 API-398 在进程内覆盖（见 {@link TechParamService}）。
  *
  * @param smsCode P-10 短信验证码
  * @param loginLock P-11 登录失败锁定
