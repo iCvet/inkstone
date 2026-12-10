@@ -23,7 +23,7 @@
 ## 迭代进度（P5 开发 → P6 测试 → P7 发布，每个迭代循环一次）
 | 迭代 | 目标 | 任务进度 | P5 开发 | P6 测试 | P7 发布 | 版本 |
 |---|---|---|---|---|---|---|
-| Sprint 1A | 交易链路 + 内容后台；验收 G-3、G-4（78.4 人天，tasks.md V1.8） | 9/48 | 进行中 | 未开始 | 未开始 | v0.1.0 |
+| Sprint 1A | 交易链路 + 内容后台；验收 G-3、G-4（79.5 人天，tasks.md V1.9） | 9/48 | 进行中 | 未开始 | 未开始 | v0.1.0 |
 
 ## 评审与决策记录
 | 日期 | 事项 | 结论 | 决策人 | 记录 |
@@ -59,6 +59,7 @@
 | 2026-12-09 | 设计澄清（CR-T-008、CR-T-007 遗留） | 截止扫描自动运行开关 inkstone.scheduler.deadline-scan.auto-startup（集成测试基类关、扫描模板开）；日志行固定输出 [request_id] [client] [account_id] [job] [event_id]；截止扫描改键集续批（避免队首持续失败阻塞后续条目，并入 T-008 返工）；Lettuce 重连退避 5→60 秒（恢复后最长约 1 分钟才重连，可接受）；WARN 按组件计；outbox 取批 READ COMMITTED 登记；健康 JSON 键顺序不保证。architecture V1.9、coding-standards V1.9、database V1.6、system V1.6。项目经理调度：Lettuce 退避另立 T-133（0.2）。tasks.md V1.7：T-008 1→1.25，新增 T-133；1A 77.95 / 合计 210.2 人天，关键路径不变 | 项目经理 | docs/03-design/architecture.md 13.16；docs/05-dev/reviews/CR-T-008.md |
 | 2026-12-09 | T-008 合入 | 代码评审 2 轮通过（第 1 轮严重 1：集成测试上下文全部自动扫描，真实到期任务注册后互相抢数据；经设计澄清加自动运行开关并改键集续批）。遗留建议：模板基类 Javadoc 指错 101 条用例位置；「完整上下文集成测试须继承 IntegrationTestBase 体系」加 ArchUnit 守卫 → 登记到 T-035 DoD（待技术负责人下次修订 tasks.md），并请架构师在 coding-standards 8.1 补一句 | 项目经理 | docs/05-dev/reviews/CR-T-008.md |
 | 2026-12-09 | 设计澄清（CR-T-008、CR-T-132 遗留） | 完整上下文集成测试须继承 IntegrationTestBase 体系并由 ArchUnit 守卫（须在注册真实到期任务前落地）；幂等占位带请求标识（P+UUID，写结果 / 删除先比较，避免慢请求覆盖或删除后到请求的占位），业务失败分支改 releaseQuietly、Javadoc 更正。coding-standards V1.10、api.md V1.9、trade V1.6、architecture V1.10。项目经理调度：三项并入 T-133（改名「common 基础件后续修复 2」，0.2→0.65），T-133 为 T-034 / T-035 硬前置、T-033 软前置（开工前合入）。tasks.md V1.8：1A 78.4 / 合计 210.65 人天，关键路径不变 | 项目经理 | docs/03-design/architecture.md 13.17；docs/04-plan/tasks.md V1.8 |
+| 2026-12-09 | 设计澄清（T-009 开发、CR-T-009） | CR-T-009 第 1 轮阻断：测试辅助令牌过滤器按原始 URI 判定，`;` 路径参数 / % 编码可绕过令牌执行重置。口径：含 ; 或 % 的请求路径全部 profile 统一 404；测试辅助路径按规范化路径段判定，唯一工具共用；重置第 1 步校验库名 inkstone_test、等待投递器 / 扫描器与在途请求各 ≤10 秒否则失败；重置清空全部表（含 sys_region）；API-398 新增 item 子项、P-13 按秒、P-07/P-12/P-18 返回 40001；操作人名称按动作取回、写入限 OperationLogService（ArchUnit）。api.md V1.10、system V1.7、database V1.7、architecture V1.11、coding-standards V1.11。tasks.md V1.9：T-009 1.5→2.5（不拆，R-17），T-012/T-048/T-049 各 +0.1；1A 关键路径 27.75→28.85，1A 79.5 / 合计 211.95 人天；新增 tasks R-20（T-012 合入前 test 重置后需重启应用补写密码）。test-cases V1.4：新增 TC-238、TC-239（705→707）。待架构师（不阻塞）：RQ-16 令牌不符 404 无体与不存在路径 40401 有体可区分；规范化差异写法带正确令牌时的行为 | 项目经理 | docs/05-dev/reviews/CR-T-009.md；docs/03-design/architecture.md 13.18 |
 
 ## 需求变更
 | 编号 | 标题 | 状态 | 纳入迭代 / 版本 |

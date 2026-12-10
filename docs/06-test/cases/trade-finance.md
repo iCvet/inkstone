@@ -3,13 +3,13 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.2 |
+| 版本 | V1.3 |
 | 状态 | 已评审 |
 | 负责角色 | 测试工程师 |
-| 依据 | PRD V1.4（REQ-025～037、046；4.2.1～4.2.4、4.2.9；4.3；NFR-002、004、007、015、018）；CHG-002、CHG-004；设计澄清 PRE-10（api/system.md 第 7 节、api/payment.md 7.1）；设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）；交互说明 ux-spec V1.2（4.2、5.7、6.13）及分册 buyer-trade、merchant、ops；接口设计 api.md V1.4 与分册 trade（V1.2）、payment、fulfillment（V1.2）、aftersale（V1.1）、settlement、system（V1.3，API-397～406）；coding-standards.md V1.2（8.3） |
+| 依据 | PRD V1.4（REQ-025～037、046；4.2.1～4.2.4、4.2.9；4.3；NFR-002、004、007、015、018）；CHG-002、CHG-004；设计澄清 PRE-10（api/system.md 第 7 节、api/payment.md 7.1）；设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）；交互说明 ux-spec V1.2（4.2、5.7、6.13）及分册 buyer-trade、merchant、ops；接口设计 api.md V1.4 与分册 trade（V1.2）、payment、fulfillment（V1.2）、aftersale（V1.1）、settlement、system（V1.3，API-397～406；V1.7 设计澄清（T-009 开发、CR-T-009）：API-397 清空范围与第 1 步、API-398 子项与单位）；coding-standards.md V1.2（8.3） |
 | 所属总纲 | `docs/06-test/test-cases.md`（包一维护；测试策略总则、准入准出、编号总表以总纲为准） |
 | 编号段 | TC-300～TC-599（本版使用 TC-300～TC-565，其余预留） |
-| 更新日期 | 2026-12-05 |
+| 更新日期 | 2026-12-09 |
 
 ## 修订记录
 | 版本 | 日期 | 修订内容 | 修订人 | 关联变更 |
@@ -18,6 +18,7 @@
 | V1.0 | 2026-12-03 | 用户确认 P4 迭代计划，状态改为「已评审」 | 项目经理 | — |
 | V1.1 | 2026-12-03 | 变更用例调整：(1) CHG-004（PRD V1.4）：TC-310 改为 REQ-025-AC5 的用例（提示「单件商品最多购买 99 件」）；新增 TC-565（REQ-025-AC6，按 SKU 判定售罄）；TC-446 改为 REQ-033-AC5 的用例（截止时刻起手动确认按「系统自动确认」完成）；TC-358 按修改后的 REQ-027-AC6 前置；TC-558 按 REQ-046-AC6 的 27 条清单与 payment.md 7.1 重写（沙箱执行 17、可选 1、豁免 9；REQ-028-AC1 的弹层断言在沙箱下不适用）；TC-554、TC-556 为沙箱豁免场景，标「不适用（豁免）」，由模拟渠道 TC-502、TC-366 代表；移出项按变更单 1.4 口径（TC-342 以 API-197 顺序判定、TC-410 / TC-425 按 PG-021 定稿格式）；(2) 设计澄清 PRE-10：TC-381 解除阻塞（API-402 `mock_create_mode`）；TC-367 断言 `handle_result=DUPLICATE`；TC-413、TC-457、TC-458 改用 API-404 / API-397 `clock_at`，不再用等价场景；TC-561 耗时取 Nginx `upstream_response_time`，执行前 API-406 放宽通用限流；新增前置代号 F-CLOCK、F-LIMIT；第 5 节补处理结论 | 测试工程师 | CHG-004；设计澄清 PRE-10 |
 | V1.2 | 2026-12-05 | 设计澄清同步（用例数不变，仍 266 条）：(1) RQ-14 关闭（API-397 `clock_at` 下限改为 `CLOCK_AT_MIN` = 2026-10-01T00:00:00+08:00）：F-CLOCK、1.5 改为 CLOCK_AT_MIN 口径并写明种子行时刻晚于测试时钟时的判读口径，TC-413 改回 PRD 原时刻 2026-11-20 14:05:30 执行；F-CLOCK 回拨的错误为 40001 `CLOCK_BACKWARD`；(2) api.md V1.4 1.7：TC-464 金额以字符串发送并补 JSON 数字、科学计数法、负号；(3) api.md V1.4 2.5：TC-446 补 18413 `data.complete_method`；(4) RISK-07 ①（自动确认暂停 / 恢复归 trade）为内部调用变化，TC-447 等黑盒断言不变；第 5.1 节 TF-Q02 结论更新 | 测试工程师 | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07） |
+| V1.3 | 2026-12-09 | 设计澄清（T-009 开发、CR-T-009）同步（用例数不变，仍 266 条）：F-P 改为按参数单位（P-01～P-06 分钟、P-08 整数百分比、P-09 笔、P-17 次；P-07 不可单独设、P-18 只经 API-400；越界放宽可调范围）；F-RESET 补清空范围、重置前无在途请求与 `failed_step`「1:」的处理、T-012 合入前「重置 → 重启应用」（tasks.md V1.9 R-20）；1.5 注明单位 | 测试工程师 | 设计澄清（T-009 开发、CR-T-009） |
 
 ---
 
@@ -89,8 +90,8 @@
 
 | 代号 | 含义 |
 |---|---|
-| F-RESET | API-397 `dataset=DEMO`（同时恢复 API-402 / 403 开关与参数覆盖）；每个用例或用例组开始前执行 |
-| F-P(Pxx=v) | API-398 把参数 Pxx 设为 v（分钟 / 笔），只影响之后开始的计时 |
+| F-RESET | API-397 `dataset=DEMO`（同时恢复 API-402 / 403 开关、参数覆盖与被 API-398 放宽的参数可调范围；清空全部表含 `sys_region` 后由种子恢复）；每个用例或用例组开始前执行。执行前须无进行中的请求（第 1 步等待在途请求与后台批次各 ≤ 10 秒，超时返回 50000、`failed_step` 以「1:」开头，属环境问题，重试而非判失败）；T-012 合入前 F-RESET 后重启应用，种子商家 / 运营账号才能密码登录，报告注明（总纲 1.5 第 4 条，tasks.md V1.9 R-20） |
+| F-P(Pxx=v) | API-398 把参数 Pxx 设为 v，只影响之后开始的计时；v 为正整数、**按参数单位**（api/system.md V1.7）：P-01～P-06 分钟、P-08 整数百分比、P-09 笔、P-17 次；P-07 不可单独设（改 P-03）；本分册不使用 P-10～P-16；P-18 只经 API-400。设越界值会放宽可调范围直到下一次 F-RESET（本分册无范围类用例，不受影响） |
 | F-ORDER(买家, 商品×数量) | API-196 创建确认订单 → API-197 提交（孤品带 `unique_confirmed=true`，`expected_price` 取确认页单价，地址取默认地址），得到订单 O |
 | F-SLIP(O) | API-231 `channel=MOCK` 发起支付，得到支付单 X（不付款） |
 | F-PAY(O) | F-SLIP(O) 后 API-232 `result=SUCCESS` |
@@ -106,7 +107,7 @@
 **结果核对方式**：以接口查询为主（买家 API-200、商家 API-252、运营 API-235 / API-302 等）；「未生成订单 / 售后单 / 支付流水」「事件条数」「库存值」等接口不直接给出的结果，在测试库上以**只读 SQL** 核对（`trd_order`、`as_aftersale`、`pay_notify`、`pay_refund`、`pay_return_back`、`stl_record`、`sys_outbox_event`、`prd_sku.stock`），SQL 随用例放在 `tests/support/db-assert.ts`。
 
 ### 1.5 截止时刻类用例的方法（NFR-018）
-- 时长参数经 F-P 缩短到分钟级（C-07）；截止时刻 D 一律取自接口返回的截止字段（`pay_deadline`、`auto_confirm_at`、`aftersale_deadline`、`handle_deadline`、`return_deadline`、`receive_deadline`、`settleable_at`），本地等待以响应 `server_time` 校准时差。
+- 时长参数经 F-P 缩短到分钟级（C-07；P-01～P-06 的 API-398 单位为分钟）；截止时刻 D 一律取自接口返回的截止字段（`pay_deadline`、`auto_confirm_at`、`aftersale_deadline`、`handle_deadline`、`return_deadline`、`receive_deadline`、`settleable_at`），本地等待以响应 `server_time` 校准时差。
 - 每类截止时刻至少覆盖三点：**D − 1 秒**的用户操作有效；**D 起（D ～ D + 1 秒内发出）**的用户操作按已到期处理（返回对应错误码）；**D + 30 秒之后**系统自动处理已完成（容差 30 秒）。PRD 验收标准中写「T + N 分 30 秒之后查看」的，按原样在 D + 30 秒之后查看。
 - 「D 前查看仍为原状态」在 D − 5 秒查看。
 - 标签 `@timing`，单独批次串行执行，不与其他用例并行（避免扫描任务互相干扰）。
