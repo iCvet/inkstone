@@ -75,6 +75,27 @@ inkstone:
       retry-interval: 5s
       # 应用实例数：Redis 不可用时进程内限流门限按它折算（api.md 1.14）
       instance-count: 1
+  # 技术配置类参数 P-10～P-18（PRD 4.3、database.md 5.16）：只读展示，按环境覆盖；test profile 可经 API-398 在进程内覆盖
+  params:
+    sms-code:                 # P-10 短信验证码
+      length: 6
+      ttl: 5m
+      resend-interval: 60s
+      daily-limit: 10
+    login-lock:               # P-11 登录失败锁定
+      max-failures: 5
+      lock-duration: 15m
+    guide-limit:              # P-12 导购输入与限流（IP 与全站上限按环境配置）
+      max-question-length: 500
+      user-per-minute: 10
+      ip-per-minute: 30
+      site-per-minute: 200
+    guide-timeout: 30s        # P-13 导购响应超时
+    kb-refresh-delay: 5m      # P-14 知识库变更生效时延上限
+    handoff-rounds: 20        # P-15 转人工时附带的 AI 对话轮数
+    cs-idle-timeout: 30m      # P-16 客服会话无消息自动结束
+    aftersale-apply-limit: 3  # P-17 同一订单商品的售后申请次数上限
+    llm-monthly-budget: 100   # P-18 大模型月度调用预算（元）：测试环境 100（Q-01），演示环境见 application-demo.yml
 
 # 接口文档只在 dev 开启（architecture.md 6.1）
 springdoc:
