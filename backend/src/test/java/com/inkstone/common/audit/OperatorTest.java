@@ -21,13 +21,47 @@ class OperatorTest {
     }
 
     @Test
-    @DisplayName("api/system.md 4.3 operator_name 从展示名快照还原为名称本身；SYSTEM 为 null")
+    @DisplayName("database.md 4.48 取回名称本身：BUYER / OPS 去一层前后缀；MERCHANT 仅申请类动作去「申请人（…）」；SYSTEM 为 null")
     void extractsNames() {
-        assertThat(Operator.nameOf(OperatorType.BUYER, "买家（砚友0001）")).isEqualTo("砚友0001");
-        assertThat(Operator.nameOf(OperatorType.MERCHANT, "申请人（歙韵堂）")).isEqualTo("歙韵堂");
-        assertThat(Operator.nameOf(OperatorType.MERCHANT, "墨石斋")).isEqualTo("墨石斋");
-        assertThat(Operator.nameOf(OperatorType.OPS, "运营管理员（ops02）")).isEqualTo("ops02");
-        assertThat(Operator.nameOf(OperatorType.SYSTEM, "系统")).isNull();
+        assertThat(nameOf(Operator.buyer(1, "砚友0001"), OperationAction.AFTERSALE_APPLY))
+                .isEqualTo("砚友0001");
+        assertThat(nameOf(Operator.applicant(9, "歙韵堂"), OperationAction.APPLICATION_SUBMIT))
+                .isEqualTo("歙韵堂");
+        assertThat(nameOf(Operator.applicant(9, "歙韵堂"), OperationAction.APPLICATION_WITHDRAW))
+                .isEqualTo("歙韵堂");
+        assertThat(nameOf(Operator.merchant(1, "墨石斋"), OperationAction.SHIPMENT_CREATE))
+                .isEqualTo("墨石斋");
+        assertThat(nameOf(Operator.ops(2, "ops02"), OperationAction.SHOP_FREEZE))
+                .isEqualTo("ops02");
+        assertThat(nameOf(Operator.system(), OperationAction.ORDER_TIMEOUT_CANCEL))
+                .isNull();
+    }
+
+    @Test
+    @DisplayName("database.md 4.48 按动作判定、不按名称文字：店铺名形如「申请人（x）」原样取回；名称含固定字样时只去一层")
+    void doesNotGuessFromText() {
+        assertThat(nameOf(Operator.merchant(1, "申请人（x）"), OperationAction.SHIPMENT_CREATE))
+                .isEqualTo("申请人（x）");
+        assertThat(nameOf(Operator.buyer(1, "买家（x）"), OperationAction.AFTERSALE_APPLY))
+                .isEqualTo("买家（x）");
+        assertThat(nameOf(Operator.ops(1, "运营管理员（y）"), OperationAction.SHOP_FREEZE))
+                .isEqualTo("运营管理员（y）");
+        assertThat(nameOf(Operator.applicant(9, "申请人（z）"), OperationAction.APPLICATION_SUBMIT))
+                .isEqualTo("申请人（z）");
+    }
+
+    @Test
+    @DisplayName("database.md 4.48 展示名按码点不超过 50（operator_name VARCHAR(50)），超长构造即失败")
+    void displayNameLengthLimited() {
+        assertThat(Operator.merchant(1, "砚".repeat(50)).displayName()).hasSize(50);
+        assertThat(Operator.buyer(1, "砚".repeat(46)).displayName()).hasSize(50);
+        assertThat(Operator.merchant(1, "😀".repeat(50)).displayName()).isNotNull();
+        assertThatThrownBy(() -> Operator.merchant(1, "砚".repeat(51))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Operator.buyer(1, "砚".repeat(47))).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    private static String nameOf(Operator operator, OperationAction action) {
+        return Operator.nameOf(operator.type(), action, operator.displayName());
     }
 
     @Test

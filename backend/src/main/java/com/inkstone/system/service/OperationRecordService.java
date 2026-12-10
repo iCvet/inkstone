@@ -62,7 +62,7 @@ public class OperationRecordService {
         OperationAction action = OperationAction.valueOf(log.getAction());
         String operatorName = audience == OperationRecordAudience.BUYER && operatorType == OperatorType.OPS
                 ? null
-                : Operator.nameOf(operatorType, log.getOperatorName());
+                : Operator.nameOf(operatorType, action, log.getOperatorName());
         return new OperationRecord(
                 log.getCreatedAt().atZone(BeijingTime.ZONE).toOffsetDateTime(),
                 operatorType,

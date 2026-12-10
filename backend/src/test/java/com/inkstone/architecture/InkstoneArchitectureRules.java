@@ -384,6 +384,21 @@ final class InkstoneArchitectureRules {
                 .as("禁止使用 java.util.Date（coding-standards 第 9 节）");
     }
 
+    /**
+     * 操作日志的操作人展示名只经 {@code Operator} 工厂与 {@code OperationLogWriter} 写入：{@code OperationLog.setOperatorName} 只允许
+     * {@code system.service.OperationLogService} 调用（coding-standards 7.1「操作日志」、database.md 4.48 取回规则的前提）。
+     */
+    static ArchRule operatorNameOnlySetByOperationLogService(String root) {
+        return noClasses()
+                .that()
+                .resideInAPackage(root + "..")
+                .and()
+                .doNotHaveFullyQualifiedName(root + ".system.service.OperationLogService")
+                .should()
+                .callMethod(root + ".system.domain.OperationLog", "setOperatorName", String.class.getName())
+                .as("OperationLog.setOperatorName 只允许 OperationLogService 调用（coding-standards 7.1）");
+    }
+
     private static String pkg(String root, String module) {
         return root + "." + module + "..";
     }
