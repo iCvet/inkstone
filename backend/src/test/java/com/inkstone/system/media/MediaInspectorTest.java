@@ -1,13 +1,13 @@
-package com.inkstone.system.service;
+package com.inkstone.system.media;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
-import com.inkstone.common.error.BizException;
-import com.inkstone.common.error.ErrorCode;
 import com.inkstone.support.MediaSamples;
 import com.inkstone.system.domain.FileType;
 import com.inkstone.system.domain.MediaInfo;
+import com.inkstone.system.domain.MediaResult;
+import com.inkstone.system.domain.MediaResult.Status;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -15,7 +15,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.HexFormat;
-import java.util.Map;
 import java.util.Random;
 import java.util.stream.Stream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -30,9 +29,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 /** 图片与视频内容的读取（API-393「解码读取宽高 / 时长」，26008）。 */
 class MediaInspectorTest {
-
-    private final ImageProcessor images = new ImageProcessor();
-    private final Mp4Inspector videos = new Mp4Inspector();
 
     @TempDir
     Path dir;
@@ -64,8 +60,8 @@ class MediaInspectorTest {
             }
             try {
                 inspect(type, broken);
-            } catch (BizException e) {
-                assertThat(e.getErrorCode()).isIn(ErrorCode.FILE_CORRUPTED, ErrorCode.FILE_IMAGE_TOO_LARGE);
+            } catch (MediaRejectedException e) {
+                assertThat(e.result().status()).isIn(Status.CORRUPTED, Status.TOO_LARGE);
             }
         }
     }
@@ -81,13 +77,10 @@ class MediaInspectorTest {
     @MethodSource("oversizedImages")
     @DisplayName("解压炸弹：声明的像素数或边长超限，解码之前即 26009，并给出可用的长边")
     void rejectsOversizedImages(FileType type, byte[] content, int width, int height, int suggestedSide) {
-        assertThatExceptionOfType(BizException.class)
+        assertThatExceptionOfType(MediaRejectedException.class)
                 .isThrownBy(() -> inspect(type, content))
-                .satisfies(e -> {
-                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.FILE_IMAGE_TOO_LARGE);
-                    assertThat(e.getData())
-                            .isEqualTo(Map.of("suggested_side_px", suggestedSide, "width", width, "height", height));
-                });
+                .extracting(MediaRejectedException::result)
+                .isEqualTo(MediaResult.tooLarge(width, height, suggestedSide));
     }
 
     static Stream<Arguments> oversizedImages() {
@@ -117,7 +110,7 @@ class MediaInspectorTest {
 
     @Test
     @Timeout(5)
-    @DisplayName("webp 数据提前结束 → 立即 26008（解码器自身会对余下的每个像素重试读取，36 字节占用解码名额数十秒）")
+    @DisplayName("webp 数据提前结束 → 立即 26008（解码器自身会对余下的每个像素重试读取，36 字节的文件要占用数十秒）")
     void rejectsStarvedWebpQuickly() {
         // 声明 8824 × 79，数据只有 16 字节
         byte[] content =
@@ -213,15 +206,15 @@ class MediaInspectorTest {
     private MediaInfo inspect(FileType type, byte[] content) throws IOException {
         Path file = Files.write(dir.resolve("sample"), content);
         return type == FileType.MP4
-                ? videos.inspect(file)
-                : images.process(file, type).media();
+                ? Mp4Inspector.inspect(file)
+                : ImageProcessor.process(file, type).media();
     }
 
     private static void assertCorrupted(ThrowingCallable call) {
-        assertThatExceptionOfType(BizException.class)
+        assertThatExceptionOfType(MediaRejectedException.class)
                 .isThrownBy(call)
-                .extracting(BizException::getErrorCode)
-                .isEqualTo(ErrorCode.FILE_CORRUPTED);
+                .extracting(MediaRejectedException::result)
+                .isEqualTo(MediaResult.corrupted());
     }
 
     private static int indexOf(byte[] content, String type) {

@@ -1,4 +1,4 @@
-package com.inkstone.system.service;
+package com.inkstone.system.media;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -7,10 +7,10 @@ import java.util.Arrays;
 import javax.imageio.stream.ImageInputStreamImpl;
 
 /**
- * 供 TwelveMonkeys webp 解码器使用的内存输入流（文件不超过 10MB，且同时只解码一张）。
+ * 供 TwelveMonkeys webp 解码器使用的内存输入流（文件不超过 10MB）。
  *
  * <p>该解码器逐字节移动文件指针，直接读文件时每个字节都有数次系统调用；并且数据提前结束时不报错，而是对余下的每个像素各抛一次、吞一次
- * {@link java.io.EOFException}，几十字节的文件就能占用解码器数分钟。因此：内容读入内存；末尾补 {@link #PADDING} 个 0，容纳正常的预读；
+ * {@link java.io.EOFException}，几十字节的文件就要数分钟才能判定为损坏。因此：内容读入内存；末尾补 {@link #PADDING} 个 0，容纳正常的预读；
  * 再往后读抛出不会被吞掉的普通 {@link IOException}，立即结束解码。
  */
 final class WebpInputStream extends ImageInputStreamImpl {

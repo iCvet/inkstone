@@ -140,6 +140,10 @@ public final class MediaSamples {
 
     /** 单色无损 webp：各颜色通道的编码表只有一个符号，像素不占数据位，因此任意尺寸都只有几十字节。 */
     public static byte[] webp(int width, int height) {
+        return riff(losslessImage(width, height));
+    }
+
+    private static byte[] losslessImage(int width, int height) {
         long bits = 0x2FL | (long) (width - 1) << 8 | (long) (height - 1) << 22;
         // 之后依次为：alpha 1 位、版本 3 位、变换 / 颜色缓存 / 元编码各 1 位（均为 0），共 43 位；再是 5 个单符号编码表，每个 4 位：
         // 简单编码 = 1、符号数 - 1 = 0、符号长 8 位 = 0、符号 = 0
@@ -151,7 +155,14 @@ public final class MediaSamples {
                 .order(ByteOrder.LITTLE_ENDIAN)
                 .putLong(bits)
                 .array();
-        return riff(chunk("VP8L", data));
+        return chunk("VP8L", data);
+    }
+
+    /** 扩展格式 webp：同一幅图重复 {@code count} 次（规范只允许一次），解码器会逐个完整解码，很小的文件就能占用很久。 */
+    public static byte[] webpWithRepeatedImage(int width, int height, int count) {
+        byte[][] images = new byte[count][];
+        Arrays.fill(images, losslessImage(width, height));
+        return riff(concat(canvas(width, height), concat(images)));
     }
 
     /** 动图 webp：只有画布与动画参数块，没有帧。 */
@@ -163,14 +174,18 @@ public final class MediaSamples {
 
     /** 扩展格式 webp：画布尺寸之外，内层有损帧自带另一组尺寸（没有帧数据）。 */
     public static byte[] webpWithInnerFrame(int canvasWidth, int canvasHeight, int frameWidth, int frameHeight) {
-        ByteBuffer canvas = ByteBuffer.allocate(16).order(ByteOrder.LITTLE_ENDIAN);
-        canvas.putInt(0).putInt(canvasWidth - 1).position(7);
-        canvas.putInt(canvasHeight - 1);
         ByteBuffer frame = ByteBuffer.allocate(64).order(ByteOrder.LITTLE_ENDIAN);
         frame.put(new byte[] {0x10, 0, 0, (byte) 0x9D, 0x01, 0x2A})
                 .putShort((short) frameWidth)
                 .putShort((short) frameHeight);
-        return riff(concat(chunk("VP8X", Arrays.copyOf(canvas.array(), 10)), chunk("VP8 ", frame.array())));
+        return riff(concat(canvas(canvasWidth, canvasHeight), chunk("VP8 ", frame.array())));
+    }
+
+    private static byte[] canvas(int width, int height) {
+        ByteBuffer canvas = ByteBuffer.allocate(16).order(ByteOrder.LITTLE_ENDIAN);
+        canvas.putInt(0).putInt(width - 1).position(7);
+        canvas.putInt(height - 1);
+        return chunk("VP8X", Arrays.copyOf(canvas.array(), 10));
     }
 
     /** 只有一条轨的 mp4：头部盒齐全，mdat 为占位数据。 */

@@ -14,12 +14,12 @@ import com.inkstone.system.domain.FileType;
 import com.inkstone.system.domain.FileUploadRule;
 import com.inkstone.system.domain.FileVariant;
 import com.inkstone.system.domain.FileVisibility;
+import com.inkstone.system.domain.MediaFiles;
 import com.inkstone.system.domain.MediaInfo;
 import com.inkstone.system.domain.StoredFile;
 import com.inkstone.system.dto.FileRef;
 import com.inkstone.system.mapper.StoredFileMapper;
-import com.inkstone.system.service.ImageProcessor.ProcessedImage;
-import java.io.ByteArrayInputStream;
+import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -42,8 +42,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * API-393 上传文件。校验顺序：用途白名单 → 账号限流 → 大小 → 魔数识别格式 → 像素上限 → 解码读取宽高 / 时长 → 尺寸 / 时长 → 写存储 → 插入
- * {@code sys_file}。
+ * API-393 上传文件。校验顺序：用途白名单 → 账号限流与同时处理数 → 大小 → 魔数识别格式 → 排队 → 在子进程中检查像素上限、解码读取宽高 / 时长 →
+ * 尺寸 / 时长 → 写存储 → 插入 {@code sys_file}。
  *
  * <p>格式只取自文件内容，存储名由服务端随机生成；请求中的文件名与 {@code Content-Type} 一律不使用、不保存。任何一步失败都不留下文件。
  */
@@ -53,14 +53,17 @@ public class FileUploadService {
     private static final Logger log = LoggerFactory.getLogger(FileUploadService.class);
     private static final DateTimeFormatter MONTH_DIR = DateTimeFormatter.ofPattern("yyyy/MM/");
 
-    /** 每账号每分钟上传次数（api.md 1.14）：限制单个账号占用解码名额与磁盘的速度。 */
+    /** 每账号每分钟上传次数（api.md 1.14）：限制单个账号占用处理能力与磁盘的速度。 */
     private static final int BUYER_UPLOADS_PER_MINUTE = 20;
 
     private static final int MERCHANT_OPS_UPLOADS_PER_MINUTE = 60;
     private static final Duration RATE_WINDOW = Duration.ofMinutes(1);
 
-    private final ImageProcessor imageProcessor;
-    private final Mp4Inspector mp4Inspector;
+    /** 停止应用时，子进程结束后留给上传请求清理临时文件与存储的时间。 */
+    private static final Duration SHUTDOWN_WAIT = Duration.ofSeconds(5);
+
+    private final UploadQueue uploadQueue;
+    private final MediaProcess mediaProcess;
     private final StoragePort storage;
     private final StoredFileMapper mapper;
     private final FileRefService fileRefService;
@@ -69,16 +72,16 @@ public class FileUploadService {
     private final Clock clock;
 
     FileUploadService(
-            ImageProcessor imageProcessor,
-            Mp4Inspector mp4Inspector,
+            UploadQueue uploadQueue,
+            MediaProcess mediaProcess,
             StoragePort storage,
             StoredFileMapper mapper,
             FileRefService fileRefService,
             RateLimiter rateLimiter,
             RedisKeys redisKeys,
             Clock clock) {
-        this.imageProcessor = imageProcessor;
-        this.mp4Inspector = mp4Inspector;
+        this.uploadQueue = uploadQueue;
+        this.mediaProcess = mediaProcess;
         this.storage = storage;
         this.mapper = mapper;
         this.fileRefService = fileRefService;
@@ -93,19 +96,10 @@ public class FileUploadService {
                 .orElseThrow(() -> BizException.of(ErrorCode.FILE_PURPOSE_UNSUPPORTED));
         checkRate(user);
         FileUploadRule rule = FileUploadRule.of(purpose);
-        checkSize(upload.getSize(), rule);
-
-        Path temp = null;
-        try {
+        try (UploadQueue.Place place = uploadQueue.enter(user)) {
+            checkSize(upload.getSize(), rule);
             FileType type = detectType(upload, rule);
-            temp = Files.createTempFile("inkstone-upload-", ".tmp");
-            upload.transferTo(temp);
-            // 视频没有缩略图
-            ProcessedImage image = type == FileType.MP4 ? null : imageProcessor.process(temp, type);
-            MediaInfo media = image == null ? mp4Inspector.inspect(temp) : image.media();
-            checkMedia(media, rule);
-            StoredFile file = newFile(user, purpose, rule.visibility(), type, media);
-            save(file, temp, image);
+            StoredFile file = processAndSave(user, purpose, type, upload, place);
             log.info(
                     "file uploaded: id={}, purpose={}, type={}, bytes={}",
                     file.getId(),
@@ -116,8 +110,35 @@ public class FileUploadService {
         } catch (IOException | ExternalServiceException e) {
             log.error("file upload failed: purpose={}", purpose, e);
             throw BizException.of(ErrorCode.FILE_UPLOAD_FAILED);
-        } finally {
-            deleteTemp(temp);
+        }
+    }
+
+    /** 结束处理中的子进程，等各上传请求以失败返回并清理完临时文件。 */
+    @PreDestroy
+    void shutdown() throws InterruptedException {
+        mediaProcess.stop();
+        long deadline = System.nanoTime() + SHUTDOWN_WAIT.toNanos();
+        while (!uploadQueue.isIdle() && System.nanoTime() < deadline) {
+            Thread.sleep(20);
+        }
+    }
+
+    private StoredFile processAndSave(
+            CurrentUser user, FilePurpose purpose, FileType type, MultipartFile upload, UploadQueue.Place place)
+            throws IOException {
+        FileUploadRule rule = FileUploadRule.of(purpose);
+        String subject = "%s %d, purpose=%s, type=%s, bytes=%d"
+                .formatted(user.accountType(), user.accountId(), purpose, type, upload.getSize());
+        try (UploadWorkDir workDir = UploadWorkDir.create()) {
+            MediaFiles files = workDir.files();
+            MediaInfo media = place.inTurn(() -> {
+                upload.transferTo(files.content());
+                return mediaProcess.run(files, type, subject);
+            });
+            checkMedia(media, rule);
+            StoredFile file = newFile(user, purpose, rule.visibility(), type, media);
+            save(file, files);
+            return file;
         }
     }
 
@@ -195,23 +216,30 @@ public class FileUploadService {
     }
 
     /** 写入原图与缩略图并插入记录；任何一步失败都删除已写入的全部文件。 */
-    private void save(StoredFile file, Path content, ProcessedImage image) throws IOException {
+    private void save(StoredFile file, MediaFiles files) throws IOException {
         List<String> writtenKeys = new ArrayList<>();
         try {
             MessageDigest sha256 = sha256();
-            try (InputStream in = new DigestInputStream(Files.newInputStream(content), sha256)) {
+            try (InputStream in = new DigestInputStream(Files.newInputStream(files.content()), sha256)) {
                 put(file.getStorageKey(), in, writtenKeys);
             }
-            file.setSizeBytes(Files.size(content));
+            file.setSizeBytes(Files.size(files.content()));
             file.setSha256(HexFormat.of().formatHex(sha256.digest()));
-            if (image != null) {
-                put(file.keyOf(FileVariant.THUMB_800), new ByteArrayInputStream(image.largeThumbnail()), writtenKeys);
-                put(file.keyOf(FileVariant.THUMB_400), new ByteArrayInputStream(image.smallThumbnail()), writtenKeys);
+            // 视频没有缩略图
+            if (file.getThumbKey() != null) {
+                putFile(file.keyOf(FileVariant.THUMB_800), files.largeThumbnail(), writtenKeys);
+                putFile(file.keyOf(FileVariant.THUMB_400), files.smallThumbnail(), writtenKeys);
             }
             mapper.insert(file);
         } catch (IOException | RuntimeException e) {
             writtenKeys.forEach(key -> deleteStored(key, e));
             throw e;
+        }
+    }
+
+    private void putFile(String key, Path content, List<String> writtenKeys) throws IOException {
+        try (InputStream in = Files.newInputStream(content)) {
+            put(key, in, writtenKeys);
         }
     }
 
@@ -225,17 +253,6 @@ public class FileUploadService {
             storage.delete(key);
         } catch (ExternalServiceException e) {
             cause.addSuppressed(e);
-        }
-    }
-
-    private static void deleteTemp(Path temp) {
-        if (temp == null) {
-            return;
-        }
-        try {
-            Files.deleteIfExists(temp);
-        } catch (IOException e) {
-            log.warn("temp upload file not deleted: {}", temp, e);
         }
     }
 

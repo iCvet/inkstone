@@ -24,6 +24,9 @@ public record FileUploadRule(
     /** 视频时长上限（REQ-008）。 */
     public static final int MAX_VIDEO_MINUTES = 3;
 
+    /** 图片的边长上限，与用途无关（api/system.md 4.4「像素上限」）。解码按行缓冲，边长决定行缓冲大小。 */
+    public static final int MAX_IMAGE_SIDE_PX = 20_000;
+
     private static final List<FileType> JPG_PNG = List.of(FileType.JPEG, FileType.PNG);
     private static final List<FileType> JPG_PNG_WEBP = List.of(FileType.JPEG, FileType.PNG, FileType.WEBP);
     private static final Set<OperatorType> MERCHANT = Set.of(OperatorType.MERCHANT);

@@ -1,8 +1,7 @@
-package com.inkstone.system.service;
+package com.inkstone.system.media;
 
-import com.inkstone.common.error.BizException;
-import com.inkstone.common.error.ErrorCode;
 import com.inkstone.system.domain.FileType;
+import com.inkstone.system.domain.FileUploadRule;
 import com.inkstone.system.domain.MediaInfo;
 import com.twelvemonkeys.imageio.plugins.webp.WebPImageReaderSpi;
 import java.awt.image.BufferedImage;
@@ -12,83 +11,45 @@ import java.io.IOException;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.time.Duration;
-import java.util.concurrent.Semaphore;
-import java.util.concurrent.TimeUnit;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReadParam;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.FileImageInputStream;
 import javax.imageio.stream.ImageInputStream;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Component;
 
 /**
- * 读取图片宽高，解码一次确认内容完好，并由解码结果生成两张缩略图（api/system.md 4.4）。无法解码 → 26008，尺寸超过解码上限 → 26009。
+ * 读取图片宽高，解码一次确认内容完好，并由解码结果生成两张缩略图（api/system.md 4.4）。
  *
- * <p>防解压炸弹：解码前先检查文件头，边长、像素数或扫描段数超限即拒绝；解码时按 {@link DecodePlan} 隔行隔列取样；同时进行的解码数受
- * {@link #decodePermits} 限制（请求在虚拟线程上执行，没有线程池上限）。
+ * <p>这里的像素上限与取样只控制正常大图的内存；畸形内容造成的长时间占用与堆溢出由子进程的时限与堆上限兜底，不逐个识别。
  */
-@Component
-class ImageProcessor {
-
-    private static final Logger log = LoggerFactory.getLogger(ImageProcessor.class);
+final class ImageProcessor {
 
     /** 含 8192 × 6144 的手机 5000 万像素照片。 */
-    static final long MAX_PIXELS = 51_000_000;
+    private static final long MAX_PIXELS = 51_000_000;
 
     /** webp 解码器（TwelveMonkeys）不能边解边取样，占用约 20 字节 / 像素，上限另定。 */
-    static final long MAX_WEBP_PIXELS = 16_000_000;
+    private static final long MAX_WEBP_PIXELS = 16_000_000;
 
-    /** 解码按行缓冲，边长决定行缓冲大小。 */
-    static final int MAX_SIDE = 20_000;
+    /** 取样的目标像素数。 */
+    private static final long SAMPLED_PIXELS = 16_000_000;
 
-    /** 每个扫描段都要处理整幅图，段数不限时几 MB 的文件就能占用解码名额数小时；常见渐进式约 10 段。 */
-    private static final int MAX_SCANS = 32;
-
-    private static final DecodePlan WEBP_PLAN = new DecodePlan(1, true);
+    /** 取样后图像占用的堆上限。 */
+    private static final long MAX_DECODED_BYTES = 128L * 1024 * 1024;
 
     private static final int LARGE_WIDTH = 800;
     private static final int SMALL_WIDTH = 400;
 
-    private static final int DECODE_PERMITS = 2;
-
-    /** 等待名额的请求数上限（近似）：每个等待者占着两份临时文件。 */
-    static final int MAX_WAITING = 20;
-
-    /** 公平：独占全部名额的请求不会被后到的小图一直插队。 */
-    final Semaphore decodePermits = new Semaphore(DECODE_PERMITS, true);
-
-    private final Duration maxWait;
-
-    ImageProcessor() {
-        this(Duration.ofSeconds(30));
-    }
-
-    /** @param maxWait 等待解码名额的最长时间 */
-    ImageProcessor(Duration maxWait) {
-        this.maxWait = maxWait;
-    }
+    private ImageProcessor() {}
 
     /**
+     * @throws MediaRejectedException 无法解码、不接受的种类或尺寸过大
      * @throws IOException 缩略图生成失败
-     * @throws BizException 26008、26009；等待解码名额的请求过多或等待超时 26501
      */
-    ProcessedImage process(Path file, FileType type) throws IOException {
-        if (type == FileType.WEBP) {
-            // 连读文件头都要把整个文件放进内存，因此先取名额，等待中的请求不占堆
-            return withPermits(DECODE_PERMITS, () -> decode(file, type, readHeader(file, type)));
-        }
+    static ProcessedImage process(Path file, FileType type) throws IOException {
         Header header = readHeader(file, type);
-        return withPermits(header.plan().isExclusive() ? DECODE_PERMITS : 1, () -> decode(file, type, header));
-    }
-
-    private static ProcessedImage decode(Path file, FileType type, Header header) throws IOException {
         BufferedImage decoded = withReader(file, type, reader -> {
-            int step = header.plan().step();
             ImageReadParam param = reader.getDefaultReadParam();
-            param.setSourceSubsampling(step, step, 0, 0);
+            param.setSourceSubsampling(header.step(), header.step(), 0, 0);
             return reader.read(0, param);
         });
         return new ProcessedImage(
@@ -102,32 +63,6 @@ class ImageProcessor {
                 decoded, header.orientation(), header.displayWidth(), header.displayHeight(), maxWidth);
     }
 
-    private ProcessedImage withPermits(int permits, DecodeAction action) throws IOException {
-        acquire(permits);
-        try {
-            return action.run();
-        } finally {
-            decodePermits.release(permits);
-        }
-    }
-
-    private void acquire(int permits) {
-        if (decodePermits.getQueueLength() >= MAX_WAITING) {
-            log.warn("image decoding rejected: {} requests already waiting", MAX_WAITING);
-            throw BizException.of(ErrorCode.FILE_UPLOAD_FAILED);
-        }
-        boolean isAcquired = false;
-        try {
-            isAcquired = decodePermits.tryAcquire(permits, maxWait.toMillis(), TimeUnit.MILLISECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
-        if (!isAcquired) {
-            log.warn("image decoding rejected: no permit within {}", maxWait);
-            throw BizException.of(ErrorCode.FILE_UPLOAD_FAILED);
-        }
-    }
-
     /** 打开图片执行 {@code action}；其中的任何失败都视为内容无法识别。 */
     private static <T> T withReader(Path file, FileType type, ReaderAction<T> action) {
         ImageReader reader = newReader(type);
@@ -135,12 +70,11 @@ class ImageProcessor {
                 type == FileType.WEBP ? new WebpInputStream(file) : new FileImageInputStream(file.toFile())) {
             reader.setInput(input, true, true);
             return action.apply(reader);
-        } catch (BizException e) {
+        } catch (MediaRejectedException e) {
             throw e;
         } catch (IOException | RuntimeException | AssertionError e) {
             // 解码器对畸形内容除 IOException 外还会抛数组越界等运行时异常，webp 解码器对未知模式抛 AssertionError
-            log.debug("image not decodable: {}", type, e);
-            throw BizException.of(ErrorCode.FILE_CORRUPTED);
+            throw MediaRejectedException.corrupted(e);
         } finally {
             reader.dispose();
         }
@@ -148,7 +82,7 @@ class ImageProcessor {
 
     private static Header readHeader(Path file, FileType type) {
         return withReader(file, type, reader -> {
-            // 须先于解码器读取 JPEG，见 JpegHeader；png / webp 不处理方向
+            // png / webp 不处理方向
             JpegHeader jpeg = type == FileType.JPEG ? JpegHeader.read(file) : null;
             int width = reader.getWidth(0);
             int height = reader.getHeight(0);
@@ -156,28 +90,37 @@ class ImageProcessor {
             int displayWidth = JpegHeader.isTransposed(orientation) ? height : width;
             int displayHeight = JpegHeader.isTransposed(orientation) ? width : height;
             requireWithinLimits(displayWidth, displayHeight, type);
-            if (jpeg != null) {
-                requireDecodable(jpeg);
+            if (jpeg != null && jpeg.components() == 4) {
+                // CMYK / YCCK：JDK 能解码，但转为 RGB 后明显偏色
+                throw new IOException("four-channel jpeg");
             }
-            DecodePlan plan;
+            int step = 1;
             if (type == FileType.WEBP) {
                 requireConsistentWebp(file, width, height);
-                plan = WEBP_PLAN;
             } else {
-                plan = DecodePlan.of(width, height, displayWidth, bytesPerPixel(reader));
+                step = samplingStep(width, height, displayWidth, bytesPerPixel(reader));
             }
-            return new Header(displayWidth, displayHeight, orientation, plan);
+            return new Header(displayWidth, displayHeight, orientation, step);
         });
     }
 
-    private static void requireDecodable(JpegHeader jpeg) throws IOException {
-        if (jpeg.components() == 4) {
-            // CMYK / YCCK：JDK 能解码，但转为 RGB 后明显偏色
-            throw new IOException("four-channel jpeg");
+    /**
+     * 隔行隔列取样的步长，1 为不取样。
+     *
+     * @param width 文件中存储的宽（未应用方向）
+     * @param height 文件中存储的高
+     * @param displayWidth 按显示方向的宽
+     * @param bytesPerPixel 解码器输出的每像素字节数
+     */
+    static int samplingStep(int width, int height, int displayWidth, int bytesPerPixel) {
+        int step = (int) Math.ceil(Math.sqrt((double) width * height / SAMPLED_PIXELS));
+        // 取样后的显示宽度不低于大缩略图的宽度，否则长条图的缩略图会发虚
+        step = Math.max(1, Math.min(step, displayWidth / LARGE_WIDTH));
+        // 只有宽 800～1599 且很长的 16 位 png 会走到这里：宁可缩略图略虚，也不拒绝上传
+        while ((long) Math.ceilDiv(width, step) * Math.ceilDiv(height, step) * bytesPerPixel > MAX_DECODED_BYTES) {
+            step++;
         }
-        if (jpeg.scans() > MAX_SCANS) {
-            throw new IOException("too many jpeg scans: " + jpeg.scans());
-        }
+        return step;
     }
 
     /** 列出的第一种类型就是 {@code read} 采用的输出类型。 */
@@ -200,13 +143,11 @@ class ImageProcessor {
         long maxPixels = type == FileType.WEBP ? MAX_WEBP_PIXELS : MAX_PIXELS;
         long pixels = (long) width * height;
         int longSide = Math.max(width, height);
-        if (longSide > MAX_SIDE || pixels > maxPixels) {
+        if (longSide > FileUploadRule.MAX_IMAGE_SIDE_PX || pixels > maxPixels) {
             // 保持比例缩小时，长边不超过它就能通过
-            double allowed = Math.min(MAX_SIDE, longSide * Math.sqrt((double) maxPixels / pixels));
-            throw BizException.of(ErrorCode.FILE_IMAGE_TOO_LARGE)
-                    .with("suggested_side_px", (int) (allowed / 100) * 100)
-                    .with("width", width)
-                    .with("height", height);
+            double allowed =
+                    Math.min(FileUploadRule.MAX_IMAGE_SIDE_PX, longSide * Math.sqrt((double) maxPixels / pixels));
+            throw MediaRejectedException.tooLarge(width, height, (int) (allowed / 100) * 100);
         }
     }
 
@@ -250,16 +191,11 @@ class ImageProcessor {
      */
     record ProcessedImage(MediaInfo media, byte[] largeThumbnail, byte[] smallThumbnail) {}
 
-    /** 按显示方向的宽高、EXIF 方向与解码方式。 */
-    private record Header(int displayWidth, int displayHeight, int orientation, DecodePlan plan) {}
+    /** 按显示方向的宽高、EXIF 方向与取样步长。 */
+    private record Header(int displayWidth, int displayHeight, int orientation, int step) {}
 
     @FunctionalInterface
     private interface ReaderAction<T> {
         T apply(ImageReader reader) throws IOException;
-    }
-
-    @FunctionalInterface
-    private interface DecodeAction {
-        ProcessedImage run() throws IOException;
     }
 }

@@ -1,15 +1,11 @@
-package com.inkstone.system.service;
+package com.inkstone.system.media;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
-import com.inkstone.common.error.BizException;
-import com.inkstone.common.error.ErrorCode;
 import com.inkstone.support.MediaSamples;
-import com.inkstone.support.Poll;
 import com.inkstone.system.domain.FileType;
 import com.inkstone.system.domain.MediaInfo;
-import com.inkstone.system.service.ImageProcessor.ProcessedImage;
+import com.inkstone.system.media.ImageProcessor.ProcessedImage;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
@@ -19,27 +15,19 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 import java.util.function.IntBinaryOperator;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** 缩略图、EXIF 方向与解码名额（api/system.md 4.4）；内容校验见 {@link MediaInspectorTest}。 */
+/** 缩略图、EXIF 方向与取样步长（api/system.md 4.4）；内容校验见 {@link MediaInspectorTest}。 */
 class ImageProcessorTest {
-
-    private final ImageProcessor processor = new ImageProcessor(Duration.ofMillis(50));
 
     @TempDir
     Path dir;
@@ -145,91 +133,55 @@ class ImageProcessorTest {
     }
 
     @Test
-    @DisplayName("webp、超过 1600 万像素（含手机 5000 万像素照片）或解码后超过 64 MiB 的图独占解码名额，等不到 → 26501；小图不受影响；名额在失败后归还")
-    void largeImagesDecodeExclusively() throws Exception {
-        byte[] webp = MediaSamples.webp(100, 100);
-        byte[] large = MediaSamples.pngHeaderOnly(4001, 4000);
-        // 1600 万像素整、8 位 RGBA（61 MiB）：不独占
-        byte[] atLimit = MediaSamples.pngHeaderOnly(4000, 4000, 8, 6);
-        // 同为 1600 万像素，但 16 位 RGBA 解码后为 122 MiB
-        byte[] deep = MediaSamples.pngHeaderOnly(800, 20_000, 16, 6);
-        byte[] photo = MediaSamples.jpeg(8192, 6144);
-        byte[] small = MediaSamples.png(100, 100);
-
-        processor.decodePermits.acquire();
-        assertError(FileType.WEBP, webp, ErrorCode.FILE_UPLOAD_FAILED);
-        assertError(FileType.PNG, large, ErrorCode.FILE_UPLOAD_FAILED);
-        assertError(FileType.PNG, deep, ErrorCode.FILE_UPLOAD_FAILED);
-        assertError(FileType.JPEG, photo, ErrorCode.FILE_UPLOAD_FAILED);
-        assertError(FileType.PNG, atLimit, ErrorCode.FILE_CORRUPTED);
-        process(FileType.PNG, small);
-        processor.decodePermits.acquire();
-        assertError(FileType.PNG, small, ErrorCode.FILE_UPLOAD_FAILED);
-
-        processor.decodePermits.release(2);
-        process(FileType.WEBP, webp);
-        assertError(FileType.PNG, large, ErrorCode.FILE_CORRUPTED);
-        assertThat(processor.decodePermits.availablePermits()).isEqualTo(2);
-        assertThat(processor.decodePermits.isFair()).isTrue();
-    }
-
-    @Test
-    @DisplayName("webp 先取名额再读文件；jpg / png 的文件头检查在取名额之前")
-    void webpIsReadOnlyWithPermits() throws Exception {
-        byte[] animated = MediaSamples.animatedWebp();
-        processor.decodePermits.acquire(2);
-        assertError(FileType.WEBP, animated, ErrorCode.FILE_UPLOAD_FAILED);
-        assertError(FileType.PNG, MediaSamples.pngHeaderOnly(9000, 9000), ErrorCode.FILE_IMAGE_TOO_LARGE);
-        assertError(
-                FileType.JPEG,
-                MediaSamples.withExtraScans(MediaSamples.progressiveJpeg(100, 100), 23),
-                ErrorCode.FILE_CORRUPTED);
-
-        processor.decodePermits.release(2);
-        assertError(FileType.WEBP, animated, ErrorCode.FILE_CORRUPTED);
-    }
-
-    @Test
-    @Timeout(30)
-    @DisplayName("已有 20 个请求在等名额时，第 21 个立即 26501；先前等待的不受影响")
-    void rejectsWhenTooManyAreWaiting() throws Exception {
-        ImageProcessor patient = new ImageProcessor(Duration.ofSeconds(60));
-        Path file = Files.write(dir.resolve("waiting"), MediaSamples.png(10, 10));
-        patient.decodePermits.acquire(2);
-        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            List<Future<ProcessedImage>> waiting = new ArrayList<>();
-            for (int i = 0; i < 20; i++) {
-                waiting.add(executor.submit(() -> patient.process(file, FileType.PNG)));
-            }
-            Poll.until(
-                    Duration.ofSeconds(10),
-                    "20 requests waiting",
-                    () -> patient.decodePermits.getQueueLength() == ImageProcessor.MAX_WAITING);
-
-            long start = System.nanoTime();
-            assertThatExceptionOfType(BizException.class)
-                    .isThrownBy(() -> patient.process(file, FileType.PNG))
-                    .extracting(BizException::getErrorCode)
-                    .isEqualTo(ErrorCode.FILE_UPLOAD_FAILED);
-            assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(5));
-
-            patient.decodePermits.release(2);
-            for (Future<ProcessedImage> request : waiting) {
-                assertThat(request.get().media()).isEqualTo(new MediaInfo(10, 10, null));
-            }
+    @DisplayName("渐进式、扫描段与 APP 段很多、以空流开头的 JPEG，能解码的都按正常图片处理")
+    void acceptsUnusualJpegs() throws IOException {
+        byte[] progressive = MediaSamples.progressiveJpeg(120, 80);
+        byte[] manySegments = MediaSamples.jpeg(120, 80);
+        for (int i = 0; i < 1001; i++) {
+            manySegments = MediaSamples.withApp1(manySegments, new byte[10]);
         }
-        assertThat(patient.decodePermits.availablePermits()).isEqualTo(2);
+        byte[] emptyStream = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xD9};
+        for (byte[] content : List.of(
+                progressive,
+                MediaSamples.withExtraScans(progressive, 40),
+                manySegments,
+                MediaSamples.concat(emptyStream, progressive))) {
+            assertThat(process(FileType.JPEG, content).media()).isEqualTo(new MediaInfo(120, 80, null));
+        }
+    }
+
+    @ParameterizedTest(name = "{0}x{1}，{2} 字节 / 像素 → {3}")
+    @CsvSource({
+        // 4.4「典型文件」表
+        "4000,3000,3,1",
+        "8192,6144,3,2",
+        "1599,20000,8,2",
+        // 像素数边界：1600 万整不取样，多一行则取样（宽度足够时）
+        "4000,4000,4,1",
+        "4000,4001,3,2",
+        // 宽度不足 1600：不取样
+        "1599,20000,4,1",
+        "750,20000,3,1",
+        "100,80,4,1",
+        // 1024 × 16384 × 8 恰为 128 MiB，多一行则加大步长
+        "1024,16384,8,1",
+        "1024,16385,8,2"
+    })
+    @DisplayName("取样步长：典型图片与边界")
+    void samplingStep(int width, int height, int bytesPerPixel, int step) {
+        assertThat(ImageProcessor.samplingStep(width, height, width, bytesPerPixel))
+                .isEqualTo(step);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1000,1", "20000,2"})
+    @DisplayName("取样步长按显示方向的宽度限制，而不是存储的宽度")
+    void samplingStepRespectsDisplayWidth(int displayWidth, int step) {
+        assertThat(ImageProcessor.samplingStep(20_000, 1000, displayWidth, 3)).isEqualTo(step);
     }
 
     private ProcessedImage process(FileType type, byte[] content) throws IOException {
-        return processor.process(Files.write(dir.resolve("sample"), content), type);
-    }
-
-    private void assertError(FileType type, byte[] content, ErrorCode expected) {
-        assertThatExceptionOfType(BizException.class)
-                .isThrownBy(() -> process(type, content))
-                .extracting(BizException::getErrorCode)
-                .isEqualTo(expected);
+        return ImageProcessor.process(Files.write(dir.resolve("sample"), content), type);
     }
 
     private static void assertStripes(ProcessedImage image) throws IOException {

@@ -1,7 +1,5 @@
-package com.inkstone.system.service;
+package com.inkstone.system.media;
 
-import com.inkstone.common.error.BizException;
-import com.inkstone.common.error.ErrorCode;
 import com.inkstone.system.domain.MediaInfo;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -21,19 +19,16 @@ import org.mp4parser.boxes.iso14496.part12.MovieHeaderBox;
 import org.mp4parser.boxes.iso14496.part12.TrackBox;
 import org.mp4parser.boxes.iso14496.part12.TrackHeaderBox;
 import org.mp4parser.support.Matrix;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Component;
 
-/** 读取 mp4 的画面尺寸与时长；结构损坏、没有视频轨或读不出时长 → 26008。只读需要的几个头部盒，音视频数据跳过不读。 */
-@Component
-class Mp4Inspector {
-
-    private static final Logger log = LoggerFactory.getLogger(Mp4Inspector.class);
+/** 读取 mp4 的画面尺寸与时长。只读需要的几个头部盒，音视频数据跳过不读。 */
+final class Mp4Inspector {
 
     private static final String VIDEO_HANDLER = "vide";
 
-    MediaInfo inspect(Path file) {
+    private Mp4Inspector() {}
+
+    /** @throws MediaRejectedException 结构损坏、没有视频轨或读不出时长 */
+    static MediaInfo inspect(Path file) {
         try (FileChannel channel = FileChannel.open(file)) {
             MovieBox movie = new IsoFile(channel, new HeaderBoxParser(channel.size())).getMovieBox();
             if (movie == null) {
@@ -42,8 +37,7 @@ class Mp4Inspector {
             return read(movie);
         } catch (IOException | RuntimeException | AssertionError e) {
             // isoparser 对畸形内容多抛 RuntimeException；启用断言时（测试）还会因回写结果与原文不符抛 AssertionError
-            log.debug("mp4 not readable", e);
-            throw BizException.of(ErrorCode.FILE_CORRUPTED);
+            throw MediaRejectedException.corrupted(e);
         }
     }
 

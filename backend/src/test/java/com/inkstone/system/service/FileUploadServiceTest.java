@@ -14,6 +14,10 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.inkstone.common.audit.OperatorType;
 import com.inkstone.common.error.BizException;
 import com.inkstone.common.error.ErrorCode;
@@ -24,15 +28,21 @@ import com.inkstone.integration.ExternalServiceException;
 import com.inkstone.integration.storage.StoragePort;
 import com.inkstone.support.MediaSamples;
 import com.inkstone.support.MutableClock;
+import com.inkstone.support.Poll;
 import com.inkstone.system.domain.StoredFile;
 import com.inkstone.system.mapper.StoredFileMapper;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,6 +51,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.multipart.MultipartFile;
@@ -53,18 +64,23 @@ class FileUploadServiceTest {
     private final StoragePort storage = mock(StoragePort.class);
     private final StoredFileMapper mapper = mock(StoredFileMapper.class);
     private final MutableClock clock = MutableClock.at("2026-12-16T10:00:00");
-    private final FileUploadService service = new FileUploadService(
-            new ImageProcessor(),
-            new Mp4Inspector(),
-            storage,
-            mapper,
-            new FileRefService(mapper, storage, new FileUrlSigner("", clock)),
-            // Redis 不可用时的降级实现
-            new LocalRateLimiter(1),
-            new RedisKeys("test"),
-            clock);
+    private final UploadQueue queue = new UploadQueue();
+    private final FileUploadService service = service(new MediaProcess());
 
     private Set<Path> tempFilesBefore;
+
+    private FileUploadService service(MediaProcess mediaProcess) {
+        return new FileUploadService(
+                queue,
+                mediaProcess,
+                storage,
+                mapper,
+                new FileRefService(mapper, storage, new FileUrlSigner("", clock)),
+                // Redis 不可用时的降级实现
+                new LocalRateLimiter(1),
+                new RedisKeys("test"),
+                clock);
+    }
 
     @BeforeEach
     void setUp() throws IOException {
@@ -151,6 +167,107 @@ class FileUploadServiceTest {
         String otherPurpose = client == OperatorType.MERCHANT ? "KNOWLEDGE_IMAGE" : "REFERENCE_IMAGE";
         assertThat(uploadError(new CurrentUser(otherClient, 7, "digest"), otherPurpose, unsupported))
                 .isEqualTo(ErrorCode.FILE_FORMAT_UNSUPPORTED);
+    }
+
+    @Test
+    @DisplayName("处理超时、异常退出、结果伪造：不写存储，子进程留下的文件一并清理，日志含端、账号、用途、格式与大小")
+    void processFailureLeavesNothing() throws IOException {
+        Logger logger = (Logger) LoggerFactory.getLogger(MediaProcess.class);
+        ListAppender<ILoggingEvent> logs = new ListAppender<>();
+        logs.start();
+        logger.addAppender(logs);
+        FileUploadService stubbed = service(stubProcess(Duration.ofSeconds(3)));
+        try {
+            byte[] hanging = WorkerStub.content("litter", "hang");
+            assertThat(uploadError(stubbed, hanging)).isEqualTo(ErrorCode.FILE_CORRUPTED);
+            assertThat(logs.list.getLast().getLevel()).isEqualTo(Level.WARN);
+            assertThat(logs.list.getLast().getFormattedMessage())
+                    .contains("MERCHANT 7, purpose=REFERENCE_IMAGE, type=PNG, bytes=" + hanging.length);
+        } finally {
+            logger.detachAppender(logs);
+        }
+        assertThat(uploadError(stubbed, WorkerStub.content("litter", "halt 5")))
+                .isEqualTo(ErrorCode.FILE_UPLOAD_FAILED);
+        assertThat(uploadError(stubbed, WorkerStub.content("litter", "result OK 99999999 1 0 0")))
+                .isEqualTo(ErrorCode.FILE_UPLOAD_FAILED);
+
+        verify(storage, never()).put(anyString(), any());
+        assertThat(tempFiles()).isEqualTo(tempFilesBefore);
+        assertThat(queue.isIdle()).isTrue();
+    }
+
+    @Test
+    @DisplayName("请求线程在处理中被中断 → 26501，子进程结束、临时文件清理，中断标志保留")
+    void interruptionCleansUp() throws Exception {
+        FileUploadService stubbed = service(stubProcess(Duration.ofSeconds(30)));
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            CompletableFuture<Thread> request = new CompletableFuture<>();
+            Future<Boolean> isInterrupted = executor.submit(() -> {
+                request.complete(Thread.currentThread());
+                assertThat(uploadError(stubbed, WorkerStub.content("litter", "hang")))
+                        .isEqualTo(ErrorCode.FILE_UPLOAD_FAILED);
+                return Thread.currentThread().isInterrupted();
+            });
+            Poll.until(
+                    Duration.ofSeconds(10),
+                    "child process",
+                    () -> ProcessHandle.current().children().findAny().isPresent());
+
+            request.join().interrupt();
+            assertThat(isInterrupted.get()).isTrue();
+        }
+        assertThat(ProcessHandle.current().children()).isEmpty();
+        assertThat(tempFiles()).isEqualTo(tempFilesBefore);
+        assertThat(queue.isIdle()).isTrue();
+    }
+
+    @Test
+    @DisplayName("停止应用：处理中与排队中的上传都以 26501 结束；停止完成时没有子进程和临时文件")
+    void shutdownCleansUp() throws Exception {
+        FileUploadService stubbed = service(stubProcess(Duration.ofSeconds(30)));
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<ErrorCode>> uploads = new ArrayList<>();
+            for (int i = 0; i < 3; i++) {
+                uploads.add(executor.submit(() -> uploadError(stubbed, WorkerStub.content("hang"))));
+            }
+            Poll.until(
+                    Duration.ofSeconds(10),
+                    "one processing, two waiting",
+                    () -> queue.waitingCount() == 2
+                            && ProcessHandle.current().children().findAny().isPresent());
+
+            stubbed.shutdown();
+            assertThat(queue.isIdle()).isTrue();
+            assertThat(ProcessHandle.current().children()).isEmpty();
+            assertThat(tempFiles()).isEqualTo(tempFilesBefore);
+            for (Future<ErrorCode> upload : uploads) {
+                assertThat(upload.get()).isEqualTo(ErrorCode.FILE_UPLOAD_FAILED);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("同一账号已有 3 个上传未完成时，第 4 个 → 42901，先于大小校验；其他账号不受影响")
+    void limitsConcurrentUploadsPerAccount() {
+        byte[] oversized = new byte[10 * 1024 * 1024 + 1];
+        List<UploadQueue.Place> places = List.of(queue.enter(MERCHANT), queue.enter(MERCHANT), queue.enter(MERCHANT));
+        assertThat(uploadError(MERCHANT, "REFERENCE_IMAGE", oversized)).isEqualTo(ErrorCode.TOO_MANY_REQUESTS);
+        assertThat(uploadError(new CurrentUser(OperatorType.MERCHANT, 8, "digest"), "REFERENCE_IMAGE", oversized))
+                .isEqualTo(ErrorCode.FILE_SIZE_EXCEEDED);
+        places.getFirst().close();
+        assertThat(uploadError(MERCHANT, "REFERENCE_IMAGE", oversized)).isEqualTo(ErrorCode.FILE_SIZE_EXCEEDED);
+    }
+
+    private static MediaProcess stubProcess(Duration timeout) {
+        return new MediaProcess(
+                Path.of(System.getProperty("java.home"), "bin", "java"), WorkerStub.class.getName(), timeout);
+    }
+
+    private static ErrorCode uploadError(FileUploadService target, byte[] content) {
+        return assertThatExceptionOfType(BizException.class)
+                .isThrownBy(() -> target.upload(MERCHANT, "REFERENCE_IMAGE", file(content)))
+                .actual()
+                .getErrorCode();
     }
 
     /** 记录存储中现有的键；以 {@code failingSuffix} 结尾的键写入失败。 */

@@ -1,4 +1,4 @@
-package com.inkstone.system.service;
+package com.inkstone.system.media;
 
 import java.awt.Color;
 import java.awt.Graphics2D;
