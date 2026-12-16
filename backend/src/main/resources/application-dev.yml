@@ -19,6 +19,18 @@ spring:
     password: ${INKSTONE_RABBITMQ_PASSWORD:inkstone_dev}
     virtual-host: ${INKSTONE_RABBITMQ_VHOST:/inkstone-dev}
 
+inkstone:
+  security:
+    # Origin 校验允许清单（architecture.md 6.1）：三个 Vite 开发服务器与后端自身（接口文档页）
+    allowed-origins:
+      - http://localhost:5173
+      - http://localhost:5174
+      - http://localhost:5175
+      - http://127.0.0.1:5173
+      - http://127.0.0.1:5174
+      - http://127.0.0.1:5175
+      - http://localhost:8080
+
 springdoc:
   api-docs:
     enabled: true
@@ -30,3 +42,5 @@ logging:
     com.inkstone: DEBUG
     # 投递器每秒取批，其 SQL 日志会淹没其他调试输出（CR-T-007 建议 8；本项目自己的 logger，不属于 6.3 禁止调整的第三方 logger）
     com.inkstone.common.event.OutboxEventMapper: INFO
+    # 账号表的 SQL 参数含完整手机号，日志中不得出现（coding-standards 4.2）
+    com.inkstone.account.mapper: INFO

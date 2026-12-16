@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.inkstone.common.id.BizNoGenerator;
 import com.inkstone.common.id.BizNoType;
+import com.inkstone.common.security.GuestAllowed;
 import com.inkstone.common.web.ClientIpResolver;
 import com.inkstone.support.IntegrationTestBase;
 import io.lettuce.core.resource.ClientResources;
@@ -363,6 +364,7 @@ class RedisCapabilitiesIT extends IntegrationTestBase {
         @Autowired
         private IdempotentExecutor executor;
 
+        @GuestAllowed
         @PostMapping("/api/v1/buyer/__it/declared")
         PayResult declared(IdempotencyKey idempotencyKey) {
             return executor.execute(
@@ -373,6 +375,7 @@ class RedisCapabilitiesIT extends IntegrationTestBase {
                     () -> new PayResult("ZF-IT", executions.incrementAndGet()));
         }
 
+        @GuestAllowed
         @PostMapping("/api/v1/buyer/__it/undeclared")
         PayResult undeclared() {
             return new PayResult("none", 0);

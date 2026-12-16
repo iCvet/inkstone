@@ -75,6 +75,10 @@ inkstone:
       retry-interval: 5s
       # 应用实例数：Redis 不可用时进程内限流门限按它折算（api.md 1.14）
       instance-count: 1
+  sms:
+    # 短信适配器（architecture.md 3.4）：mock 不发送短信，由接口返回演示验证码。
+    # 可另配 code-hash-secret（验证码 HMAC 密钥，不入库）；未配置时每次启动随机生成，多实例部署必须配置
+    provider: mock
   # 技术配置类参数 P-10～P-18（PRD 4.3、database.md 5.16）：只读展示，按环境覆盖；test profile 可经 API-398 在进程内覆盖
   params:
     sms-code:                 # P-10 短信验证码

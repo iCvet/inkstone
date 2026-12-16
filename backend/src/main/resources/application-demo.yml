@@ -4,6 +4,12 @@ spring:
     locations: classpath:db/migration,classpath:db/seed/base,classpath:db/seed/demo
 
 inkstone:
+  security:
+    # Origin 校验允许清单（architecture.md 6.1）：穿透地址与本机排障地址
+    allowed-origins:
+      - ${INKSTONE_PUBLIC_BASE_URL}
+      - http://localhost:8088
+      - http://127.0.0.1:8088
   params:
     # P-18 大模型月度调用预算：演示环境 200 元 / 月（Q-01）
     llm-monthly-budget: 200
