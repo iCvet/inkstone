@@ -4,9 +4,12 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 /** 网页来源（协议 + 主机 + 端口）的规范写法，用于 {@code Origin} / {@code Referer} 与允许清单的精确比对。 */
 final class WebOrigin {
+
+    private static final Pattern QUERY_OR_FRAGMENT = Pattern.compile("[?#].*", Pattern.DOTALL);
 
     private WebOrigin() {}
 
@@ -36,5 +39,13 @@ final class WebOrigin {
         String origin = scheme + "://" + uri.getHost().toLowerCase(Locale.ROOT);
         boolean isDefaultPort = uri.getPort() == -1 || uri.getPort() == defaultPort;
         return Optional.of(isDefaultPort ? origin : origin + ":" + uri.getPort());
+    }
+
+    /**
+     * 取 {@code Referer} 的来源：先去掉查询串与片段——浏览器不转义其中的 {@code |}、<code>{</code> 等字符，{@link URI} 会因此拒绝整个地址。
+     * 二者都在主机之后，去掉不影响来源的判定。
+     */
+    static Optional<String> ofReferer(String referer) {
+        return of(QUERY_OR_FRAGMENT.matcher(referer).replaceFirst(""));
     }
 }

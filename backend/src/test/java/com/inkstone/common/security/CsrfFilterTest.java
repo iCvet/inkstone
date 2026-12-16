@@ -97,6 +97,53 @@ class CsrfFilterTest {
         assertPassed(request("POST", BUYER_WRITE));
     }
 
+    @ParameterizedTest(name = "Referer: {0}")
+    @ValueSource(
+            strings = {
+                ALLOWED,
+                ALLOWED + "/search?kw=a|b{c}^`\"<>",
+                ALLOWED + "?kw={x}",
+                ALLOWED + "/guide#a|b?c",
+                ALLOWED + "/login?return=https://evil.example.com/",
+                ALLOWED + "?@evil.example.com/"
+            })
+    @DisplayName("Referer 的查询串与片段不影响来源判定：含浏览器不转义的字符时同源请求照常通过")
+    void ignoresRefererQueryAndFragment(String referer) throws Exception {
+        MockHttpServletRequest request = request("POST", BUYER_WRITE);
+        request.addHeader("Referer", referer);
+        assertPassed(request);
+    }
+
+    @ParameterizedTest(name = "Referer: {0}")
+    @ValueSource(
+            strings = {
+                ALLOWED + "@evil.example/",
+                ALLOWED + "@evil.example?a|b",
+                ALLOWED + ".evil.example/",
+                ALLOWED + "0/",
+                "http://localhost/",
+                "http://localhost.evil.example:5173/",
+                "https://demo.example.com.evil.example/?a|b",
+                "https://demo.example.com%2F@evil.example/",
+                "https://demo.example.com\\@evil.example/",
+                "https://evil.example/" + ALLOWED,
+                "https://evil.example/?" + ALLOWED,
+                "https://evil.example?r=" + ALLOWED + "/|",
+                "https://evil.example#" + ALLOWED,
+                "https://evil.example/?a#" + ALLOWED,
+                "?" + ALLOWED,
+                "#" + ALLOWED,
+                "//localhost:5173/",
+                "null",
+                ""
+            })
+    @DisplayName("Referer 伪装成允许的来源（用户信息、前缀、路径、查询串、片段中出现允许的来源）→ 40301")
+    void rejectsDisguisedReferer(String referer) throws Exception {
+        MockHttpServletRequest request = request("POST", BUYER_WRITE);
+        request.addHeader("Referer", referer);
+        assertRejected(request, 403, 40301);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"POST", "PUT", "PATCH", "DELETE"})
     @DisplayName("全部写方法都校验")

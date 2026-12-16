@@ -80,14 +80,17 @@ public class CsrfFilter extends OncePerRequestFilter {
     private boolean isOriginAllowed(HttpServletRequest request) {
         String header = HttpHeaders.ORIGIN;
         String source = request.getHeader(header);
-        if (source == null) {
+        String origin;
+        if (source != null) {
+            origin = WebOrigin.of(source).orElse(null);
+        } else {
             header = HttpHeaders.REFERER;
             source = request.getHeader(header);
+            if (source == null) {
+                return true;
+            }
+            origin = WebOrigin.ofReferer(source).orElse(null);
         }
-        if (source == null) {
-            return true;
-        }
-        String origin = WebOrigin.of(source).orElse(null);
         if (origin != null && allowedOrigins.contains(origin)) {
             return true;
         }
