@@ -23,6 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -43,6 +44,9 @@ class NonTestProfileIT extends IntegrationTestBase {
 
     @Autowired
     private ApplicationContext context;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Autowired
     private TechParamService techParamService;
@@ -92,6 +96,8 @@ class NonTestProfileIT extends IntegrationTestBase {
     @Test
     @DisplayName("REQ-001 规则 2 演示环境不发送真实短信：API-001 返回演示验证码")
     void demoReturnsDemoCode() throws Exception {
+        // 时钟是真实的：不清理时，复用同一个库重跑会得到 10001 / 10002
+        jdbc.update("DELETE FROM acc_sms_code WHERE phone = ?", "13800000030");
         mockMvc.perform(post("/api/v1/buyer/auth/sms-codes")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"phone\":\"13800000030\",\"purpose\":\"BUYER_LOGIN\"}"))

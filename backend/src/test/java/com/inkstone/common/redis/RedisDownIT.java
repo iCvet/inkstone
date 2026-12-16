@@ -46,6 +46,7 @@ import org.springframework.boot.data.redis.autoconfigure.DataRedisConnectionDeta
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.GenericContainer;
@@ -101,6 +102,9 @@ class RedisDownIT extends IntegrationTestBase {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Autowired
     private StringRedisTemplate redis;
@@ -311,6 +315,8 @@ class RedisDownIT extends IntegrationTestBase {
 
     /** 经接口获取演示验证码并登录，返回会话 Cookie。 */
     private Cookie login(String phone) throws Exception {
+        // 时钟是真实的：不清理时，复用同一个库重跑会得到 10001 / 10002
+        jdbc.update("DELETE FROM acc_sms_code WHERE phone = ?", phone);
         String sent = mockMvc.perform(post("/api/v1/buyer/auth/sms-codes")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"phone\":\"" + phone + "\",\"purpose\":\"BUYER_LOGIN\"}"))
