@@ -117,7 +117,7 @@ public class SessionService implements SessionResolver {
                 mapper.selectOne(new LambdaQueryWrapper<Session>().eq(Session::getTokenHash, tokenDigest)));
     }
 
-    /** 退出：先删库再删缓存；没有对应会话时不做任何事。不要在事务中调用：登记注销与删除缓存须在删除提交之后。 */
+    /** 退出：先删库再删缓存；没有对应会话时不做任何事。 */
     public void close(String tokenDigest) {
         mapper.delete(new LambdaQueryWrapper<Session>().eq(Session::getTokenHash, tokenDigest));
         forget(tokenDigest);

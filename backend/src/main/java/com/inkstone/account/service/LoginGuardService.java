@@ -17,6 +17,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -46,11 +47,15 @@ public class LoginGuardService {
      *
      * @param attempt 校验凭证，正确时完成登录的全部写入；与锁定检查、失败计数 / 清零在同一事务内执行。其中抛出的 {@link BizException}
      *     （如未同意协议）使事务回滚，不计失败
+     * @throws IllegalStateException 在已有事务中调用
      * @throws BizException 10006 处于锁定期，或本次失败达到上限；否则为 {@link CredentialCheck.Failed} 给出的错误码
      */
     public <T> T attempt(OperatorType accountType, String loginKey, Supplier<CredentialCheck<T>> attempt) {
         if (!accountType.isAccountType()) {
             throw new IllegalArgumentException("not a login account type: " + accountType);
+        }
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("login attempt must not run inside an existing transaction");
         }
         ensureRow(accountType, loginKey);
         Outcome<T> outcome = transaction.execute(status -> {
