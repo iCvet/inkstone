@@ -1,6 +1,141 @@
-# inkstone-mall
+# 砚台文化电商平台（inkstone-mall）
 
-砚台文化电商平台（多商家入驻的砚台 / 石茶盘 / 石雕摆件电商，含 AI 导购）。需求、设计与计划见 `docs/`，协作流程见 [WORKFLOW.md](WORKFLOW.md)。
+> 让每一方砚台的来历、石品与寓意都讲得清楚、查得到出处。
+
+![状态](https://img.shields.io/badge/状态-开发中-orange)
+![Java](https://img.shields.io/badge/Java-21-007396)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1-6DB33F)
+![Vue](https://img.shields.io/badge/Vue-3-4FC08D)
+![MySQL](https://img.shields.io/badge/MySQL-8.4-4479A1)
+
+面向砚台、石茶盘（茶海）和石雕摆件的**多商家电商平台**，包含买家端、商家后台和平台运营后台，并以 **AI 导购**讲解商品背后的文化。
+
+砚台的价值很大程度上取决于它的文化背景：产自哪个坑口、有什么石品花纹、雕的是什么题材、寓意是什么。综合电商通常只展示参数和图片，买家看不懂，送礼的人说不出好在哪，匠人也缺少讲故事的渠道。本项目想解决的就是这个问题。
+
+> [!NOTE]
+> 项目处于**早期开发阶段**：需求、交互、技术设计和迭代计划已完成，代码目前是工程骨架与公共基础件，业务页面和接口尚未实现，也没有在线演示。下文「核心特点」描述的是设计目标，实际进度见[开发进度](#开发进度)。
+
+**目录**：[核心特点](#核心特点) · [界面原型](#界面原型) · [技术栈](#技术栈) · [系统架构](#系统架构) · [开发进度](#开发进度) · [快速开始](#快速开始) · [目录结构](#目录结构) · [项目文档](#项目文档) · [后端本地开发](#后端本地开发) · [前端本地开发](#前端本地开发)
+
+## 核心特点
+
+- **有据可查的 AI 导购**：提供商品咨询、文化讲解、推荐与送礼建议、订单与售后查询。文化讲解只以审核过的知识库为依据，回答附来源，没有依据就如实说不知道；解决不了时可转商家人工客服。
+- **文化档案与知识库**：商家为商品录入文化档案，平台审核通过后才对买家和导购生效；平台另外维护通用砚文化知识库。
+- **孤品交易**：一物一图一价，下单即锁定，超时自动释放，以数据库条件更新防止超卖。
+- **完整交易闭环**：下单、支付、发货、确认收货、售后退款、佣金与结算台账。
+- **三端协同**：买家端适配电脑和手机浏览器，并提供 Windows 客户端；商家与平台运营各有独立后台。
+
+支付、物流、短信均按可替换的外部能力设计，演示期使用模拟实现或沙箱，**不涉及真实收款、发货和打款**。
+
+## 界面原型
+
+以下为低保真交互原型，不是最终界面。完整原型在 [docs/02-ux/prototype](docs/02-ux/prototype)，克隆仓库后用浏览器打开其中的 `index.html` 即可点击浏览。
+
+**商品详情与 AI 导购**：在商品页询问题材寓意，回答附来源
+
+![商品详情页与 AI 导购原型](docs/assets/prototype-product-detail.png)
+
+**文化档案审核（运营后台）**：审核通过的内容才会成为讲解依据
+
+![文化档案审核页原型](docs/assets/prototype-archive-review.png)
+
+## 技术栈
+
+| 层次 | 选型 |
+|---|---|
+| 后端 | Java 21、Spring Boot 4.1、MyBatis-Plus、Flyway |
+| 数据与消息 | MySQL 8.4、Redis 8、RabbitMQ 4 |
+| 前端 | Vue 3、TypeScript、Vite、Pinia；后台使用 Element Plus，买家端自建响应式组件 |
+| Windows 客户端（计划中） | Electron |
+| 大模型（计划中） | 阿里云百炼：通义千问 + 文本向量 |
+| 支付 | 模拟支付；计划接入支付宝沙箱 |
+| 测试 | JUnit、Testcontainers、ArchUnit、Vitest、Playwright |
+| 部署 | Docker Compose、Nginx、cpolar 内网穿透 |
+
+## 系统架构
+
+```mermaid
+flowchart LR
+    Buyer["买家端<br/>网页 / Windows 客户端"] --> Nginx
+    Merchant["商家后台"] --> Nginx
+    Ops["运营后台"] --> Nginx
+    Nginx["Nginx"] --> App["Spring Boot<br/>模块化单体"]
+    App --> DB[("MySQL<br/>业务状态唯一来源")]
+    App --> Redis[("Redis<br/>缓存 · 限流 · 推送")]
+    App --> MQ[("RabbitMQ<br/>异步事件")]
+    App --> LLM["大模型<br/>阿里云百炼"]
+    App --> Ext["支付 · 物流 · 短信<br/>模拟或沙箱"]
+```
+
+- **模块化单体**：按业务划分模块，依赖只能自上而下，由 ArchUnit 测试强制检查。
+- **数据库是唯一权威**：Redis 不可用时降级运行；事件先与业务数据同事务写入数据库（Outbox），再投递到 RabbitMQ。
+- **导购由服务端组装来源**：先检索知识库，再生成回答并标注出处。
+
+设计细节与取舍见[概要设计](docs/03-design/architecture.md)。
+
+## 开发进度
+
+| 迭代 | 内容 | 计划版本 | 状态 |
+|---|---|---|---|
+| Sprint 1A | 交易链路 + 内容后台 | v0.1.0 | 进行中 |
+| Sprint 1B | AI 导购（商品咨询、文化讲解）+ 物流轨迹 | v0.2.0 | 未开始 |
+| Sprint 2 | 标准品、搜索、购物车、售后、结算、导购推荐与订单查询 | v0.3.0 | 未开始 |
+| Sprint 3 | 商家入驻、店铺、在线客服、转人工 | v0.4.0 | 未开始 |
+| Sprint 4 | Windows 客户端、平台监管、文化知识浏览、支付宝沙箱 | v1.0.0 | 未开始 |
+
+已完成的主要是工程基础：前后端工程、数据库结构与种子数据、容器化环境、幂等与 Redis 降级、事件投递、定时扫描框架等。逐项进度见[项目看板](docs/project-status.md)。
+
+## 快速开始
+
+需要 JDK 21、Node.js 22.12+（npm 11）和 Docker Desktop。以下命令在 PowerShell 中执行；仓库请放在**纯英文路径**下。
+
+```powershell
+git clone -b develop https://github.com/iCvet/inkstone.git
+cd inkstone
+docker compose -f deploy/docker-compose.dev.yml up -d
+```
+
+启动后端（首次启动会自动建表并写入种子数据）：
+
+```powershell
+cd backend; .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev"
+```
+
+另开一个终端，在仓库根目录启动买家端：
+
+```powershell
+cd frontend; npm ci; npm run dev:buyer
+```
+
+- 买家端：http://localhost:5173/ （目前只有骨架页面）
+- 接口文档：http://localhost:8080/swagger-ui.html
+
+更多命令见下文的[后端](#后端本地开发)与[前端](#前端本地开发)说明；整套容器化部署见[部署手册](docs/07-release/deployment.md)。
+
+## 目录结构
+
+```text
+├── backend/     后端（Spring Boot 模块化单体）
+├── frontend/    前端：apps/buyer、merchant、ops 与 packages/shared
+├── deploy/      Docker Compose、Nginx、cpolar 与演示素材
+├── docs/        需求、交互、设计、计划、测试与发布文档
+└── .claude/     AI 协作角色与流程命令
+```
+
+## 项目文档
+
+| 文档 | 内容 |
+|---|---|
+| [产品需求文档](docs/01-requirements/PRD.md) | 目标、范围、业务流程、功能与验收标准 |
+| [交互说明](docs/02-ux/ux-spec.md) | 页面清单、流程与交互规则 |
+| [概要设计](docs/03-design/architecture.md) | 架构、关键流程、设计决策 |
+| [数据库设计](docs/03-design/database.md) / [接口设计](docs/03-design/api.md) | 表结构与接口约定 |
+| [编码规范](docs/03-design/coding-standards.md) | 前后端代码约定 |
+| [任务清单](docs/04-plan/tasks.md) / [测试用例](docs/06-test/test-cases.md) | 迭代拆分与测试设计 |
+
+本项目使用 [Claude Code](https://claude.com/claude-code) 按企业软件开发流程推进：由 AI 分别承担产品、设计、架构、开发、测试等角色，关键节点由人评审决策。流程说明见 [WORKFLOW.md](WORKFLOW.md)。
+
+分支约定：`develop` 为日常开发的集成分支，`main` 只存放已发布版本。
 
 ## 后端本地开发
 
