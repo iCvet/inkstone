@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import com.inkstone.common.error.BizException;
 import com.inkstone.common.error.ErrorCode;
 import com.inkstone.support.MediaSamples;
+import com.inkstone.support.Poll;
 import com.inkstone.system.domain.FileType;
 import com.inkstone.system.domain.MediaInfo;
 import com.inkstone.system.service.ImageProcessor.ProcessedImage;
@@ -19,11 +20,17 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.function.IntBinaryOperator;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -138,15 +145,23 @@ class ImageProcessorTest {
     }
 
     @Test
-    @DisplayName("webp 与超过 1600 万像素的图独占解码名额，等不到 → 26501；小图不受影响；名额在失败后归还")
+    @DisplayName("webp、超过 1600 万像素（含手机 5000 万像素照片）或解码后超过 64 MiB 的图独占解码名额，等不到 → 26501；小图不受影响；名额在失败后归还")
     void largeImagesDecodeExclusively() throws Exception {
         byte[] webp = MediaSamples.webp(100, 100);
         byte[] large = MediaSamples.pngHeaderOnly(4001, 4000);
+        // 1600 万像素整、8 位 RGBA（61 MiB）：不独占
+        byte[] atLimit = MediaSamples.pngHeaderOnly(4000, 4000, 8, 6);
+        // 同为 1600 万像素，但 16 位 RGBA 解码后为 122 MiB
+        byte[] deep = MediaSamples.pngHeaderOnly(800, 20_000, 16, 6);
+        byte[] photo = MediaSamples.jpeg(8192, 6144);
         byte[] small = MediaSamples.png(100, 100);
 
         processor.decodePermits.acquire();
         assertError(FileType.WEBP, webp, ErrorCode.FILE_UPLOAD_FAILED);
         assertError(FileType.PNG, large, ErrorCode.FILE_UPLOAD_FAILED);
+        assertError(FileType.PNG, deep, ErrorCode.FILE_UPLOAD_FAILED);
+        assertError(FileType.JPEG, photo, ErrorCode.FILE_UPLOAD_FAILED);
+        assertError(FileType.PNG, atLimit, ErrorCode.FILE_CORRUPTED);
         process(FileType.PNG, small);
         processor.decodePermits.acquire();
         assertError(FileType.PNG, small, ErrorCode.FILE_UPLOAD_FAILED);
@@ -156,6 +171,54 @@ class ImageProcessorTest {
         assertError(FileType.PNG, large, ErrorCode.FILE_CORRUPTED);
         assertThat(processor.decodePermits.availablePermits()).isEqualTo(2);
         assertThat(processor.decodePermits.isFair()).isTrue();
+    }
+
+    @Test
+    @DisplayName("webp 先取名额再读文件；jpg / png 的文件头检查在取名额之前")
+    void webpIsReadOnlyWithPermits() throws Exception {
+        byte[] animated = MediaSamples.animatedWebp();
+        processor.decodePermits.acquire(2);
+        assertError(FileType.WEBP, animated, ErrorCode.FILE_UPLOAD_FAILED);
+        assertError(FileType.PNG, MediaSamples.pngHeaderOnly(9000, 9000), ErrorCode.FILE_IMAGE_TOO_LARGE);
+        assertError(
+                FileType.JPEG,
+                MediaSamples.withExtraScans(MediaSamples.progressiveJpeg(100, 100), 23),
+                ErrorCode.FILE_CORRUPTED);
+
+        processor.decodePermits.release(2);
+        assertError(FileType.WEBP, animated, ErrorCode.FILE_CORRUPTED);
+    }
+
+    @Test
+    @Timeout(30)
+    @DisplayName("已有 20 个请求在等名额时，第 21 个立即 26501；先前等待的不受影响")
+    void rejectsWhenTooManyAreWaiting() throws Exception {
+        ImageProcessor patient = new ImageProcessor(Duration.ofSeconds(60));
+        Path file = Files.write(dir.resolve("waiting"), MediaSamples.png(10, 10));
+        patient.decodePermits.acquire(2);
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<ProcessedImage>> waiting = new ArrayList<>();
+            for (int i = 0; i < 20; i++) {
+                waiting.add(executor.submit(() -> patient.process(file, FileType.PNG)));
+            }
+            Poll.until(
+                    Duration.ofSeconds(10),
+                    "20 requests waiting",
+                    () -> patient.decodePermits.getQueueLength() == ImageProcessor.MAX_WAITING);
+
+            long start = System.nanoTime();
+            assertThatExceptionOfType(BizException.class)
+                    .isThrownBy(() -> patient.process(file, FileType.PNG))
+                    .extracting(BizException::getErrorCode)
+                    .isEqualTo(ErrorCode.FILE_UPLOAD_FAILED);
+            assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(5));
+
+            patient.decodePermits.release(2);
+            for (Future<ProcessedImage> request : waiting) {
+                assertThat(request.get().media()).isEqualTo(new MediaInfo(10, 10, null));
+            }
+        }
+        assertThat(patient.decodePermits.availablePermits()).isEqualTo(2);
     }
 
     private ProcessedImage process(FileType type, byte[] content) throws IOException {

@@ -11,34 +11,51 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * JPEG 文件头中校验与缩略图需要、而解码器不给出的两项。不用 ImageIO 的元数据接口：它遇到不规范但能解码的文件会抛异常，方向就读不到了。
+ * JPEG 中校验与缩略图需要、而解码器不给出的几项。不用 ImageIO 的元数据接口：它遇到不规范但能解码的文件会抛异常，方向就读不到了。
  *
- * @param components 颜色通道数；没有读到帧头时为 0（文件必然无法解码）
+ * @param components 颜色通道数；扫描段之前没有帧头时为 0（文件必然无法解码）
  * @param orientation EXIF 方向 1～8；没有、读不到或取值非法时为 1（不旋转，api/system.md 4.4）
+ * @param scans 扫描段（SOS）数
  */
-record JpegHeader(int components, int orientation) {
+record JpegHeader(int components, int orientation, int scans) {
 
     private static final int DEFAULT_ORIENTATION = 1;
+    /** 解码器保存 APP 段的耗时与段数的平方成正比，10MB 的空段能占用数小时；正常文件只有几十段，大的 ICC / XMP 也不过一二百段。 */
+    private static final int MAX_SEGMENTS = 1000;
+
+    private static final int EOI = 0xD9;
+    private static final int SOS = 0xDA;
     private static final int ORIENTATION_TAG = 0x0112;
     private static final int TYPE_SHORT = 3;
     private static final byte[] EXIF_ID = "Exif\0\0".getBytes(StandardCharsets.US_ASCII);
 
-    /** 逐段读到图像数据之前为止，只在内存中保留 EXIF 段（至多 64KB）。 */
+    /**
+     * 从头到尾读一遍，到 EOI 或文件结束为止，耗时与文件大小成正比；只在内存中保留 APP1 段（至多 64KB）。
+     *
+     * <p>段边界的判断与解码器（libjpeg）一致，畸形文件不能借此藏起扫描段：长度小于 2 的段按没有内容继续，保留标记（0x02～0xBF）不按段跳过。
+     *
+     * @throws IOException 段数异常，或 EOI 之前没有图像：后一种开头会被解码器当作公用表，改读其后的另一幅图，绕过这里的检查
+     */
     static JpegHeader read(Path file) throws IOException {
         int components = 0;
         int orientation = DEFAULT_ORIENTATION;
+        int scans = 0;
+        int segments = 0;
         boolean isExifFound = false;
         try (DataInputStream in = new DataInputStream(new BufferedInputStream(Files.newInputStream(file)))) {
             in.skipNBytes(2);
-            for (int marker = nextMarker(in); !isEndOfHeader(marker); marker = nextMarker(in)) {
+            for (int marker = nextMarker(in); marker != EOI; marker = nextMarker(in)) {
                 if (!hasPayload(marker)) {
                     continue;
                 }
-                int length = in.readUnsignedShort() - 2;
-                if (length < 0) {
-                    break;
+                if (++segments > MAX_SEGMENTS) {
+                    throw new IOException("too many jpeg segments");
                 }
-                if (marker == 0xE1 && !isExifFound) {
+                int length = Math.max(0, in.readUnsignedShort() - 2);
+                if (marker == SOS) {
+                    scans++;
+                }
+                if (marker == 0xE1 && !isExifFound && scans == 0) {
                     ByteBuffer segment = ByteBuffer.wrap(in.readNBytes(length));
                     if (segment.remaining() > EXIF_ID.length
                             && segment.slice(0, EXIF_ID.length).equals(ByteBuffer.wrap(EXIF_ID))) {
@@ -46,7 +63,7 @@ record JpegHeader(int components, int orientation) {
                         orientation =
                                 orientation(segment.position(EXIF_ID.length).slice());
                     }
-                } else if (isFrameHeader(marker) && length >= 6) {
+                } else if (isFrameHeader(marker) && length >= 6 && scans == 0) {
                     // 精度 1 字节、高 2 字节、宽 2 字节，然后是通道数
                     in.skipNBytes(5);
                     components = in.readUnsignedByte();
@@ -58,7 +75,10 @@ record JpegHeader(int components, int orientation) {
         } catch (EOFException truncated) {
             // 截断的文件由解码器判定，这里返回已读到的内容
         }
-        return new JpegHeader(components, orientation);
+        if (scans == 0) {
+            throw new IOException("no jpeg scan before end of image");
+        }
+        return new JpegHeader(components, orientation, scans);
     }
 
     /** 方向 5～8 含 90° / 270° 旋转，显示时宽高互换。 */
@@ -77,13 +97,9 @@ record JpegHeader(int components, int orientation) {
         return value;
     }
 
-    /** SOS（其后是图像数据）或 EOI。 */
-    private static boolean isEndOfHeader(int marker) {
-        return marker == 0xDA || marker == 0xD9;
-    }
-
+    /** 图像数据中的 FF00（转义的 FF）与重启标记 RST0～RST7 都没有内容，与 SOI 一样不跳过任何字节。 */
     private static boolean hasPayload(int marker) {
-        return marker > 0x01 && (marker < 0xD0 || marker > 0xD8);
+        return marker >= 0xC0 && (marker < 0xD0 || marker > 0xD8);
     }
 
     /** SOF0～SOF15，其中 C4、C8、CC 另有用途。 */

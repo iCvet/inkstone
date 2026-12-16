@@ -92,12 +92,15 @@ class MediaInspectorTest {
 
     static Stream<Arguments> oversizedImages() {
         return Stream.of(
-                Arguments.of(FileType.PNG, MediaSamples.pngHeaderOnly(60_000, 60_000), 60_000, 60_000, 7000),
-                Arguments.of(FileType.PNG, MediaSamples.pngHeaderOnly(20_001, 1), 20_001, 1, 7000),
-                Arguments.of(FileType.PNG, MediaSamples.pngHeaderOnly(8_500, 6_001), 8_500, 6_001, 7000),
+                Arguments.of(FileType.PNG, MediaSamples.pngHeaderOnly(60_000, 60_000), 60_000, 60_000, 7100),
+                Arguments.of(FileType.PNG, MediaSamples.pngHeaderOnly(20_001, 1), 20_001, 1, 20_000),
+                Arguments.of(FileType.PNG, MediaSamples.pngHeaderOnly(8_500, 6_001), 8_500, 6_001, 8400),
+                Arguments.of(FileType.PNG, MediaSamples.pngHeaderOnly(12_000, 9_000), 12_000, 9_000, 8200),
+                Arguments.of(FileType.PNG, MediaSamples.pngHeaderOnly(3_000, 20_000), 3_000, 20_000, 18_400),
+                Arguments.of(FileType.PNG, MediaSamples.pngHeaderOnly(800, 25_000), 800, 25_000, 20_000),
                 // 几十字节的 webp，内容合法，解开为 2.6 亿像素
                 Arguments.of(FileType.WEBP, MediaSamples.webp(16_384, 16_384), 16_384, 16_384, 4000),
-                Arguments.of(FileType.WEBP, MediaSamples.webp(16_000, 1_001), 16_000, 1_001, 4000));
+                Arguments.of(FileType.WEBP, MediaSamples.webp(16_000, 1_001), 16_000, 1_001, 15_900));
     }
 
     @Test

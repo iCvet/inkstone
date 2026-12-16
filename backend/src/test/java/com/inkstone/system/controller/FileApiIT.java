@@ -238,8 +238,8 @@ class FileApiIT extends IntegrationTestBase {
         upload(MERCHANT, "SHOP_LOGO", MediaSamples.png(200, 200)).andExpect(status().isOk());
         assertError(upload(MERCHANT, "PRODUCT_IMAGE", MediaSamples.pngHeaderOnly(1000, 1000)), 422, 26008);
         assertError(upload(MERCHANT, "PRODUCT_IMAGE", MediaSamples.pngHeaderOnly(12_000, 9_000)), 422, 26009)
-                .andExpect(jsonPath("$.message").value("图片尺寸过大，请将长边缩小到 7000 像素以内后重新上传"))
-                .andExpect(jsonPath("$.data.suggested_side_px").value(7000));
+                .andExpect(jsonPath("$.message").value("图片尺寸过大，请将长边缩小到 8200 像素以内后重新上传"))
+                .andExpect(jsonPath("$.data.suggested_side_px").value(8200));
     }
 
     @Test

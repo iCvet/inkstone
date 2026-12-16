@@ -15,6 +15,7 @@ import java.util.Arrays;
 import java.util.zip.CRC32;
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageWriteParam;
 import javax.imageio.ImageWriter;
 import javax.imageio.stream.ImageOutputStream;
 
@@ -57,6 +58,33 @@ public final class MediaSamples {
         return out.toByteArray();
     }
 
+    /** 渐进式 JPEG，JDK 编码器固定输出 10 个扫描段。 */
+    public static byte[] progressiveJpeg(int width, int height) {
+        ImageWriter writer = ImageIO.getImageWritersByFormatName("jpeg").next();
+        ImageWriteParam param = writer.getDefaultWriteParam();
+        param.setProgressiveMode(ImageWriteParam.MODE_DEFAULT);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (ImageOutputStream output = ImageIO.createImageOutputStream(out)) {
+            writer.setOutput(output);
+            writer.write(null, new IIOImage(picture(width, height), null, null), param);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        } finally {
+            writer.dispose();
+        }
+        return out.toByteArray();
+    }
+
+    /** 在 JPEG 末尾（EOI 之前）追加 {@code count} 个只有段头、没有数据的扫描段；对渐进式是合法的直流细化，不改变图像。 */
+    public static byte[] withExtraScans(byte[] jpeg, int count) {
+        byte[] scan = {(byte) 0xFF, (byte) 0xDA, 0, 8, 1, 1, 0, 0, 0, 0x10};
+        ByteBuffer scans = ByteBuffer.allocate(scan.length * count);
+        for (int i = 0; i < count; i++) {
+            scans.put(scan);
+        }
+        return concat(Arrays.copyOf(jpeg, jpeg.length - 2), scans.array(), new byte[] {(byte) 0xFF, (byte) 0xD9});
+    }
+
     /** 在 JPEG 文件头之后插入只含方向标记的 EXIF 段；{@code orientation} 可以是非法值。 */
     public static byte[] withExifOrientation(byte[] jpeg, int orientation, ByteOrder order) {
         ByteBuffer tiff = ByteBuffer.allocate(26).order(order);
@@ -81,16 +109,32 @@ public final class MediaSamples {
                 Arrays.copyOfRange(jpeg, 2, jpeg.length));
     }
 
-    /** 只有文件头的 PNG：声明任意尺寸，没有像素数据。 */
+    /** 只有文件头与空数据块的 8 位 RGB PNG：声明任意尺寸，没有像素数据。 */
     public static byte[] pngHeaderOnly(int width, int height) {
-        ByteBuffer ihdr = ByteBuffer.allocate(17);
-        ihdr.put(ascii("IHDR")).putInt(width).putInt(height).put(new byte[] {8, 2, 0, 0, 0});
-        CRC32 crc = new CRC32();
-        crc.update(ihdr.array());
+        return pngHeaderOnly(width, height, 8, 2);
+    }
+
+    /** @param colorType 2 为 RGB，6 为 RGBA */
+    public static byte[] pngHeaderOnly(int width, int height, int bitDepth, int colorType) {
+        byte[] ihdr = ByteBuffer.allocate(13)
+                .putInt(width)
+                .putInt(height)
+                .put(new byte[] {(byte) bitDepth, (byte) colorType, 0, 0, 0})
+                .array();
         return concat(
                 new byte[] {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'},
-                ByteBuffer.allocate(4).putInt(13).array(),
-                ihdr.array(),
+                pngChunk("IHDR", ihdr),
+                pngChunk("IDAT", new byte[0]));
+    }
+
+    private static byte[] pngChunk(String type, byte[] data) {
+        CRC32 crc = new CRC32();
+        crc.update(ascii(type));
+        crc.update(data);
+        return concat(
+                ByteBuffer.allocate(4).putInt(data.length).array(),
+                ascii(type),
+                data,
                 ByteBuffer.allocate(4).putInt((int) crc.getValue()).array());
     }
 
@@ -190,11 +234,15 @@ public final class MediaSamples {
     }
 
     private static byte[] encode(int width, int height, String format) {
+        return encode(picture(width, height), format);
+    }
+
+    private static BufferedImage picture(int width, int height) {
         BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
         Graphics2D graphics = image.createGraphics();
         graphics.setColor(Color.ORANGE);
         graphics.fillOval(0, 0, width, height);
         graphics.dispose();
-        return encode(image, format);
+        return image;
     }
 }

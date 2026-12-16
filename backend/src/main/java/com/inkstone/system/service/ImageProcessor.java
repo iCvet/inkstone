@@ -6,6 +6,8 @@ import com.inkstone.system.domain.FileType;
 import com.inkstone.system.domain.MediaInfo;
 import com.twelvemonkeys.imageio.plugins.webp.WebPImageReaderSpi;
 import java.awt.image.BufferedImage;
+import java.awt.image.DataBuffer;
+import java.awt.image.SampleModel;
 import java.io.IOException;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
@@ -25,8 +27,8 @@ import org.springframework.stereotype.Component;
 /**
  * 读取图片宽高，解码一次确认内容完好，并由解码结果生成两张缩略图（api/system.md 4.4）。无法解码 → 26008，尺寸超过解码上限 → 26009。
  *
- * <p>防解压炸弹：解码前只读文件头，边长或像素数超限即拒绝；解码时隔行隔列取样；同时进行的解码数受 {@link #decodePermits} 限制（请求在虚拟
- * 线程上执行，没有线程池上限）。
+ * <p>防解压炸弹：解码前先检查文件头，边长、像素数或扫描段数超限即拒绝；解码时按 {@link DecodePlan} 隔行隔列取样；同时进行的解码数受
+ * {@link #decodePermits} 限制（请求在虚拟线程上执行，没有线程池上限）。
  */
 @Component
 class ImageProcessor {
@@ -42,21 +44,18 @@ class ImageProcessor {
     /** 解码按行缓冲，边长决定行缓冲大小。 */
     static final int MAX_SIDE = 20_000;
 
-    /** 长边不超过它就一定不超限，用于 26009 的提示。 */
-    private static final int SUGGESTED_SIDE = 7000;
+    /** 每个扫描段都要处理整幅图，段数不限时几 MB 的文件就能占用解码名额数小时；常见渐进式约 10 段。 */
+    private static final int MAX_SCANS = 32;
 
-    private static final int SUGGESTED_WEBP_SIDE = 4000;
-
-    /** 像素数超过它的 jpg / png 与 webp 一样独占解码：渐进式 JPEG 的系数缓存在堆外，两张同时解码可能越过容器内存上限。 */
-    private static final long EXCLUSIVE_PIXELS = 16_000_000;
-
-    /** 取样的目标像素数；为保证缩略图清晰，可能超过它（见 {@link #sampling}）。 */
-    private static final long SAMPLED_PIXELS = 4_000_000;
+    private static final DecodePlan WEBP_PLAN = new DecodePlan(1, true);
 
     private static final int LARGE_WIDTH = 800;
     private static final int SMALL_WIDTH = 400;
 
     private static final int DECODE_PERMITS = 2;
+
+    /** 等待名额的请求数上限（近似）：每个等待者占着两份临时文件。 */
+    static final int MAX_WAITING = 20;
 
     /** 公平：独占全部名额的请求不会被后到的小图一直插队。 */
     final Semaphore decodePermits = new Semaphore(DECODE_PERMITS, true);
@@ -74,21 +73,28 @@ class ImageProcessor {
 
     /**
      * @throws IOException 缩略图生成失败
-     * @throws BizException 26008、26009；等待解码名额超时 26501
+     * @throws BizException 26008、26009；等待解码名额的请求过多或等待超时 26501
      */
     ProcessedImage process(Path file, FileType type) throws IOException {
-        Header header = withReader(file, type, reader -> readHeader(reader, file, type));
-        int permits = type == FileType.WEBP || header.pixels() > EXCLUSIVE_PIXELS ? DECODE_PERMITS : 1;
-        acquire(permits);
-        try {
-            BufferedImage decoded = withReader(file, type, reader -> reader.read(0, sampled(reader, header)));
-            return new ProcessedImage(
-                    new MediaInfo(header.displayWidth(), header.displayHeight(), null),
-                    thumbnail(decoded, header, LARGE_WIDTH),
-                    thumbnail(decoded, header, SMALL_WIDTH));
-        } finally {
-            decodePermits.release(permits);
+        if (type == FileType.WEBP) {
+            // 连读文件头都要把整个文件放进内存，因此先取名额，等待中的请求不占堆
+            return withPermits(DECODE_PERMITS, () -> decode(file, type, readHeader(file, type)));
         }
+        Header header = readHeader(file, type);
+        return withPermits(header.plan().isExclusive() ? DECODE_PERMITS : 1, () -> decode(file, type, header));
+    }
+
+    private static ProcessedImage decode(Path file, FileType type, Header header) throws IOException {
+        BufferedImage decoded = withReader(file, type, reader -> {
+            int step = header.plan().step();
+            ImageReadParam param = reader.getDefaultReadParam();
+            param.setSourceSubsampling(step, step, 0, 0);
+            return reader.read(0, param);
+        });
+        return new ProcessedImage(
+                new MediaInfo(header.displayWidth(), header.displayHeight(), null),
+                thumbnail(decoded, header, LARGE_WIDTH),
+                thumbnail(decoded, header, SMALL_WIDTH));
     }
 
     private static byte[] thumbnail(BufferedImage decoded, Header header, int maxWidth) throws IOException {
@@ -96,7 +102,20 @@ class ImageProcessor {
                 decoded, header.orientation(), header.displayWidth(), header.displayHeight(), maxWidth);
     }
 
+    private ProcessedImage withPermits(int permits, DecodeAction action) throws IOException {
+        acquire(permits);
+        try {
+            return action.run();
+        } finally {
+            decodePermits.release(permits);
+        }
+    }
+
     private void acquire(int permits) {
+        if (decodePermits.getQueueLength() >= MAX_WAITING) {
+            log.warn("image decoding rejected: {} requests already waiting", MAX_WAITING);
+            throw BizException.of(ErrorCode.FILE_UPLOAD_FAILED);
+        }
         boolean isAcquired = false;
         try {
             isAcquired = decodePermits.tryAcquire(permits, maxWait.toMillis(), TimeUnit.MILLISECONDS);
@@ -127,19 +146,44 @@ class ImageProcessor {
         }
     }
 
-    private static Header readHeader(ImageReader reader, Path file, FileType type) throws IOException {
-        // png / webp 不处理方向
-        JpegHeader jpeg = type == FileType.JPEG ? JpegHeader.read(file) : null;
-        Header header = new Header(reader.getWidth(0), reader.getHeight(0), jpeg == null ? 1 : jpeg.orientation());
-        requireWithinLimits(header, type);
-        if (jpeg != null && jpeg.components() == 4) {
+    private static Header readHeader(Path file, FileType type) {
+        return withReader(file, type, reader -> {
+            // 须先于解码器读取 JPEG，见 JpegHeader；png / webp 不处理方向
+            JpegHeader jpeg = type == FileType.JPEG ? JpegHeader.read(file) : null;
+            int width = reader.getWidth(0);
+            int height = reader.getHeight(0);
+            int orientation = jpeg == null ? 1 : jpeg.orientation();
+            int displayWidth = JpegHeader.isTransposed(orientation) ? height : width;
+            int displayHeight = JpegHeader.isTransposed(orientation) ? width : height;
+            requireWithinLimits(displayWidth, displayHeight, type);
+            if (jpeg != null) {
+                requireDecodable(jpeg);
+            }
+            DecodePlan plan;
+            if (type == FileType.WEBP) {
+                requireConsistentWebp(file, width, height);
+                plan = WEBP_PLAN;
+            } else {
+                plan = DecodePlan.of(width, height, displayWidth, bytesPerPixel(reader));
+            }
+            return new Header(displayWidth, displayHeight, orientation, plan);
+        });
+    }
+
+    private static void requireDecodable(JpegHeader jpeg) throws IOException {
+        if (jpeg.components() == 4) {
             // CMYK / YCCK：JDK 能解码，但转为 RGB 后明显偏色
             throw new IOException("four-channel jpeg");
         }
-        if (type == FileType.WEBP) {
-            requireConsistentWebp(file, header.width(), header.height());
+        if (jpeg.scans() > MAX_SCANS) {
+            throw new IOException("too many jpeg scans: " + jpeg.scans());
         }
-        return header;
+    }
+
+    /** 列出的第一种类型就是 {@code read} 采用的输出类型。 */
+    private static int bytesPerPixel(ImageReader reader) throws IOException {
+        SampleModel model = reader.getImageTypes(0).next().getSampleModel();
+        return model.getNumDataElements() * DataBuffer.getDataTypeSize(model.getTransferType()) / Byte.SIZE;
     }
 
     /** 按识别出的格式取解码器，不让 ImageIO 按内容再猜一次；webp 直接实例化，不依赖 ImageIO 扫描插件时的类加载器。 */
@@ -152,28 +196,18 @@ class ImageProcessor {
         };
     }
 
-    private static void requireWithinLimits(Header header, FileType type) {
-        boolean isWebp = type == FileType.WEBP;
-        if (Math.max(header.width(), header.height()) > MAX_SIDE
-                || header.pixels() > (isWebp ? MAX_WEBP_PIXELS : MAX_PIXELS)) {
+    private static void requireWithinLimits(int width, int height, FileType type) {
+        long maxPixels = type == FileType.WEBP ? MAX_WEBP_PIXELS : MAX_PIXELS;
+        long pixels = (long) width * height;
+        int longSide = Math.max(width, height);
+        if (longSide > MAX_SIDE || pixels > maxPixels) {
+            // 保持比例缩小时，长边不超过它就能通过
+            double allowed = Math.min(MAX_SIDE, longSide * Math.sqrt((double) maxPixels / pixels));
             throw BizException.of(ErrorCode.FILE_IMAGE_TOO_LARGE)
-                    .with("suggested_side_px", isWebp ? SUGGESTED_WEBP_SIDE : SUGGESTED_SIDE)
-                    .with("width", header.displayWidth())
-                    .with("height", header.displayHeight());
+                    .with("suggested_side_px", (int) (allowed / 100) * 100)
+                    .with("width", width)
+                    .with("height", height);
         }
-    }
-
-    private static ImageReadParam sampled(ImageReader reader, Header header) {
-        int step = sampling(header);
-        ImageReadParam param = reader.getDefaultReadParam();
-        param.setSourceSubsampling(step, step, 0, 0);
-        return param;
-    }
-
-    /** 取样步长：取到约 {@link #SAMPLED_PIXELS}，但取样后的显示宽度不低于大缩略图的宽度，否则长条图的缩略图会发虚。 */
-    private static int sampling(Header header) {
-        int step = (int) Math.ceil(Math.sqrt((double) header.pixels() / SAMPLED_PIXELS));
-        return Math.max(1, Math.min(step, header.displayWidth() / LARGE_WIDTH));
     }
 
     /**
@@ -216,24 +250,16 @@ class ImageProcessor {
      */
     record ProcessedImage(MediaInfo media, byte[] largeThumbnail, byte[] smallThumbnail) {}
 
-    /** 文件中存储的宽高（未应用方向）与方向。 */
-    private record Header(int width, int height, int orientation) {
-
-        long pixels() {
-            return (long) width * height;
-        }
-
-        int displayWidth() {
-            return JpegHeader.isTransposed(orientation) ? height : width;
-        }
-
-        int displayHeight() {
-            return JpegHeader.isTransposed(orientation) ? width : height;
-        }
-    }
+    /** 按显示方向的宽高、EXIF 方向与解码方式。 */
+    private record Header(int displayWidth, int displayHeight, int orientation, DecodePlan plan) {}
 
     @FunctionalInterface
     private interface ReaderAction<T> {
         T apply(ImageReader reader) throws IOException;
+    }
+
+    @FunctionalInterface
+    private interface DecodeAction {
+        ProcessedImage run() throws IOException;
     }
 }
