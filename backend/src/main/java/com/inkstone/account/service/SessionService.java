@@ -26,6 +26,9 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 登录会话（architecture.md 6.1、ADR-006，三端共用）：{@code acc_session} 为准，会话行经 {@link SessionCache} 缓存 ≤ 60 秒，Redis
  * 不可用时直接查库。
+ *
+ * <p>会话失效以删除会话行为准，本实例内立即生效，不依赖缓存删除成功（{@link ClosedSessions}）。多实例部署时，若缓存删除失败，其他实例仍可能在查库后
+ * 60 秒内认可该会话。
  */
 @Service
 public class SessionService implements SessionResolver {
@@ -37,12 +40,19 @@ public class SessionService implements SessionResolver {
 
     private final SessionMapper mapper;
     private final SessionCache cache;
+    private final ClosedSessions closedSessions;
     private final JsonMapper jsonMapper;
     private final Clock clock;
 
-    public SessionService(SessionMapper mapper, SessionCache cache, JsonMapper jsonMapper, Clock clock) {
+    SessionService(
+            SessionMapper mapper,
+            SessionCache cache,
+            ClosedSessions closedSessions,
+            JsonMapper jsonMapper,
+            Clock clock) {
         this.mapper = mapper;
         this.cache = cache;
+        this.closedSessions = closedSessions;
         this.jsonMapper = jsonMapper;
         this.clock = clock;
     }
@@ -78,24 +88,25 @@ public class SessionService implements SessionResolver {
 
     @Override
     public SessionLookup resolve(OperatorType accountType, String tokenDigest) {
-        Optional<Session> cached = cache.get(tokenDigest).flatMap(this::parse);
+        // 在查库之前取时刻：缓存条目的可用期从此刻算起，写入 Redis 再晚也不延长
+        LocalDateTime now = LocalDateTime.now(clock);
+        Optional<Session> cached = readCache(tokenDigest, now);
         Session session = cached.or(() -> find(tokenDigest)).orElse(null);
         if (session == null || session.getAccountType() != accountType) {
             return new SessionLookup.NotFound();
         }
-        LocalDateTime now = LocalDateTime.now(clock);
         if (session.isExpired(now)) {
             return new SessionLookup.Expired();
         }
         if (Deadlines.isExpired(session.getLastActiveAt().plus(TOUCH_INTERVAL), now)) {
             if (!touch(session, now)) {
                 // 会话行已被退出登录删除，命中的是残留缓存
-                cache.evict(tokenDigest);
+                forget(tokenDigest);
                 return new SessionLookup.NotFound();
             }
-            cache.put(tokenDigest, jsonMapper.writeValueAsString(session));
+            writeCache(tokenDigest, session, now);
         } else if (cached.isEmpty()) {
-            cache.put(tokenDigest, jsonMapper.writeValueAsString(session));
+            writeCache(tokenDigest, session, now);
         }
         return new SessionLookup.Active(new CurrentUser(accountType, session.getAccountId(), tokenDigest));
     }
@@ -106,9 +117,15 @@ public class SessionService implements SessionResolver {
                 mapper.selectOne(new LambdaQueryWrapper<Session>().eq(Session::getTokenHash, tokenDigest)));
     }
 
-    /** 退出：先删库再删缓存；没有对应会话时不做任何事。 */
+    /** 退出：先删库再删缓存；没有对应会话时不做任何事。不要在事务中调用：登记注销与删除缓存须在删除提交之后。 */
     public void close(String tokenDigest) {
         mapper.delete(new LambdaQueryWrapper<Session>().eq(Session::getTokenHash, tokenDigest));
+        forget(tokenDigest);
+    }
+
+    /** 会话行已删除后调用：先登记再删缓存，缓存删除失败也不影响失效。 */
+    private void forget(String tokenDigest) {
+        closedSessions.add(tokenDigest);
         cache.evict(tokenDigest);
     }
 
@@ -122,13 +139,42 @@ public class SessionService implements SessionResolver {
                 == 1;
     }
 
-    /** 缓存内容无法解析时视为未命中（回源后覆盖）。 */
-    private Optional<Session> parse(String json) {
+    /** 已注销、超过可用期或无法解析的缓存都视为未命中（回源后覆盖）。 */
+    private Optional<Session> readCache(String tokenDigest, LocalDateTime now) {
+        if (!closedSessions.isCacheTrusted(tokenDigest)) {
+            return Optional.empty();
+        }
+        return cache.get(tokenDigest)
+                .flatMap(this::parse)
+                .filter(entry -> entry.isUsable(now))
+                .map(CacheEntry::session);
+    }
+
+    private void writeCache(String tokenDigest, Session session, LocalDateTime loadedAt) {
+        cache.put(tokenDigest, jsonMapper.writeValueAsString(new CacheEntry(session, loadedAt)));
+    }
+
+    private Optional<CacheEntry> parse(String json) {
         try {
-            return Optional.of(jsonMapper.readValue(json, Session.class));
+            return Optional.of(jsonMapper.readValue(json, CacheEntry.class));
         } catch (JacksonException e) {
             log.debug("session cache unreadable, reloading from database");
             return Optional.empty();
+        }
+    }
+
+    /**
+     * 缓存内容。只靠 Redis 的 TTL 不够：Redis 停顿期间发出的写入可能在恢复后才执行，TTL 从那时才起算。
+     *
+     * @param loadedAt 确认会话行存在之前的时刻
+     */
+    record CacheEntry(Session session, LocalDateTime loadedAt) {
+
+        boolean isUsable(LocalDateTime now) {
+            return session != null
+                    && loadedAt != null
+                    && !now.isBefore(loadedAt)
+                    && !Deadlines.isExpired(loadedAt.plus(SessionCache.TTL), now);
         }
     }
 }

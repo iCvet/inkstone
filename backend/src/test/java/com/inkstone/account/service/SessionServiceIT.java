@@ -7,6 +7,8 @@ import com.inkstone.account.domain.LoginMethod;
 import com.inkstone.account.domain.Session;
 import com.inkstone.account.mapper.SessionMapper;
 import com.inkstone.common.audit.OperatorType;
+import com.inkstone.common.redis.KeyValueCache;
+import com.inkstone.common.redis.RedisKeys;
 import com.inkstone.common.redis.SessionCache;
 import com.inkstone.common.security.CurrentUser;
 import com.inkstone.common.security.SecureTokens;
@@ -16,12 +18,16 @@ import com.inkstone.support.MutableClock;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.convention.TestBean;
+import tools.jackson.databind.json.JsonMapper;
 
 /** 会话的建立、查询、缓存与退出（architecture.md 6.1、database.md 4.4）。 */
 class SessionServiceIT extends IntegrationTestBase {
@@ -47,6 +53,9 @@ class SessionServiceIT extends IntegrationTestBase {
 
     @Autowired
     private SessionMapper mapper;
+
+    @Autowired
+    private JsonMapper jsonMapper;
 
     private OpenedSession openBuyerSession() {
         CLOCK.setTo(START);
@@ -142,10 +151,11 @@ class SessionServiceIT extends IntegrationTestBase {
     @DisplayName("会话行已删除而缓存残留（退出与回填缓存并发）：到下一次落库活跃时刻即发现并清除，不会续期")
     void staleCacheDoesNotOutliveRow() {
         String digest = SecureTokens.digest(openBuyerSession().token());
+        CLOCK.advance(Duration.ofSeconds(30));
         resolve(digest);
         mapper.deleteById(sessionService.find(digest).orElseThrow().getId());
 
-        CLOCK.advance(Duration.ofSeconds(60));
+        CLOCK.advance(Duration.ofSeconds(30));
         assertThat(resolve(digest)).isInstanceOf(SessionLookup.NotFound.class);
         assertThat(cache.get(digest)).isEmpty();
     }
@@ -156,5 +166,104 @@ class SessionServiceIT extends IntegrationTestBase {
         String digest = SecureTokens.digest(openBuyerSession().token());
         cache.put(digest, "not json");
         assertThat(resolve(digest)).isInstanceOf(SessionLookup.Active.class);
+    }
+
+    @Test
+    @DisplayName("退出时 Redis 删除缓存失败（停顿、降级窗口）：原令牌立即失效，Redis 恢复后也不再有效")
+    void closedSessionStaysClosedWhenEvictFails() {
+        FakeCache fake = new FakeCache();
+        SessionService service = serviceWith(fake);
+        String digest = SecureTokens.digest(openBuyerSession().token());
+        assertThat(service.resolve(OperatorType.BUYER, digest)).isInstanceOf(SessionLookup.Active.class);
+
+        fake.isEvictLost = true;
+        service.close(digest);
+        assertThat(fake.entries).hasSize(1);
+        for (int i = 0; i < 2; i++) {
+            assertThat(service.resolve(OperatorType.BUYER, digest)).isInstanceOf(SessionLookup.NotFound.class);
+        }
+    }
+
+    @Test
+    @DisplayName("退出与缓存回填并发（查库 → 退出完成 → 写缓存）：此后原令牌立即失效")
+    void closedSessionStaysClosedWhenRefilledConcurrently() {
+        FakeCache fake = new FakeCache();
+        SessionService service = serviceWith(fake);
+        String digest = SecureTokens.digest(openBuyerSession().token());
+
+        fake.beforeNextPut = () -> service.close(digest);
+        service.resolve(OperatorType.BUYER, digest);
+        assertThat(sessionService.find(digest)).isEmpty();
+        assertThat(fake.entries).hasSize(1);
+        assertThat(service.resolve(OperatorType.BUYER, digest)).isInstanceOf(SessionLookup.NotFound.class);
+    }
+
+    @Test
+    @DisplayName("更新活跃时刻发现会话行已删除：此后并发请求写回的新缓存也不采信")
+    void rowFoundMissingOnTouchStaysClosed() {
+        FakeCache fake = new FakeCache();
+        SessionService service = serviceWith(fake);
+        String digest = SecureTokens.digest(openBuyerSession().token());
+        CLOCK.advance(Duration.ofSeconds(30));
+        service.resolve(OperatorType.BUYER, digest);
+        Map<String, String> beforeTouch = Map.copyOf(fake.entries);
+        CLOCK.advance(Duration.ofSeconds(30));
+        service.resolve(OperatorType.BUYER, digest);
+        Map<String, String> afterTouch = Map.copyOf(fake.entries);
+        assertThat(afterTouch).isNotEqualTo(beforeTouch);
+
+        mapper.deleteById(sessionService.find(digest).orElseThrow().getId());
+        fake.entries.putAll(beforeTouch);
+        assertThat(service.resolve(OperatorType.BUYER, digest)).isInstanceOf(SessionLookup.NotFound.class);
+        fake.entries.putAll(afterTouch);
+        assertThat(service.resolve(OperatorType.BUYER, digest)).isInstanceOf(SessionLookup.NotFound.class);
+    }
+
+    @Test
+    @DisplayName("缓存条目自查库起最多用 60 秒，与何时写入 Redis 无关：注销记录不在本实例时，原令牌也不会超过 60 秒")
+    void cacheEntryUsableForSixtySecondsFromLoad() {
+        FakeCache fake = new FakeCache();
+        SessionService service = serviceWith(fake);
+        String digest = SecureTokens.digest(openBuyerSession().token());
+        service.resolve(OperatorType.BUYER, digest);
+        mapper.deleteById(sessionService.find(digest).orElseThrow().getId());
+
+        CLOCK.advance(Duration.ofSeconds(59));
+        assertThat(service.resolve(OperatorType.BUYER, digest)).isInstanceOf(SessionLookup.Active.class);
+        CLOCK.advance(Duration.ofSeconds(1));
+        assertThat(service.resolve(OperatorType.BUYER, digest)).isInstanceOf(SessionLookup.NotFound.class);
+    }
+
+    private SessionService serviceWith(KeyValueCache fake) {
+        return new SessionService(
+                mapper, new SessionCache(fake, new RedisKeys("test")), new ClosedSessions(), jsonMapper, CLOCK);
+    }
+
+    /** 可编排「删除丢失」与「写入前发生其他操作」的缓存；不模拟 TTL。 */
+    private static final class FakeCache implements KeyValueCache {
+
+        private final Map<String, String> entries = new HashMap<>();
+        private boolean isEvictLost;
+        private Runnable beforeNextPut = () -> {};
+
+        @Override
+        public Optional<String> get(String key) {
+            return Optional.ofNullable(entries.get(key));
+        }
+
+        @Override
+        public void put(String key, String value, Duration ttl) {
+            Runnable interleaved = beforeNextPut;
+            beforeNextPut = () -> {};
+            interleaved.run();
+            entries.put(key, value);
+        }
+
+        @Override
+        public void evict(String key) {
+            if (!isEvictLost) {
+                entries.remove(key);
+            }
+        }
     }
 }
