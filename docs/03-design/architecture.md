@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.11 |
+| 版本 | V1.12 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
-| 依据 | PRD V1.4（含 CHG-001～CHG-004）、交互说明 V1.1（ux-spec.md 总册）、需求访谈记录、变更单 CHG-002 第 4 节、用户 2026-11-25 选型决策、用户 2026-11-26 对 Q-10～Q-13 的决策、P3 第二部分各包（database.md、api/ 15 个分册）与用户 2026-11-26 决策、技术评审记录 reviews/design-review-v0.4.md 与用户 2026-11-27 决策、设计澄清 PRE-10（test-cases.md 9.2 B 类、tasks.md R-11）、设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）、设计澄清（T-004 开发）、设计澄清（T-005 开发）、设计澄清（CR-T-006）、设计澄清（CR-T-007）、设计澄清（CR-T-008）、设计澄清（CR-T-007 遗留）、设计澄清（CR-T-008 遗留、CR-T-132 遗留）、设计澄清（T-009 开发） |
-| 更新日期 | 2026-12-09 |
+| 依据 | PRD V1.4（含 CHG-001～CHG-004）、交互说明 V1.1（ux-spec.md 总册）、需求访谈记录、变更单 CHG-002 第 4 节、用户 2026-11-25 选型决策、用户 2026-11-26 对 Q-10～Q-13 的决策、P3 第二部分各包（database.md、api/ 15 个分册）与用户 2026-11-26 决策、技术评审记录 reviews/design-review-v0.4.md 与用户 2026-11-27 决策、设计澄清 PRE-10（test-cases.md 9.2 B 类、tasks.md R-11）、设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）、设计澄清（T-004 开发）、设计澄清（T-005 开发）、设计澄清（CR-T-006）、设计澄清（CR-T-007）、设计澄清（CR-T-008）、设计澄清（CR-T-007 遗留）、设计澄清（CR-T-008 遗留、CR-T-132 遗留）、设计澄清（T-009 开发）、设计澄清（T-011 开发） |
+| 更新日期 | 2026-12-15 |
 
 > 本文是 P3 第一部分（总体设计）的产出：技术选型、概要设计、外部能力适配、Redis 与消息队列职责、定时任务、非功能设计、部署、本地开发约定、ADR、需求覆盖和第二部分分包方案。数据库物理表结构见 `database.md`（第二部分补充），接口详情见 `api.md` 及 `api/*.md`（第二部分补充）。三份文档中的表名、枚举编码、事件类型、错误码段和接口编号段以本次定下的框架为准。
 
@@ -31,6 +31,7 @@
 | V1.9 | 2026-12-09 | 设计澄清（CR-T-008、CR-T-007 遗留；**模块划分、依赖方向、表结构与接口数量不变**）：(1) 3.5 截止扫描取批改为**键集续批**（按 `(排序时刻, id)` 升序，续批从上一批末行之后取），结束条件为「某批取不满」或「达到 20 批 / 任务」，消除持续失败条目造成的队首阻塞（CR-T-008 问题 6）；批次结果 INFO 只在本次有落库时记录（问题 7）；(2) 6.5 技术配置属性新增 `inkstone.scheduler.deadline-scan.auto-startup`（缺省 `true`，只控制周期自动运行，不经环境变量），6.6 写明集成测试基类的开关口径（问题 1）；(3) 6.3 登记应用日志行格式与 MDC 字段顺序、缺失占位 `-`（问题 4）；「同一故障 1 条 WARN」改为按具备独立恢复逻辑的组件计数并登记组件清单（CR-T-007 上报 ②）；Lettuce `ConnectionWatchdog` 重连日志列为第三方登记例外；健康详情键顺序不保证（上报 ③）；(4) 3.9.4 新增 Lettuce 客户端重连退避 5→60 秒及其代价（上报 ①）；(5) 新增 13.16 登记。同步：coding-standards.md V1.9、database.md V1.6（4.51 取批事务 READ COMMITTED、4.52 续批写法）、api/system.md V1.6（API-404 `run_jobs` 口径） | 架构师 | 设计澄清（CR-T-008）、设计澄清（CR-T-007 遗留） |
 | V1.10 | 2026-12-09 | 设计澄清（CR-T-008 遗留、CR-T-132 遗留；**模块划分、依赖方向、表结构与接口数量不变**）：(1) 3.9.1 幂等键行：「处理中」占位值带本请求标识，写首次结果 / 删除占位只作用于本请求自己的占位（api.md V1.9 1.8，CR-T-132 建议 3）；(2) 6.6「集成测试中的截止扫描器」补 ArchUnit 守卫（CR-T-008 第 2 轮问题 10）；(3) 新增 13.17 登记。同步：coding-standards.md V1.10 6-1 / 8.1、api.md V1.9、api/trade.md V1.6 | 架构师 | 设计澄清（CR-T-008 遗留、CR-T-132 遗留） |
 | V1.11 | 2026-12-09 | 设计澄清（T-009 开发；**模块划分、依赖方向、表结构与接口数量不变**）：(1) 6.5「技术配置属性」补登 P-10～P-18 的 `inkstone.params.*`（16 个属性，均不经环境变量；P-18 演示环境在 `application-demo.yml` 覆盖为 200）及运行时覆盖入口（API-398 / API-400）；(2) 6.6 测试辅助接口补「重置参与方」端口 `system/port/TestDataResetListener` 与承接任务；(3) 新增 13.18 登记 6 项结论及 CR-T-009 第 1 轮转架构师的 5 项（测试辅助路径规范化判定与 `;` / `%` 路径统一拒绝、重置前库名校验与不校验虚拟主机的理由、第 1 步超时即失败与在途请求归零、`operator_name` 写入 ArchUnit、长度校验）；6.5 环境变量表 `INKSTONE_DB_NAME` 注明 test 必须为 `inkstone_test`。同步：api/system.md V1.7（API-397 清空范围、参与方与第 1 步、API-398 子项与单位、4.3 申请人判定、第 1 节路径判定）、api.md V1.10（2.2）、database.md V1.7、coding-standards.md V1.11 | 架构师 | 设计澄清（T-009 开发） |
+| V1.12 | 2026-12-15 | 设计澄清（T-011 开发；**模块划分、依赖方向、表结构、接口数量与部署配置不变**）：(1) 6.5「技术配置属性」补登 `inkstone.sms.provider` 与 `inkstone.sms.code-hash-secret`（验证码 HMAC 密钥：可选，未配置时每次启动随机生成；多实例部署前必须配置），`inkstone.redis.fallback.instance-count` 行补水平扩展时的联动；(2) 新增 13.19 登记 8 项结论。同步：database.md V1.8 4.5、api/account.md V1.2 | 架构师 | 设计澄清（T-011 开发） |
 
 ---
 
@@ -932,10 +933,12 @@ sequenceDiagram
   |---|---|---|---|---|
   | `inkstone.rate-limit.general.ip-per-minute` | `600` | `application.yml`；test 保持 600（TC-235），运行时由 API-406 覆盖（只在 test） | 通用 IP 限流每 IP 每分钟上限（api.md 1.14，42901）；须 ≥ 1，启动时校验 | T-006（覆盖入口 T-131） |
   | `inkstone.redis.fallback.retry-interval` | `5s` | `application.yml` | Redis 降级后多久再试一次（3.9.4）；同时是待登记 Pub/Sub 频道的重试间隔 | T-006 |
-  | `inkstone.redis.fallback.instance-count` | `1` | `application.yml`；水平扩展时改为实例数 | Redis 不可用时进程内限流门限按 `ceil(门限 / 实例数)` 折算（3.9.1、api.md 1.14；通用限流与导购三级限流共用） | T-006 |
+  | `inkstone.redis.fallback.instance-count` | `1` | `application.yml`；水平扩展时改为实例数，并同时配置 `inkstone.sms.code-hash-secret`（见下，V1.12） | Redis 不可用时进程内限流门限按 `ceil(门限 / 实例数)` 折算（3.9.1、api.md 1.14；通用限流与导购三级限流共用） | T-006 |
   | `inkstone.test-support.token` | 空（= 一律无效） | **只写在 `application-test.yml`**，← 环境变量 `INKSTONE_TEST_SUPPORT_TOKEN`；非 test profile 即使配置也无效 | 测试辅助令牌（6.6）：测试辅助拦截器、`X-Test-Client-IP`、通用限流豁免**共用这一个属性与同一判定**，不另读环境变量 | T-006（拦截器 T-009 / T-131） |
   | `inkstone.storage.root` | dev `./data/files` | ← `INKSTONE_FILE_ROOT`（见上表） | 文件存储根目录（3.4） | T-010 |
   | `inkstone.security.allowed-origins` | 按 profile 组成 | 不经环境变量逐项配置（6.1） | `Origin` 校验允许清单 | T-011 |
+  | `inkstone.sms.provider` | `mock` | `application.yml`，各 profile 相同；不登记环境变量 | 短信适配器选择（3.4），目前只有 `mock`；缺失或取值没有对应适配器时应用启动失败。「是否为模拟短信」的判断（`demo_code`、商家端 10011 / API-017）都以它为准；test 环境模拟发送失败用 API-405，不改本属性 | T-011 |
+  | `inkstone.sms.code-hash-secret` | 空（= 每次启动随机生成 32 字节） | **各 profile 均可不填**；密钥，不写入任何入库文件 | `acc_sms_code.code_hash` 的 HMAC 密钥（database.md 4.5），口径见本表下方说明 | T-011 |
   | `inkstone.scheduler.deadline-scan.auto-startup` | `true` | **不写入任何 `application*.yml`、不登记环境变量**（dev / test / demo 一律用缺省 `true`）；只由后端集成测试代码设置（6.6） | 截止扫描器是否在应用启动时开始 5 秒周期自动运行（3.5）：`false` 时不启动周期线程，`DeadlineScanner.scanAll()` 与 API-404 `run_jobs = DEADLINE_SCAN` 不受影响 | T-008 |
 | `inkstone.params.sms-code.length` / `.ttl` / `.resend-interval` / `.daily-limit` | `6` / `5m` / `60s` / `10` | `application.yml`；运行时覆盖 API-398 `P-10`（`ttl` 分钟、`resend-interval` 秒、`daily-limit` 次；位数不可覆盖，只在 test） | P-10 短信验证码位数、有效期、重发间隔、每手机号每天上限（PRD 4.3） | T-009（使用方 T-011） |
 | `inkstone.params.login-lock.max-failures` / `.lock-duration` | `5` / `15m` | `application.yml`；API-398 `P-11`（只在 test） | P-11 连续失败锁定次数与锁定时长 | T-009（使用方 T-011 / T-012） |
@@ -946,6 +949,8 @@ sequenceDiagram
 | `inkstone.params.cs-idle-timeout` | `30m` | `application.yml`；API-398 `P-16` | P-16 客服会话无消息自动结束 | T-009 |
 | `inkstone.params.aftersale-apply-limit` | `3` | `application.yml`；API-398 `P-17` | P-17 同一订单商品售后申请次数上限 | T-009 |
 | `inkstone.params.llm-monthly-budget` | `100`（dev / test） | `application.yml`；**demo 在 `application-demo.yml` 覆盖为 `200`**（Q-01）；运行时覆盖**只经 API-400**（只在 test） | P-18 大模型月度调用预算（元） | T-009（使用方 T-047 / T-055） |
+
+- **验证码 HMAC 密钥**（V1.12，设计澄清（T-011 开发））：验证码只有 5 分钟有效，随机密钥只随进程存在、不需保管，因此单实例部署（当前 dev / test / demo）**不配置**。代价：应用重启后，重启前发出且未使用的验证码失效——登录返回 10003 并计 1 次失败，用户重新获取即可（60 秒间隔与当日次数仍按数据库记录计）。**应用实例数大于 1 之前必须配置**，且各实例同值（随机生成，不少于 32 字节；更换密钥的影响同重启），否则在一个实例获取的验证码到另一个实例必然校验失败。届时环境变量名固定为 `INKSTONE_SMS_CODE_HASH_SECRET`：后端在 `application.yml` 加映射，运维在 `deploy/docker-compose.yml`（`:?` 必填）与 `deploy/.env.example`（占位值）加同名变量，并登记到上方环境变量清单。在此之前这些文件**都不改**，该变量也不登记。
 
 - `inkstone.params.*`（V1.11 登记，设计澄清（T-009 开发））：由 `TechParamProperties`（`@ConfigurationProperties` + `@Validated`）绑定，缺失或非法即启动失败；**不登记环境变量**（技术参数随版本发布，按环境差异写在 `application-<profile>.yml`）；时长用 Spring `Duration` 写法（`30s`、`5m`）。读数一律经 `TechParamService`，它在 test profile 下返回「配置值 + API-398 / API-400 进程内覆盖」后的生效值，API-397 第 5 步清除覆盖。
 
@@ -1481,3 +1486,15 @@ flowchart LR
 | CR-T-009 问题 2、6：第 1 步等待 | **均采纳**：暂停后台处理与等待在途请求各最长 10 秒，超时即第 1 步失败（不得只记 WARN 后继续清表），随后照常执行第 7 步。在途计数按 servlet 请求处理，不等待已转异步的 SSE（由测试编排保证重置前无流式回答） | api/system.md V1.7 API-397 第 1 步 |
 | CR-T-009 意见 4：`operator_name` 写入约束 | **采纳 ArchUnit**：`OperationLog.setOperatorName` 只允许 `OperationLogService` 调用（跨模块本已不能访问 system 的 mapper / 实体），保证快照只由 `Operator` 工厂生成，取回规则可靠 | coding-standards.md V1.11；database.md V1.7 4.48 |
 | CR-T-009 问题 8：展示名长度 | **确认**：快照最长 39 字（运营：「运营管理员（」+ 账号 ≤ 32 +「）」；本轮先前写的「25 字」已更正），≤ `VARCHAR(50)`；`Operator` 构造按码点校验 ≤ 50 作为防御 | database.md V1.7 4.48 |
+
+### 13.19 设计澄清登记（2026-12-15，T-011 开发）
+| 事项 | 结论 | 落实 |
+|---|---|---|
+| 1. 验证码 HMAC 密钥来源 | **接受现实现**。`inkstone.sms.code-hash-secret` 可选，未配置时每次启动随机生成；各 profile 均非必填，目前不设环境变量、不改 `.env.example` 与 Compose。实例数大于 1 之前必须配置同值，届时变量名 `INKSTONE_SMS_CODE_HASH_SECRET`（后端加映射、运维改部署文件） | 6.5；database.md V1.8 4.5 |
+| 2. `inkstone.sms.provider` 登记 | 已补登：缺省 `mock`，各 profile 相同，不设环境变量，缺失或无对应适配器即启动失败 | 6.5 |
+| 3. 昵称含换行 / 控制字符 | **确认现实现**：40001，`field=nickname`、`code=INVALID`、「昵称不能包含换行或控制字符」；先去首尾空白再判断，不新增专用字段码 | api/account.md V1.2 API-008 |
+| 4. 10006 的 `minutes` | **确认现实现**：剩余时间向上取整到分钟，至少为 1；锁定当次等于锁定时长（P-11，默认 15） | api/account.md V1.2 第 1 节 |
+| 5. 30 天保持登录上线前的客户端请求 | **确认现实现**：T-119 之前忽略 `X-Inkstone-Client`，`is_remember=true` 一律按网页 7 天、`is_remember=1`、`is_desktop=0`。T-119 起带该头且勾选时为 30 天、`is_desktop=1`、`is_remember=0`（`is_remember` 列只表示网页勾选，database.md 4.4），已有会话不升级 | api/account.md V1.2 第 1 节、API-002 |
+| 6. 验证码匹配规则 | **实现正确，API-002 原文不准确**。先取该手机号 + 用途最近一次发送的一条（不论是否已用），再判断：不存在、已使用或不匹配 → 10003；匹配但已过期 → 10004。不得先筛掉已使用的再取最近一条，否则新码用掉后更早的旧码会重新可用。对全部使用验证码的接口生效 | api/account.md V1.2 第 1 节、API-002；database.md V1.8 4.5 |
+| 7. `BUYER_PASSWORD` 上线前 | **确认现实现**：T-061 之前 API-001 传该用途返回 40001（`field=purpose`、`code=INVALID_ENUM`），10012 不会出现 | api/account.md V1.2 API-001 |
+| 8. 默认昵称 | PRD（REQ-001 规则 6、AC1）、database.md 4.1、API-002 与实现一致，均为「砚友」+ 手机号后 4 位，**设计不改**；tasks.md T-011 实现要点写的「编号」有误，由技术负责人更正 | — |

@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.1 |
+| 版本 | V1.2 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师（接口包 A1） |
-| 依据 | api.md V0.4（通用约定、错误码规则、G01 编号段 API-001～039）、architecture.md V0.4（6.1 认证与会话、ADR-006）、database.md V0.4（4.1～4.7 acc_*、4.50 sys_region、acc_* 表清单、5.1 枚举、6 编号）、PRD V1.2（REQ-001、REQ-002、REQ-003、REQ-039 规则 2 / 4、REQ-044 规则 4、第 3 章权限矩阵、P-10 / P-11）、交互说明 V1.1（PG-050～PG-054、PG-011-L1 / L2、PG-101、PG-201、ux-spec 6.7 / 6.9 / 6.14） |
-| 更新日期 | 2026-12-05 |
+| 依据 | api.md V0.4（通用约定、错误码规则、G01 编号段 API-001～039）、architecture.md V0.4（6.1 认证与会话、ADR-006）、database.md V0.4（4.1～4.7 acc_*、4.50 sys_region、acc_* 表清单、5.1 枚举、6 编号）、PRD V1.2（REQ-001、REQ-002、REQ-003、REQ-039 规则 2 / 4、REQ-044 规则 4、第 3 章权限矩阵、P-10 / P-11）、交互说明 V1.1（PG-050～PG-054、PG-011-L1 / L2、PG-101、PG-201、ux-spec 6.7 / 6.9 / 6.14）、设计澄清（T-011 开发） |
+| 更新日期 | 2026-12-15 |
 
 ## 修订记录
 | 版本 | 日期 | 修订内容 | 修订人 | 关联变更 |
@@ -17,6 +17,7 @@
 | V0.3 | 2026-11-28 | 框架定稿后的跟进（design-review-v0.4）：三端会话 Cookie 与 `INK_GUEST` 的 Path 收窄为本端接口前缀（买家 `/api/v1/buyer`、商家 `/api/v1/merchant`、运营 `/api/v1/ops`，api.md V0.4 1.2 / 1.3，TL-A11）；类型写法按 api.md V0.4 1.4 统一为 `object（结构名）` / `array（元素类型）`（TL-B15 跟进） | 架构师 | design-review-v0.4 |
 | V1.0 | 2026-11-28 | 技术评审通过（用户终审），状态改为「已评审」；评审记录 reviews/design-review-v0.4.md | 项目经理 | — |
 | V1.1 | 2026-12-05 | 设计澄清（CR-T-001 澄清 5；接口契约与用户可见文案不变）：10001 文案占位符由 `{seconds}` 改名为 `{retry_after_seconds}`，与 `data` 键同名（api.md V1.4 1.4「文案占位符名 = `data` 键名」、2.5） | 架构师 | 设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07） |
+| V1.2 | 2026-12-15 | 设计澄清（T-011 开发；**接口、字段、错误码不变**）：(1) 第 1 节与 API-002 统一验证码匹配规则为「只认最近一次发送的一条」，更正 API-002 原写的「最近一次未使用」；(2) 10006 的 `minutes` 写明向上取整、至少为 1；(3) API-008 登记昵称含换行 / 控制字符的字段码与文案；(4) 写明分期行为：T-061 前 `BUYER_PASSWORD` 返回 40001，T-119 前客户端标识头不生效；(5) API-002 写明客户端保持登录落库 `is_desktop=1`、`is_remember=0`（与 API-007 示例、database.md 4.4 一致） | 架构师 | 设计澄清（T-011 开发） |
 
 ---
 
@@ -28,11 +29,11 @@
   |---|---|---|---|
   | 买家网页 | `is_remember=false` | 绝对 24 小时 | 会话 Cookie |
   | 买家网页 | `is_remember=true` | 绝对 7 天 | 持久 Cookie 7 天 |
-  | 买家 Windows 客户端 | `is_remember=true` 且请求头 `X-Inkstone-Client: desktop/<版本>` | 绝对 30 天 | 持久 Cookie 30 天 |
+  | 买家 Windows 客户端 | `is_remember=true` 且请求头 `X-Inkstone-Client: desktop/<版本>` | 绝对 30 天（T-119 上线前按上一行 7 天处理，见 API-002） | 持久 Cookie 30 天 |
   | 商家 / 运营后台 | — | 2 小时无操作失效；绝对 24 小时 | 会话 Cookie |
-- **验证码**（P-10）：6 位数字；有效期 5 分钟；同一手机号 60 秒内只能发送 1 次；同一手机号每天（北京时间自然日）最多 10 次，**按手机号合计所有用途**（database.md 5.1）；以 `acc_sms_code` 记录为准，不放 Redis。只认该手机号 + 用途下**最近一次发送且未使用**的验证码；更早的验证码一律按「验证码错误」处理。登录成功后该验证码标记已使用。短信发送失败（`SmsPort` 异常）不计入当日次数（REQ-001 异常与边界）。
+- **验证码**（P-10）：6 位数字；有效期 5 分钟；同一手机号 60 秒内只能发送 1 次；同一手机号每天（北京时间自然日）最多 10 次，**按手机号合计所有用途**（database.md 5.1）；以 `acc_sms_code` 记录为准，不放 Redis。只认该手机号 + 用途下**最近一次发送的一条**（不论是否已使用）：没有发送过、已使用或不匹配 → 10003；匹配但已过期 → 10004。更早的验证码一律按 10003 处理，最近一条用掉后也不会重新可用。登录成功后该验证码标记已使用。本规则适用于本组与 G12 全部校验验证码的接口。短信发送失败（`SmsPort` 异常）不计入当日次数（REQ-001 异常与边界）。
 - **演示验证码**：`inkstone.sms.provider=mock` 时，发送接口在 `data.demo_code` 返回验证码供页面显示「演示验证码：XXXXXX」；真实短信环境该字段恒为 `null`。
-- **登录失败锁定**（P-11）：按「账号类型 + 登录标识（手机号或运营账号名）」在 `acc_login_guard` 计数；验证码错误、密码错误、账号不存在都计 1 次失败；连续 5 次失败即锁定 15 分钟，**第 5 次失败的响应直接返回 10006**；锁定期间该标识用任何方式登录都返回 10006（REQ-001-AC4 / AC8）；登录成功清零。未注册的手机号同样计数与锁定（database.md 表 6）。
+- **登录失败锁定**（P-11）：按「账号类型 + 登录标识（手机号或运营账号名）」在 `acc_login_guard` 计数；验证码错误、密码错误、账号不存在都计 1 次失败；连续 5 次失败即锁定 15 分钟，**第 5 次失败的响应直接返回 10006**；`minutes` = 距 `locked_until` 的剩余时间向上取整到分钟，至少为 1（锁定当次等于锁定时长）；锁定期间该标识用任何方式登录都返回 10006（REQ-001-AC4 / AC8）；登录成功清零。未注册的手机号同样计数与锁定（database.md 表 6）。
 - **游客键 `INK_GUEST`**：会话 Cookie（`Secure; HttpOnly; SameSite=Lax; Path=/api/v1/buyer`），由 common 鉴权拦截器在买家端请求缺少该 Cookie 时下发，只用于游客导购会话归属与限流（guide.md）。登录成功后前端统一调用 G05 API-144 归入游客会话（该接口删除 `INK_GUEST`）；退出登录（API-006）同样清除 `INK_GUEST`。
 - **与 G14 的内部协作**（message.md「请 A1 配合」）：account 实现 `DashboardContributor` 中的账号显示字段（商家首页脱敏账号 `phone_masked`、运营首页显示名「运营管理员（{账号}）」）。
 - **三端隔离**（REQ-002 规则 2）：三类账号分表、分 Cookie、分路径前缀。商家登录接口只查 `acc_merchant`，运营登录接口只查 `acc_ops`；用运营账号名登录商家后台、用商家手机号登录运营后台，都返回 10009「账号或密码错误」，不暴露账号类型。
@@ -135,7 +136,7 @@ A2 的确认订单（PG-011 地址选择、订单地址快照）直接引用本�
   | 参数 | 位置 | 类型 | 必填 | 校验规则 | 说明 |
   |---|---|---|---|---|---|
   | `phone` | body | string | 条件必填 | `^1\d{10}$`（`PHONE_FORMAT`） | `purpose=BUYER_LOGIN` 时必填；`purpose=BUYER_PASSWORD` 且已登录时**忽略该参数**，取当前买家的登录手机号；`BUYER_PASSWORD` 且未登录（忘记密码）时必填；该手机号未注册买家账号时直接返回 10012，**不发送短信、不计次数**（TL-B18） |
-  | `purpose` | body | string | 是 | 白名单 `BUYER_LOGIN`、`BUYER_PASSWORD`（database.md 5.1） | 用途 |
+  | `purpose` | body | string | 是 | 白名单 `BUYER_LOGIN`、`BUYER_PASSWORD`（database.md 5.1） | 用途。`BUYER_PASSWORD` 随 T-061（S2）加入白名单，此前传入返回 40001（`INVALID_ENUM`） |
 
 - **请求示例**：`{"phone": "13800000001", "purpose": "BUYER_LOGIN"}`
 - **响应字段**：
@@ -169,8 +170,8 @@ A2 的确认订单（PG-011 地址选择、订单地址快照）直接引用本�
   | `phone` | body | string | 是 | `^1\d{10}$` | 手机号 |
   | `code` | body | string | 是 | `^\d{6}$` | 验证码 |
   | `agree_terms` | body | boolean | 是 | — | 是否勾选《用户协议》《隐私政策》；**仅手机号未注册时要求为 `true`** |
-  | `is_remember` | body | boolean | 否 | 默认 `false` | 网页「7 天内免登录」/ 客户端「保持登录」（与 `acc_session.is_remember` 同名；带客户端标识头时落库为 `is_desktop=1`） |
-  | `X-Inkstone-Client` | header | string | 否 | `desktop/<版本>` | 带此头且 `is_remember=true` 时有效期 30 天 |
+  | `is_remember` | body | boolean | 否 | 默认 `false` | 网页「7 天内免登录」/ 客户端「保持登录」（与 `acc_session.is_remember` 同名；带客户端标识头时落库为 `is_desktop=1`、`is_remember=0`，T-119 起） |
+  | `X-Inkstone-Client` | header | string | 否 | `desktop/<版本>` | 带此头且 `is_remember=true` 时有效期 30 天。**T-119（S4）上线前忽略此头**：一律按网页 7 天处理，`is_remember=1`、`is_desktop=0`；上线后已有会话不升级 |
 
 - **请求示例**：`{"phone": "13800000001", "code": "482913", "agree_terms": true, "is_remember": false}`
 - **响应字段**：同 API-007 的 `buyer` 对象，另加：
@@ -185,7 +186,7 @@ A2 的确认订单（PG-011 地址选择、订单地址快照）直接引用本�
   {"code": 0, "message": "ok", "data": {"buyer": {"buyer_id": 1, "nickname": "砚友0001", "phone_masked": "138****0001", "has_password": false}, "is_new_buyer": true, "session_expires_at": "2026-11-22T14:35:00+08:00"}, "request_id": "…", "server_time": "2026-11-21T14:35:00+08:00"}
   ```
   响应头：`Set-Cookie: INK_B_SID=…; Secure; HttpOnly; SameSite=Lax; Path=/api/v1/buyer`（`is_remember=true` 时带 `Max-Age`）
-- **校验顺序**：参数格式 → 锁定检查（`BUYER` + 手机号处于锁定 → 10006）→ 取最近一次未使用的 `BUYER_LOGIN` 验证码：不存在或不匹配 → 记 1 次失败，返回 10003（本次为第 5 次失败时改为 10006）；已过期 → 记 1 次失败，返回 10004（第 5 次时 10006）→ 手机号未注册且 `agree_terms≠true` → 10005（不记失败、不消费验证码）→ 写入。任何一步失败都不创建账号、不建会话。
+- **校验顺序**：参数格式 → 锁定检查（`BUYER` + 手机号处于锁定 → 10006）→ 取该手机号最近一次发送的 `BUYER_LOGIN` 验证码（第 1 节）：不存在、已使用或不匹配 → 记 1 次失败，返回 10003（本次为第 5 次失败时改为 10006）；匹配但已过期 → 记 1 次失败，返回 10004（第 5 次时 10006）→ 手机号未注册且 `agree_terms≠true` → 10005（不记失败、不消费验证码）→ 写入。任何一步失败都不创建账号、不建会话。
 - **幂等**：验证码一次性使用；重复点击的第二个请求因验证码已使用返回 10003，前端以按钮防重复为主（ux-spec 6.6）。
 - **副作用**：验证码标记已使用；未注册时插入 `acc_buyer`（昵称「砚友{后 4 位}」、协议同意时刻）；清零 `acc_login_guard`；插入 `acc_session`（`account_type=BUYER`、`login_method=SMS`、是否客户端保持登录）并下发 Cookie。游客导购会话归入账号（REQ-001 规则 9、REQ-016 规则 8）**不在本接口内完成**：前端在登录成功的统一回调中调用 G05 API-144（`POST /api/v1/buyer/guide/sessions/claim`），由其把 `INK_GUEST` 下的会话改为该买家所有并删除 `INK_GUEST`（guide.md API-144）；本接口不读写导购数据，保持 account 不依赖上层模块。无事件、无操作日志。
 - **错误码**：40001、10003、10004、10005、10006、42901
@@ -299,7 +300,7 @@ A2 的确认订单（PG-011 地址选择、订单地址快照）直接引用本�
 
   | 参数 | 位置 | 类型 | 必填 | 校验规则 | 说明 |
   |---|---|---|---|---|---|
-  | `nickname` | body | string | 是 | 去首尾空白后 2–16 字（码点，`LENGTH`，「昵称需 2–16 个字」）；不允许换行与控制字符 | 新昵称；不要求唯一 |
+  | `nickname` | body | string | 是 | 去首尾空白后 2–16 字（码点，`LENGTH`，「昵称需 2–16 个字」）；去首尾空白后仍含换行或控制字符（Unicode 类别 Cc、Zl、Zp）时 `INVALID`，「昵称不能包含换行或控制字符」 | 新昵称；不要求唯一 |
 
 - **响应字段**：同 API-007 的 `buyer` 对象。
 - **副作用**：更新 `acc_buyer.nickname`。之后的操作记录写法「买家（{新昵称}）」；已写入的操作日志保留当时的名称快照（database.md 表 48）。
