@@ -45,6 +45,9 @@ public abstract class IntegrationTestBase {
 
     private static final String JDBC_PARAMS =
             "connectionTimeZone=Asia/Shanghai&forceConnectionTimeZoneToSession=true&characterEncoding=UTF-8";
+    /** 对应环境变量 {@code INKSTONE_PUBLIC_BASE_URL}（test / demo 必填）：{@code Origin} 校验允许清单的第一项。 */
+    protected static final String PUBLIC_BASE_URL = "https://inkstone-it.example.com";
+
     private static final boolean LOCAL_DB = "local".equals(System.getProperty("inkstone.it.db"));
 
     private static final MySQLContainer MYSQL;
@@ -87,6 +90,7 @@ public abstract class IntegrationTestBase {
             registry.add("spring.datasource.username", MYSQL::getUsername);
             registry.add("spring.datasource.password", MYSQL::getPassword);
         }
+        registry.add("INKSTONE_PUBLIC_BASE_URL", () -> PUBLIC_BASE_URL);
         registry.add("spring.data.redis.host", REDIS::getHost);
         registry.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
         registry.add("spring.data.redis.password", () -> "");
