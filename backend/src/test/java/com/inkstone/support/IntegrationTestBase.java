@@ -4,6 +4,7 @@ import com.github.dockerjava.api.exception.NotModifiedException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.ServerSocket;
+import java.nio.file.Path;
 import java.util.List;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
@@ -48,6 +49,9 @@ public abstract class IntegrationTestBase {
     /** 对应环境变量 {@code INKSTONE_PUBLIC_BASE_URL}（test / demo 必填）：{@code Origin} 校验允许清单的第一项。 */
     protected static final String PUBLIC_BASE_URL = "https://inkstone-it.example.com";
 
+    /** 对应环境变量 {@code INKSTONE_FILE_ROOT}：集成测试的文件存储根目录，在构建目录内。 */
+    protected static final Path FILE_ROOT = Path.of("target", "it-files").toAbsolutePath();
+
     private static final boolean LOCAL_DB = "local".equals(System.getProperty("inkstone.it.db"));
 
     private static final MySQLContainer MYSQL;
@@ -91,6 +95,7 @@ public abstract class IntegrationTestBase {
             registry.add("spring.datasource.password", MYSQL::getPassword);
         }
         registry.add("INKSTONE_PUBLIC_BASE_URL", () -> PUBLIC_BASE_URL);
+        registry.add("INKSTONE_FILE_ROOT", FILE_ROOT::toString);
         registry.add("spring.data.redis.host", REDIS::getHost);
         registry.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
         registry.add("spring.data.redis.password", () -> "");

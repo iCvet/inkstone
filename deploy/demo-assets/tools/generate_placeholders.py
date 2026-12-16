@@ -1,7 +1,7 @@
 """生成演示占位图（D-Q3，T-003）。
 
 种子 db/seed/demo/R__demo_02_product.sql 中 sys_file 的 24 张商品图（public/demo/pXXX-N.jpg，1600×1200）
-及其缩略图（public/demo/thumb/pXXX-N_800.webp、_400.webp，api/system.md 4.1 的 800px / 400px 宽缩略图）。
+及其缩略图（public/demo/thumb/pXXX-N_800.jpg、_400.jpg，api/system.md 4.4 的 800px / 400px 宽 JPEG 缩略图：铺白、不放大、质量 0.82）。
 
 图片为程序生成的抽象石纹底色 + 「演示占位图」字样，不含任何第三方作品（C-05：虚构 / 自有版权）。
 固定随机种子，重复运行得到相同的画面；文件 sha256 由部署时的 install.sh 按实际内容回填数据库，
@@ -95,7 +95,9 @@ def main() -> None:
             img.save(OUT_DIR / f"{name}.jpg", "JPEG", quality=82, optimize=True, progressive=True)
             for width in THUMB_WIDTHS:
                 thumb = img.resize((width, width * HEIGHT // WIDTH), Image.Resampling.LANCZOS)
-                thumb.save(OUT_DIR / "thumb" / f"{name}_{width}.webp", "WEBP", quality=78, method=6)
+                canvas = Image.new("RGB", thumb.size, (255, 255, 255))  # 铺白（原图无透明通道，保持与服务端一致）
+                canvas.paste(thumb)
+                canvas.save(OUT_DIR / "thumb" / f"{name}_{width}.jpg", "JPEG", quality=82, optimize=True)
             count += 1
     print(f"generated {count} images into {OUT_DIR}")
 

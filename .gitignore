@@ -37,3 +37,6 @@ tmp/
 
 # 后端本地私有配置（architecture 8.1 TL-A10；样例 application-local.example.yml 入库）
 backend/config/application-local.yml
+
+# 后端本地文件存储（inkstone.storage.root 的 dev 缺省目录，architecture 3.4）
+backend/data/

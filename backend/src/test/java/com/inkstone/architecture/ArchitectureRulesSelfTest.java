@@ -8,7 +8,12 @@ import com.inkstone.architecture.fixture.violation.message.realtime.RealtimeUsin
 import com.inkstone.architecture.fixture.violation.payment.consumer.ConsumerUsingIntegration;
 import com.inkstone.architecture.fixture.violation.scheduler.SchedulerUsingIntegration;
 import com.inkstone.architecture.fixture.violation.shop.dto.NotViewShapedBrief;
+import com.inkstone.architecture.fixture.violation.system.media.MediaUsingSpring;
 import com.inkstone.architecture.fixture.violation.system.service.OperatorNameWriter;
+import com.inkstone.architecture.fixture.violation.system.service.ServiceCallingMediaWorker;
+import com.inkstone.architecture.fixture.violation.system.service.ServiceUsingImageIo;
+import com.inkstone.architecture.fixture.violation.system.service.ServiceUsingMediaInternals;
+import com.inkstone.architecture.fixture.violation.system.service.ServiceUsingMediaLibraries;
 import com.inkstone.architecture.fixture.violation.trade.controller.BigDecimalParamWithoutMoneyInputController;
 import com.inkstone.architecture.fixture.violation.trade.controller.ControllerCallingOtherModule;
 import com.inkstone.architecture.fixture.violation.trade.controller.ControllerUsingOwnMapper;
@@ -21,6 +26,7 @@ import com.inkstone.architecture.fixture.violation.trade.dto.ConstructedOutsideF
 import com.inkstone.architecture.fixture.violation.trade.dto.CreateOrderWithoutMoneyInputRequest;
 import com.inkstone.architecture.fixture.violation.trade.dto.OptionalOutsideViewShaped;
 import com.inkstone.architecture.fixture.violation.trade.dto.RefundWithoutMoneyInputRequest;
+import com.inkstone.architecture.fixture.violation.trade.service.MediaWorkerNameOutsideService;
 import com.inkstone.architecture.fixture.violation.trade.service.ServiceUsingForeignMapper;
 import com.inkstone.architecture.fixture.violation.trade.service.ServiceUsingRabbitTemplate;
 import com.inkstone.architecture.fixture.violation.trade.service.ServiceUsingRedisTemplate;
@@ -63,6 +69,9 @@ class ArchitectureRulesSelfTest {
     private static final String VIEW_FACTORY = "viewShapedBuiltByFactories";
     private static final String VIEW_OPTIONAL = "optionalFieldsOnlyInViewShaped";
     private static final String OPERATOR_NAME = "operatorNameOnlySetByOperationLogService";
+    private static final String MEDIA_LIBRARIES = "mediaLibrariesOnlyInMediaPackage";
+    private static final String MEDIA_STANDALONE = "mediaPackageIsStandalone";
+    private static final String MEDIA_ENTRY = "mediaPackageOnlyReferencedByEntryName";
 
     static Stream<Arguments> violations() {
         return Stream.of(
@@ -86,7 +95,13 @@ class ArchitectureRulesSelfTest {
                 Arguments.of(VIEW_SHAPED, NotViewShapedBrief.class),
                 Arguments.of(VIEW_FACTORY, ConstructedOutsideFactory.class),
                 Arguments.of(VIEW_OPTIONAL, OptionalOutsideViewShaped.class),
-                Arguments.of(OPERATOR_NAME, OperatorNameWriter.class));
+                Arguments.of(OPERATOR_NAME, OperatorNameWriter.class),
+                Arguments.of(MEDIA_LIBRARIES, ServiceUsingImageIo.class),
+                Arguments.of(MEDIA_LIBRARIES, ServiceUsingMediaLibraries.class),
+                Arguments.of(MEDIA_STANDALONE, MediaUsingSpring.class),
+                Arguments.of(MEDIA_ENTRY, ServiceCallingMediaWorker.class),
+                Arguments.of(MEDIA_ENTRY, ServiceUsingMediaInternals.class),
+                Arguments.of(MEDIA_ENTRY, MediaWorkerNameOutsideService.class));
     }
 
     @ParameterizedTest(name = "{1} 只违反 {0}")
@@ -148,6 +163,9 @@ class ArchitectureRulesSelfTest {
         factories.put(VIEW_FACTORY, InkstoneArchitectureRules::viewShapedBuiltByFactories);
         factories.put(VIEW_OPTIONAL, InkstoneArchitectureRules::optionalFieldsOnlyInViewShaped);
         factories.put(OPERATOR_NAME, InkstoneArchitectureRules::operatorNameOnlySetByOperationLogService);
+        factories.put(MEDIA_LIBRARIES, InkstoneArchitectureRules::mediaLibrariesOnlyInMediaPackage);
+        factories.put(MEDIA_STANDALONE, InkstoneArchitectureRules::mediaPackageIsStandalone);
+        factories.put(MEDIA_ENTRY, InkstoneArchitectureRules::mediaPackageOnlyReferencedByEntryName);
         Map<String, ArchRule> rules = new LinkedHashMap<>();
         factories.forEach((name, factory) -> rules.put(name, factory.apply(root)));
         return rules;

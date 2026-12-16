@@ -20,6 +20,9 @@ spring:
     virtual-host: ${INKSTONE_RABBITMQ_VHOST:/inkstone-dev}
 
 inkstone:
+  storage:
+    # 相对 backend/，不入库（architecture.md 3.4）；public/ 由应用在 /files/pub/ 只读输出
+    root: ${INKSTONE_FILE_ROOT:./data/files}
   security:
     # Origin 校验允许清单（architecture.md 6.1）：三个 Vite 开发服务器与后端自身（接口文档页）
     allowed-origins:

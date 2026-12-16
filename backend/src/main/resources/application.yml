@@ -8,6 +8,13 @@ spring:
   threads:
     virtual:
       enabled: true
+  servlet:
+    multipart:
+      # 与网关上限一致（110MB，超过返回 41301）；各用途的大小上限另行校验（26002，api/system.md 4.2）
+      max-file-size: 110MB
+      max-request-size: 110MB
+      # 到绑定参数时才解析请求体：未登录的请求先得到 40101，不落临时文件
+      resolve-lazily: true
   datasource:
     url: ${INKSTONE_DB_URL}
     username: ${INKSTONE_DB_USERNAME}
@@ -75,6 +82,11 @@ inkstone:
       retry-interval: 5s
       # 应用实例数：Redis 不可用时进程内限流门限按它折算（api.md 1.14）
       instance-count: 1
+  storage:
+    # 文件存储适配器（architecture.md 3.4）：local 存本地磁盘，根目录下分 public/（公开）与 private/（只经 API-394 鉴权输出）。
+    # 可另配 url-sign-secret（私有文件地址的签名密钥，不少于 32 字节，不入库）；未配置时每次启动随机生成，多实例部署必须配置
+    provider: local
+    root: ${INKSTONE_FILE_ROOT}
   sms:
     # 短信适配器（architecture.md 3.4）：mock 不发送短信，由接口返回演示验证码。
     # 可另配 code-hash-secret（验证码 HMAC 密钥，不入库）；未配置时每次启动随机生成，多实例部署必须配置

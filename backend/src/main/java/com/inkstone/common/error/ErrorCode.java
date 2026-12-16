@@ -227,6 +227,13 @@ public enum ErrorCode {
     FILE_PURPOSE_UNSUPPORTED(26006, UNPROCESSABLE_CONTENT, "不支持的上传用途"),
     FILE_REFERENCE_INVALID(26007, UNPROCESSABLE_CONTENT, "文件无效或已过期，请重新上传", "file_id"),
     FILE_CORRUPTED(26008, UNPROCESSABLE_CONTENT, "文件已损坏或无法识别，请重新选择"),
+    FILE_IMAGE_TOO_LARGE(
+            26009,
+            UNPROCESSABLE_CONTENT,
+            "图片尺寸过大，请将长边缩小到 {suggested_side_px} 像素以内后重新上传",
+            "suggested_side_px",
+            "width",
+            "height"),
     FILE_NOT_FOUND(26404, HttpStatus.NOT_FOUND, "文件不存在"),
     FILE_UPLOAD_FAILED(26501, HttpStatus.SERVICE_UNAVAILABLE, "上传失败，请重试");
 

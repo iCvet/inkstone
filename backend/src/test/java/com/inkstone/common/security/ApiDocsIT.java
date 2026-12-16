@@ -39,6 +39,9 @@ class ApiDocsIT extends IntegrationTestBase {
                 .isNotNull();
         assertThat((Object) docs.read("$.paths['/api/v1/buyer/account/profile'].patch.requestBody"))
                 .isNotNull();
+        assertThat((Object) docs.read("$.paths['/api/v1/merchant/files'].post.requestBody.content"
+                        + "['multipart/form-data'].schema.properties.file"))
+                .isNotNull();
         assertThat(docs.<List<String>>read("$.paths['/api/v1/common/dicts'].get.parameters[*].name"))
                 .contains("types");
         assertThat(docs.<List<String>>read("$..parameters[?(@.name == 'user')].name"))

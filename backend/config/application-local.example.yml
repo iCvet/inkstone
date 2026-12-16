@@ -14,5 +14,9 @@
 # INKSTONE_RABBITMQ_USERNAME: inkstone
 # INKSTONE_RABBITMQ_PASSWORD: <RabbitMQ 口令>
 
+# 文件存储根目录 inkstone.storage.root（缺省 ./data/files，相对 backend/）：其下 public/ 为公开文件（/files/pub/），
+# private/ 为私有文件（只经 API-394 鉴权下载）
+# INKSTONE_FILE_ROOT: ./data/files
+
 # 阿里云百炼 API Key（AI 导购，T-046 起使用）
 INKSTONE_LLM_API_KEY: <百炼 API Key>

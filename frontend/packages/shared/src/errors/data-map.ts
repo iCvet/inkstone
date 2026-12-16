@@ -80,6 +80,7 @@ export interface ErrorDataMap {
   26005: { max_minutes: number; duration_sec: number }
   /** 按请求顺序第一个不满足条件的文件 */
   26007: { file_id: number }
+  26009: { suggested_side_px: number; width: number; height: number }
   /** 仅 API-397（test profile）；其他 50000 一律 null */
   50000: { failed_step: string }
 }
@@ -131,6 +132,7 @@ export const ERROR_DATA_KEYS = {
   26004: ['min_px', 'width', 'height'],
   26005: ['max_minutes', 'duration_sec'],
   26007: ['file_id'],
+  26009: ['suggested_side_px', 'width', 'height'],
   50000: ['failed_step'],
 } as const satisfies { [C in ErrorDataCode]: readonly (keyof ErrorDataMap[C])[] }
 

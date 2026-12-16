@@ -57,4 +57,15 @@ class ArchitectureArchTest {
     @ArchTest
     static final ArchRule operatorNameOnlySetByOperationLogService =
             InkstoneArchitectureRules.operatorNameOnlySetByOperationLogService(ROOT);
+
+    @ArchTest
+    static final ArchRule mediaLibrariesOnlyInMediaPackage =
+            InkstoneArchitectureRules.mediaLibrariesOnlyInMediaPackage(ROOT);
+
+    @ArchTest
+    static final ArchRule mediaPackageIsStandalone = InkstoneArchitectureRules.mediaPackageIsStandalone(ROOT);
+
+    @ArchTest
+    static final ArchRule mediaPackageOnlyReferencedByEntryName =
+            InkstoneArchitectureRules.mediaPackageOnlyReferencedByEntryName(ROOT);
 }

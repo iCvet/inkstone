@@ -1,0 +1,294 @@
+package com.inkstone.system.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import com.inkstone.common.error.BizException;
+import com.inkstone.common.error.ErrorCode;
+import com.inkstone.support.MediaSamples;
+import com.inkstone.support.Poll;
+import com.inkstone.system.domain.FileType;
+import com.inkstone.system.domain.MediaFiles;
+import com.inkstone.system.domain.MediaInfo;
+import com.inkstone.system.media.MediaWorker;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.LoggerFactory;
+
+/** 上传处理子进程的各种结局（api/system.md 4.4「子进程的结局」表），全部启动真实的子进程。 */
+@Timeout(60)
+class MediaProcessTest {
+
+    private static final Path JAVA = Path.of(System.getProperty("java.home"), "bin", "java");
+    private static final Duration PATIENT = Duration.ofSeconds(30);
+    private static final String SUBJECT = "BUYER 7, purpose=CS_IMAGE, type=PNG, bytes=100";
+
+    private final Logger logger = (Logger) LoggerFactory.getLogger(MediaProcess.class);
+    private final ListAppender<ILoggingEvent> logs = new ListAppender<>();
+
+    @TempDir
+    Path dir;
+
+    private MediaFiles files;
+
+    @BeforeEach
+    void setUp() {
+        files = new MediaFiles(dir);
+        logs.start();
+        logger.addAppender(logs);
+        logger.setLevel(Level.DEBUG);
+    }
+
+    @AfterEach
+    void tearDown() {
+        logger.setLevel(null);
+        logger.detachAppender(logs);
+        assertNoChildProcess();
+    }
+
+    @Test
+    @DisplayName("真实的图片与视频：返回宽高与时长，图片的两张缩略图在工作目录中")
+    void processesRealContent() throws IOException {
+        MediaProcess process = new MediaProcess();
+        assertThat(run(process, FileType.PNG, MediaSamples.png(1000, 500))).isEqualTo(new MediaInfo(1000, 500, null));
+        assertThat(files.largeThumbnail()).isNotEmptyFile();
+        assertThat(files.smallThumbnail()).isNotEmptyFile();
+
+        assertThat(run(process, FileType.MP4, MediaSamples.mp4(640, 360, 61_000)))
+                .isEqualTo(new MediaInfo(640, 360, 61));
+        assertThat(logs.list).isEmpty();
+    }
+
+    @Test
+    @DisplayName("内容不可用 → 26008、尺寸过大 → 26009 并带 data；只记 DEBUG")
+    void rejectsUnusableContent() {
+        MediaProcess process = new MediaProcess();
+        assertError(process, FileType.PNG, MediaSamples.pngHeaderOnly(100, 100), ErrorCode.FILE_CORRUPTED);
+        assertError(process, FileType.MP4, MediaSamples.mp4("isom", "soun", 0, 0, 60_000), ErrorCode.FILE_CORRUPTED);
+        assertThatExceptionOfType(BizException.class)
+                .isThrownBy(() -> run(process, FileType.PNG, MediaSamples.pngHeaderOnly(12_000, 9_000)))
+                .satisfies(e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.FILE_IMAGE_TOO_LARGE);
+                    assertThat(e.getData())
+                            .isEqualTo(Map.of("suggested_side_px", 8200, "width", 12_000, "height", 9_000));
+                });
+        assertThat(logs.list).extracting(ILoggingEvent::getLevel).containsOnly(Level.DEBUG);
+    }
+
+    @Test
+    @DisplayName("真实的解码器被恶意内容长期占住：到时限即强制结束 → 26008，WARN 含账号等信息")
+    void endsStuckDecoder() {
+        MediaProcess process = new MediaProcess(JAVA, MediaWorker.class.getName(), Duration.ofSeconds(3));
+        long start = System.nanoTime();
+        assertError(
+                process, FileType.WEBP, MediaSamples.webpWithRepeatedImage(4000, 4000, 1000), ErrorCode.FILE_CORRUPTED);
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).isBetween(Duration.ofSeconds(3), Duration.ofSeconds(8));
+        assertLogged(Level.WARN, "no result within PT3S, " + SUBJECT);
+    }
+
+    @Test
+    @DisplayName("环境变量已清空（其中有密钥），临时目录为工作目录，堆不超过 512MB")
+    void isolatesProcess() throws IOException {
+        assertThat(runStub("require-isolation", "thumbnails", "result OK 8 8 0 0"))
+                .isEqualTo(new MediaInfo(8, 8, null));
+    }
+
+    @Test
+    @DisplayName("堆溢出（退出码 3）、被系统终止（退出码 137）→ 26008，记 WARN")
+    void resourceLimits() {
+        assertStubError(ErrorCode.FILE_CORRUPTED, "exhaust-heap");
+        assertLogged(Level.WARN, "heap exhausted, " + SUBJECT);
+        assertStubError(ErrorCode.FILE_CORRUPTED, "halt 137");
+        assertLogged(Level.WARN, "container out of memory, " + SUBJECT);
+    }
+
+    @Test
+    @DisplayName("其他退出码 → 26501，ERROR 含退出码与输出的前 20 行；输出不能伪造日志行，再多也不会阻塞子进程")
+    void abnormalExit() {
+        String[] commands = new String[40];
+        for (int i = 0; i < commands.length; i++) {
+            commands[i] = "print line-" + (i + 1) + "\\rforged";
+        }
+        commands[38] = "flood";
+        commands[39] = "halt 5";
+        assertStubError(ErrorCode.FILE_UPLOAD_FAILED, commands);
+
+        String message = assertLogged(Level.ERROR, "exit code 5, " + SUBJECT);
+        assertThat(message).contains("line-1").contains("line-10").doesNotContain("line-21", "\r", "xxx");
+        assertThat(message.lines().skip(1)).hasSize(20).allMatch(line -> line.startsWith("    "));
+    }
+
+    @Test
+    @DisplayName("无法启动、入口类不存在 → 26501，记 ERROR")
+    void startFailure() {
+        Path missing = dir.resolve("no-such-java");
+        assertError(
+                new MediaProcess(missing, WorkerStub.class.getName(), PATIENT),
+                FileType.PNG,
+                MediaSamples.png(10, 10),
+                ErrorCode.FILE_UPLOAD_FAILED);
+        assertLogged(Level.ERROR, "not started: " + SUBJECT);
+
+        assertError(
+                new MediaProcess(JAVA, "no.such.Main", PATIENT),
+                FileType.PNG,
+                MediaSamples.png(10, 10),
+                ErrorCode.FILE_UPLOAD_FAILED);
+        assertLogged(Level.ERROR, "exit code 1, " + SUBJECT);
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "print no result",
+                "thumbnails",
+                "thumbnails\nresult OK 8 8",
+                "thumbnails\nresult OK 8 8 0 0 ",
+                "thumbnails\nresult OK -8 8 0 0",
+                "thumbnails\nresult OK 20001 8 0 0",
+                // 视频的结论
+                "thumbnails\nresult OK 8 8 60 0",
+                "result TOO_LARGE 30000 30000 0 99999",
+                // 没有缩略图；缩略图不是 JPEG
+                "result OK 8 8 0 0",
+                "thumbnails\nbad-thumbnail <html>\nresult OK 8 8 0 0",
+                "thumbnails\nbad-thumbnail \nresult OK 8 8 0 0"
+            })
+    @DisplayName("正常退出但没有结果，或结果的格式、取值、缩略图不可信 → 26501，记 ERROR")
+    void rejectsForgedResult(String commands) {
+        assertStubError(ErrorCode.FILE_UPLOAD_FAILED, commands.split("\n"));
+        assertLogged(Level.ERROR, "no valid result, " + SUBJECT);
+    }
+
+    @Test
+    @DisplayName("结果超长 → 不读入内存，按没有结果处理")
+    void rejectsOversizedResult() {
+        assertStubError(ErrorCode.FILE_UPLOAD_FAILED, "thumbnails", "result OK 8 8 0 0" + " ".repeat(100));
+        assertLogged(Level.ERROR, "no valid result, " + SUBJECT);
+    }
+
+    @Test
+    @DisplayName("请求线程被中断：子进程随即结束 → 26501，中断标志保留")
+    void endsProcessWhenInterrupted() throws Exception {
+        MediaProcess process = stub();
+        Files.write(files.content(), WorkerStub.content("print ready", "hang"));
+        boolean[] isInterrupted = new boolean[1];
+        ErrorCode[] error = new ErrorCode[1];
+        Thread request = Thread.ofVirtual().start(() -> {
+            try {
+                process.run(files, FileType.PNG, SUBJECT);
+            } catch (BizException e) {
+                error[0] = e.getErrorCode();
+                isInterrupted[0] = Thread.currentThread().isInterrupted();
+            }
+        });
+        awaitReady();
+
+        request.interrupt();
+        assertThat(request.join(Duration.ofSeconds(10))).isTrue();
+        assertThat(error[0]).isEqualTo(ErrorCode.FILE_UPLOAD_FAILED);
+        assertThat(isInterrupted[0]).isTrue();
+        assertNoChildProcess();
+    }
+
+    @Test
+    @DisplayName("停止应用：运行中的子进程随即结束 → 26501，此后不再启动新的")
+    void endsProcessOnStop() throws Exception {
+        MediaProcess process = stub();
+        Files.write(files.content(), WorkerStub.content("print ready", "hang"));
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<ErrorCode> request = executor.submit(() -> assertThatExceptionOfType(BizException.class)
+                    .isThrownBy(() -> process.run(files, FileType.PNG, SUBJECT))
+                    .actual()
+                    .getErrorCode());
+            awaitReady();
+            process.stop();
+            assertThat(request.get()).isEqualTo(ErrorCode.FILE_UPLOAD_FAILED);
+        }
+        Files.delete(files.output());
+        assertError(process, FileType.PNG, WorkerStub.content("print ready"), ErrorCode.FILE_UPLOAD_FAILED);
+        assertThat(files.output()).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("启动自检：正常时通过；子进程不可用时应用启动失败，并提示先展开 JAR")
+    void selfCheck() {
+        assertThatCode(() -> new MediaProcess().selfCheck()).doesNotThrowAnyException();
+        assertThatThrownBy(() -> new MediaProcess(JAVA, "no.such.Main", PATIENT).selfCheck())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("-Djarmode=tools");
+    }
+
+    private static MediaProcess stub() {
+        return new MediaProcess(JAVA, WorkerStub.class.getName(), PATIENT);
+    }
+
+    private MediaInfo runStub(String... commands) throws IOException {
+        return run(stub(), FileType.PNG, WorkerStub.content(commands));
+    }
+
+    private void assertStubError(ErrorCode expected, String... commands) {
+        assertError(stub(), FileType.PNG, WorkerStub.content(commands), expected);
+    }
+
+    private MediaInfo run(MediaProcess process, FileType type, byte[] content) throws IOException {
+        Files.write(files.content(), content);
+        return process.run(files, type, SUBJECT);
+    }
+
+    private void assertError(MediaProcess process, FileType type, byte[] content, ErrorCode expected) {
+        assertThatExceptionOfType(BizException.class)
+                .isThrownBy(() -> run(process, type, content))
+                .extracting(BizException::getErrorCode)
+                .isEqualTo(expected);
+        assertNoChildProcess();
+    }
+
+    private void awaitReady() {
+        Poll.until(Duration.ofSeconds(20), "child process output", () -> {
+            try {
+                return Files.exists(files.output()) && Files.size(files.output()) > 0;
+            } catch (IOException e) {
+                return false;
+            }
+        });
+    }
+
+    /** 返回最后一条该级别、包含 {@code text} 的日志。 */
+    private String assertLogged(Level level, String text) {
+        List<String> messages = logs.list.stream()
+                .filter(event -> event.getLevel() == level)
+                .map(ILoggingEvent::getFormattedMessage)
+                .filter(message -> message.contains(text))
+                .toList();
+        assertThat(messages)
+                .as("%s log with '%s' in %s", level, text, logs.list)
+                .isNotEmpty();
+        return messages.getLast();
+    }
+
+    private static void assertNoChildProcess() {
+        assertThat(ProcessHandle.current().children()).isEmpty();
+    }
+}

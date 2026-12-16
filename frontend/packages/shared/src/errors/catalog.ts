@@ -178,6 +178,7 @@ export const ERROR_CODES = {
   FILE_PURPOSE_UNSUPPORTED: 26006,
   FILE_REFERENCE_INVALID: 26007,
   FILE_CORRUPTED: 26008,
+  FILE_IMAGE_TOO_LARGE: 26009,
   FILE_NOT_FOUND: 26404,
   FILE_UPLOAD_FAILED: 26501,
 } as const
@@ -362,6 +363,7 @@ export const ERROR_MESSAGES: Readonly<Record<KnownErrorCode, string>> = {
   26006: '不支持的上传用途',
   26007: '文件无效或已过期，请重新上传',
   26008: '文件已损坏或无法识别，请重新选择',
+  26009: '图片尺寸过大，请将长边缩小到 {suggested_side_px} 像素以内后重新上传',
   26404: '文件不存在',
   26501: '上传失败，请重试',
 }

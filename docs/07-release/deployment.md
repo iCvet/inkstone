@@ -4,10 +4,10 @@
 | 项目 | 内容 |
 |---|---|
 | 适用版本 | v0.1.0（Sprint 1A 内部集成版）起；本文为 T-003 初稿，P7 发布时由运维工程师补全版本相关内容 |
-| 文档版本 | V0.3 |
+| 文档版本 | V0.5 |
 | 状态 | 草稿 |
 | 负责角色 | 运维工程师 |
-| 更新日期 | 2026-12-08 |
+| 更新日期 | 2026-12-16 |
 | 依据 | architecture.md 第 6、7 节与 8.1；tasks.md T-003、T-006；api/system.md 第 7 节第 6 项 |
 
 ## 修订记录
@@ -16,6 +16,8 @@
 | V0.1 | 2026-12-04 | 初稿（T-003）：环境要求、配置项、首次部署、test / demo 切换、升级与回滚、部署验证、Nginx JSON 访问日志与 NFR-002 提取、穿透地址变化处理、GQ-04 真实 IP 验证步骤 | 运维工程师 | — |
 | V0.2 | 2026-12-04 | 按 CR-T-003 第 1 轮修改：网关 413 / 502 / 504 返回统一 JSON（41301 / 50301），补验证项；转发头清理说明；GQ-04 伪造验证改为必做并补「cpolar 不追加或原样转发 XFF」的处置；`INKSTONE_PUBLIC_BASE_URL` 改为必填；局域网暴露期间的 XFF 采信提示 | 运维工程师 | — |
 | V0.3 | 2026-12-08 | T-006 运维小修（architecture.md V1.4 6.3）：Nginx 以 `X-Request-Id: $request_id` 向应用传递请求 ID，JSON 访问日志追加 `request_id` 字段；补充按 `request_id` 关联 Nginx 访问日志、应用日志与响应体的排障方法与验证项 | 运维工程师 | — |
+| V0.4 | 2026-12-16 | 依据「设计澄清（CR-T-010 第 1 轮）」（architecture.md V1.15 7.2、7.5、13.22）：app 堆上限由 1GB 改为 768MB；容器启动前清空 `/tmp` | 运维工程师 | — |
+| V0.5 | 2026-12-16 | 依据「设计澄清（CR-T-010 第 2 轮）」（architecture.md V1.17 ADR-016、7.2、7.5、13.24）：app 主进程堆上限 768MB 改为 512MB，容器仍为 1.5GB，上传处理子进程另有 512MB 堆；app 镜像改为两阶段构建、放入展开后的 JAR（`inkstone.jar` + `lib/`）；新增 `OOMKilled=true` 的判断方法（8.4） | 运维工程师 | — |
 
 ## 1. 部署架构概览
 演示机（Windows 11 + Docker Desktop）上以 Docker Compose 运行一套环境，对外只经 cpolar 隧道暴露 Nginx（architecture.md 7.2）。
@@ -37,7 +39,7 @@ flowchart LR
 | 服务 | 镜像 | 端口 | 内存上限 | 数据 |
 |---|---|---|---|---|
 | nginx | `inkstone-nginx:<版本号>`（基于 `nginx:1.28.3-alpine`，含三端静态包） | 本机 `127.0.0.1:8088` → 80 | 128MB | 只读挂载 files、downloads 卷 |
-| app | `inkstone-app:<版本号>`（基于 `eclipse-temurin:21.0.13.1_2-jre-alpine`，非 root 用户 10001） | 仅容器网络 8080 | 1.5GB（堆 1GB） | files 卷 `/data/files`、app-logs 卷 `/app/logs` |
+| app | `inkstone-app:<版本号>`（基于 `eclipse-temurin:21.0.13.1_2-jre-alpine`，非 root 用户 10001；两阶段构建，镜像内为展开后的 `/app/inkstone.jar` + `/app/lib/`，启动命令不变） | 仅容器网络 8080 | 1.5GB（主进程堆 512MB，上传处理子进程堆 512MB、同一时刻 1 个；启动时清空容器内 `/tmp`） | files 卷 `/data/files`、app-logs 卷 `/app/logs` |
 | mysql | `mysql:8.4.13` | 仅容器网络 3306 | 1GB | mysql-data 卷 |
 | redis | `redis:8.12.0-alpine` | 仅容器网络 6379 | 300MB | 无持久化，`maxmemory 256mb`、`allkeys-lru` |
 | rabbitmq | `rabbitmq:4.4.1-management` | 仅容器网络 5672；管理界面 `127.0.0.1:15672` | 512MB | rabbitmq-data 卷 |
@@ -113,7 +115,7 @@ env 文件由 `deploy/.env.example` 复制得到：`deploy/.env.demo`（演示�
 | `INKSTONE_LOG_DIR` | `/app/logs` | app-logs 卷，按天滚动保留 30 天 |
 | `INKSTONE_FILE_ROOT` | `/data/files` | files 卷挂载点（`public/`、`private/`）；后端文件上传任务落地时读取（当前版本尚未使用） |
 | `TZ` / `-Duser.timezone` | `Asia/Shanghai` | NFR-018 |
-| `JAVA_OPTS` | `-Xms256m -Xmx1g -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError …` | 见 `deploy/app/Dockerfile` |
+| `JAVA_OPTS` | `-Xms256m -Xmx512m -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError …` | 主进程堆上限 512MB；容器上限仍为 1.5GB，其中上传处理子进程（同一时刻 1 个）另有 512MB 堆，不受此项控制（architecture.md 7.2、ADR-016）；见 `deploy/app/Dockerfile`。容器每次启动前执行 `rm -rf /tmp/*` 清空临时文件（`/tmp` 不是卷，7.5） |
 
 局域网性能测量（architecture.md 6.2）：临时把 `INKSTONE_HTTP_BIND` 改为 `0.0.0.0` 后 `up -d nginx`，测量结束**立即**改回 `127.0.0.1` 并再次 `up -d nginx`。Windows 防火墙首次会提示放行。
 > 注意：局域网客户端经 Docker Desktop 转发后，Nginx 看到的对端同样是受信的 Docker 网关，**其自带的 `X-Forwarded-For` 也会被采信**（可冒充任意客户端 IP）。局域网暴露期间不执行限流类、伪造 IP 类安全用例（如 TC-235），也不要在不受信的网络中开启。
@@ -253,6 +255,7 @@ docker compose -p <项目名> exec app grep '<RID>' /app/logs/inkstone.log
 | `dependency failed to start: container ... app ... is unhealthy` | 应用启动失败（数据库口令、迁移失败等） | `docker compose -p <项目名> logs app` 查看；口令与数据卷首次初始化时不一致见 3.1 提示 |
 | demo-assets 退出码非 0 | 种子中有图片文件缺失，或数据库口令错误 | 查看 `logs demo-assets`；补齐 `deploy/demo-assets/public/demo/` 中的文件后重新 `up -d` |
 | 接口返回 503 + `code=50301`（网关生成，`request_id` 为 32 位十六进制） | app 正在重启、不可用或响应超时 | `ps` 查看 app 状态；Nginx 通过 Docker DNS 动态解析 app，app 恢复后自动恢复，无需重启 Nginx |
+| `docker inspect` 显示 app `OOMKilled=true` | 容器内存不足时系统先终止「上传处理子进程」（它把自己的 `oom_score_adj` 设为 1000），Docker 仍会把容器标记为 OOMKilled；这**不一定**表示应用被终止 | 结合容器状态与重启次数判断：`docker inspect -f '{{.State.Status}} {{.RestartCount}} {{.State.OOMKilled}}' <app 容器>`。状态为 `running`、`RestartCount` 未增加、健康检查正常时，只是子进程被结束，该次上传返回处理失败，应用无需处理；`RestartCount` 增加或状态为 `exited` 才是应用被终止，以应用日志中的退出码 137 或 `OutOfMemoryError` 为准（architecture.md 7.2）。若主进程堆持续不足，按 7.2 走设计澄清（容器 2GB、堆 1GB），不要自行调大 `-Xmx` |
 | 穿透地址打不开 | cpolar 服务未运行、隧道未在线或地址已变化 | 见第 9 节与 `deploy/cpolar/README.md` |
 | 健康详情 | `/actuator` 对外 404；需要时在容器内查看：`docker compose -p <项目名> exec app wget -q -O - http://127.0.0.1:8080/actuator/health` | — |
 
