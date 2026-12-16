@@ -4,10 +4,10 @@
 | 项目 | 内容 |
 |---|---|
 | 适用版本 | v0.1.0（Sprint 1A 内部集成版）起；本文为 T-003 初稿，P7 发布时由运维工程师补全版本相关内容 |
-| 文档版本 | V0.3 |
+| 文档版本 | V0.4 |
 | 状态 | 草稿 |
 | 负责角色 | 运维工程师 |
-| 更新日期 | 2026-12-08 |
+| 更新日期 | 2026-12-16 |
 | 依据 | architecture.md 第 6、7 节与 8.1；tasks.md T-003、T-006；api/system.md 第 7 节第 6 项 |
 
 ## 修订记录
@@ -16,6 +16,7 @@
 | V0.1 | 2026-12-04 | 初稿（T-003）：环境要求、配置项、首次部署、test / demo 切换、升级与回滚、部署验证、Nginx JSON 访问日志与 NFR-002 提取、穿透地址变化处理、GQ-04 真实 IP 验证步骤 | 运维工程师 | — |
 | V0.2 | 2026-12-04 | 按 CR-T-003 第 1 轮修改：网关 413 / 502 / 504 返回统一 JSON（41301 / 50301），补验证项；转发头清理说明；GQ-04 伪造验证改为必做并补「cpolar 不追加或原样转发 XFF」的处置；`INKSTONE_PUBLIC_BASE_URL` 改为必填；局域网暴露期间的 XFF 采信提示 | 运维工程师 | — |
 | V0.3 | 2026-12-08 | T-006 运维小修（architecture.md V1.4 6.3）：Nginx 以 `X-Request-Id: $request_id` 向应用传递请求 ID，JSON 访问日志追加 `request_id` 字段；补充按 `request_id` 关联 Nginx 访问日志、应用日志与响应体的排障方法与验证项 | 运维工程师 | — |
+| V0.4 | 2026-12-16 | 依据「设计澄清（CR-T-010 第 1 轮）」（architecture.md V1.15 7.2、7.5、13.22）：app 堆上限由 1GB 改为 768MB；容器启动前清空 `/tmp` | 运维工程师 | — |
 
 ## 1. 部署架构概览
 演示机（Windows 11 + Docker Desktop）上以 Docker Compose 运行一套环境，对外只经 cpolar 隧道暴露 Nginx（architecture.md 7.2）。
@@ -37,7 +38,7 @@ flowchart LR
 | 服务 | 镜像 | 端口 | 内存上限 | 数据 |
 |---|---|---|---|---|
 | nginx | `inkstone-nginx:<版本号>`（基于 `nginx:1.28.3-alpine`，含三端静态包） | 本机 `127.0.0.1:8088` → 80 | 128MB | 只读挂载 files、downloads 卷 |
-| app | `inkstone-app:<版本号>`（基于 `eclipse-temurin:21.0.13.1_2-jre-alpine`，非 root 用户 10001） | 仅容器网络 8080 | 1.5GB（堆 1GB） | files 卷 `/data/files`、app-logs 卷 `/app/logs` |
+| app | `inkstone-app:<版本号>`（基于 `eclipse-temurin:21.0.13.1_2-jre-alpine`，非 root 用户 10001） | 仅容器网络 8080 | 1.5GB（堆 768MB；启动时清空容器内 `/tmp`） | files 卷 `/data/files`、app-logs 卷 `/app/logs` |
 | mysql | `mysql:8.4.13` | 仅容器网络 3306 | 1GB | mysql-data 卷 |
 | redis | `redis:8.12.0-alpine` | 仅容器网络 6379 | 300MB | 无持久化，`maxmemory 256mb`、`allkeys-lru` |
 | rabbitmq | `rabbitmq:4.4.1-management` | 仅容器网络 5672；管理界面 `127.0.0.1:15672` | 512MB | rabbitmq-data 卷 |
@@ -113,7 +114,7 @@ env 文件由 `deploy/.env.example` 复制得到：`deploy/.env.demo`（演示�
 | `INKSTONE_LOG_DIR` | `/app/logs` | app-logs 卷，按天滚动保留 30 天 |
 | `INKSTONE_FILE_ROOT` | `/data/files` | files 卷挂载点（`public/`、`private/`）；后端文件上传任务落地时读取（当前版本尚未使用） |
 | `TZ` / `-Duser.timezone` | `Asia/Shanghai` | NFR-018 |
-| `JAVA_OPTS` | `-Xms256m -Xmx1g -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError …` | 见 `deploy/app/Dockerfile` |
+| `JAVA_OPTS` | `-Xms256m -Xmx768m -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError …` | 堆上限 768MB（architecture.md 7.2）；见 `deploy/app/Dockerfile`。容器每次启动前执行 `rm -rf /tmp/*` 清空临时文件（`/tmp` 不是卷，7.5） |
 
 局域网性能测量（architecture.md 6.2）：临时把 `INKSTONE_HTTP_BIND` 改为 `0.0.0.0` 后 `up -d nginx`，测量结束**立即**改回 `127.0.0.1` 并再次 `up -d nginx`。Windows 防火墙首次会提示放行。
 > 注意：局域网客户端经 Docker Desktop 转发后，Nginx 看到的对端同样是受信的 Docker 网关，**其自带的 `X-Forwarded-For` 也会被采信**（可冒充任意客户端 IP）。局域网暴露期间不执行限流类、伪造 IP 类安全用例（如 TC-235），也不要在不受信的网络中开启。
