@@ -1,17 +1,22 @@
 package com.inkstone.system.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 import com.inkstone.common.audit.OperatorType;
 import com.inkstone.support.MutableClock;
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.time.Clock;
 import java.time.Duration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 /** 私有文件地址的签名（API-394）。 */
 class FileUrlSignerTest {
 
-    private static final String SECRET = "unit-test-secret";
+    private static final String SECRET = "unit-test-secret-of-32-bytes-ok!";
 
     private final MutableClock clock = MutableClock.at("2026-12-16T10:00:00");
     private final FileUrlSigner signer = new FileUrlSigner(SECRET, clock);
@@ -55,6 +60,28 @@ class FileUrlSignerTest {
         Signed random = sign(new FileUrlSigner("", clock));
         assertThat(new FileUrlSigner("", clock).verify(5, OperatorType.BUYER, 7, random.exp(), random.sig()))
                 .isFalse();
+    }
+
+    @Test
+    @DisplayName("密钥已配置但不足 32 字节（按 UTF-8 计）时启动失败，错误信息不含密钥；恰好 32 字节可用")
+    void rejectsShortSecret() {
+        String secret = "0123456789abcdef0123456789abcde";
+        ApplicationContextRunner runner = new ApplicationContextRunner()
+                .withBean(Clock.class, () -> clock)
+                .withUserConfiguration(FileUrlSigner.class);
+        runner.withPropertyValues("inkstone.storage.url-sign-secret=" + secret).run(context -> {
+            assertThat(context).hasFailed();
+            assertThat(context.getStartupFailure())
+                    .hasStackTraceContaining("inkstone.storage.url-sign-secret must be at least 32 bytes");
+            StringWriter trace = new StringWriter();
+            context.getStartupFailure().printStackTrace(new PrintWriter(trace));
+            assertThat(trace.toString()).doesNotContain(secret);
+        });
+        runner.withPropertyValues("inkstone.storage.url-sign-secret=" + secret + "f")
+                .run(context -> assertThat(context).hasNotFailed());
+        // 11 个汉字为 33 字节
+        assertThat(new FileUrlSigner("密".repeat(11), clock)).isNotNull();
+        assertThatIllegalStateException().isThrownBy(() -> new FileUrlSigner("密".repeat(10), clock));
     }
 
     private record Signed(long exp, String sig) {}

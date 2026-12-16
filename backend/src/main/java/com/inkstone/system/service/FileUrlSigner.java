@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
  * 有效。
  *
  * <p>密钥取 {@code inkstone.storage.url-sign-secret}；未配置时每次启动随机生成，重启前签发的地址随之失效（前端刷新所在页面即可重新获取）。
- * 多实例部署必须配置为同一个值。
+ * 多实例部署必须配置为同一个值。已配置但不足 {@value #MIN_KEY_BYTES} 字节时启动失败（architecture.md 6.5）。
  */
 @Component
 class FileUrlSigner {
@@ -28,7 +28,7 @@ class FileUrlSigner {
     static final Duration VALIDITY = Duration.ofHours(2);
 
     private static final String ALGORITHM = "HmacSHA256";
-    private static final int RANDOM_KEY_BYTES = 32;
+    private static final int MIN_KEY_BYTES = 32;
 
     private static final Logger log = LoggerFactory.getLogger(FileUrlSigner.class);
 
@@ -39,10 +39,14 @@ class FileUrlSigner {
         byte[] keyBytes;
         if (secret.isBlank()) {
             log.info("inkstone.storage.url-sign-secret not configured, using a random key for this process");
-            keyBytes = new byte[RANDOM_KEY_BYTES];
+            keyBytes = new byte[MIN_KEY_BYTES];
             new SecureRandom().nextBytes(keyBytes);
         } else {
             keyBytes = secret.getBytes(StandardCharsets.UTF_8);
+            if (keyBytes.length < MIN_KEY_BYTES) {
+                throw new IllegalStateException(
+                        "inkstone.storage.url-sign-secret must be at least " + MIN_KEY_BYTES + " bytes in UTF-8");
+            }
         }
         this.key = new SecretKeySpec(keyBytes, ALGORITHM);
         this.clock = clock;

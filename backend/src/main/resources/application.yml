@@ -84,7 +84,7 @@ inkstone:
       instance-count: 1
   storage:
     # 文件存储适配器（architecture.md 3.4）：local 存本地磁盘，根目录下分 public/（公开）与 private/（只经 API-394 鉴权输出）。
-    # 可另配 url-sign-secret（私有文件地址的签名密钥，不入库）；未配置时每次启动随机生成，多实例部署必须配置
+    # 可另配 url-sign-secret（私有文件地址的签名密钥，不少于 32 字节，不入库）；未配置时每次启动随机生成，多实例部署必须配置
     provider: local
     root: ${INKSTONE_FILE_ROOT}
   sms:
