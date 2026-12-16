@@ -8,6 +8,8 @@ import java.security.SecureRandom;
 import java.util.HexFormat;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -24,11 +26,20 @@ class SmsCodeHasher {
     private static final String ALGORITHM = "HmacSHA256";
     private static final int RANDOM_KEY_BYTES = 32;
 
+    private static final Logger log = LoggerFactory.getLogger(SmsCodeHasher.class);
+
     private final SecretKeySpec key;
 
     SmsCodeHasher(@Value("${inkstone.sms.code-hash-secret:}") String secret) {
-        this.key =
-                new SecretKeySpec(secret.isBlank() ? randomKey() : secret.getBytes(StandardCharsets.UTF_8), ALGORITHM);
+        byte[] keyBytes;
+        if (secret.isBlank()) {
+            // 多实例漏配时的现象只是「验证码时对时错」，留一条日志便于定位
+            log.info("inkstone.sms.code-hash-secret not configured, using a random key for this process");
+            keyBytes = randomKey();
+        } else {
+            keyBytes = secret.getBytes(StandardCharsets.UTF_8);
+        }
+        this.key = new SecretKeySpec(keyBytes, ALGORITHM);
     }
 
     /** 小写十六进制，64 位。 */
