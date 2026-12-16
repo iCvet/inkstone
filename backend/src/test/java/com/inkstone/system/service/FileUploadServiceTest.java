@@ -17,6 +17,8 @@ import static org.mockito.Mockito.when;
 import com.inkstone.common.audit.OperatorType;
 import com.inkstone.common.error.BizException;
 import com.inkstone.common.error.ErrorCode;
+import com.inkstone.common.redis.LocalRateLimiter;
+import com.inkstone.common.redis.RedisKeys;
 import com.inkstone.common.security.CurrentUser;
 import com.inkstone.integration.ExternalServiceException;
 import com.inkstone.integration.storage.StoragePort;
@@ -37,6 +39,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.mock.web.MockMultipartFile;
@@ -56,6 +59,9 @@ class FileUploadServiceTest {
             storage,
             mapper,
             new FileRefService(mapper, storage, new FileUrlSigner("", clock)),
+            // Redis 不可用时的降级实现
+            new LocalRateLimiter(1),
+            new RedisKeys("test"),
             clock);
 
     private Set<Path> tempFilesBefore;
@@ -125,6 +131,28 @@ class FileUploadServiceTest {
         assertThat(tooLarge.getData()).isEqualTo(Map.of("max_size", "10MB", "max_mb", 10, "kind_name", "图片"));
     }
 
+    @ParameterizedTest
+    @CsvSource({"BUYER,CS_IMAGE,20", "MERCHANT,REFERENCE_IMAGE,60", "OPS,KNOWLEDGE_IMAGE,60"})
+    @DisplayName("api.md 1.14 每账号每分钟上传次数：失败的也计，超过 → 42901，先于大小校验；用途不符的不计；换账号、换端不受影响")
+    void limitsUploadsPerAccount(OperatorType client, String purpose, int limit) {
+        CurrentUser user = new CurrentUser(client, 7, "digest");
+        byte[] unsupported = new byte[0];
+        byte[] oversized = new byte[10 * 1024 * 1024 + 1];
+        assertThat(uploadError(user, "NO_SUCH_PURPOSE", unsupported)).isEqualTo(ErrorCode.FILE_PURPOSE_UNSUPPORTED);
+        for (int i = 0; i < limit; i++) {
+            assertThat(uploadError(user, purpose, unsupported)).isEqualTo(ErrorCode.FILE_FORMAT_UNSUPPORTED);
+        }
+        assertThat(uploadError(user, purpose, oversized)).isEqualTo(ErrorCode.TOO_MANY_REQUESTS);
+        assertThat(uploadError(user, "NO_SUCH_PURPOSE", unsupported)).isEqualTo(ErrorCode.FILE_PURPOSE_UNSUPPORTED);
+
+        assertThat(uploadError(new CurrentUser(client, 8, "digest"), purpose, unsupported))
+                .isEqualTo(ErrorCode.FILE_FORMAT_UNSUPPORTED);
+        OperatorType otherClient = client == OperatorType.MERCHANT ? OperatorType.OPS : OperatorType.MERCHANT;
+        String otherPurpose = client == OperatorType.MERCHANT ? "KNOWLEDGE_IMAGE" : "REFERENCE_IMAGE";
+        assertThat(uploadError(new CurrentUser(otherClient, 7, "digest"), otherPurpose, unsupported))
+                .isEqualTo(ErrorCode.FILE_FORMAT_UNSUPPORTED);
+    }
+
     /** 记录存储中现有的键；以 {@code failingSuffix} 结尾的键写入失败。 */
     private List<String> fakeStorage(String failingSuffix) {
         List<String> stored = new ArrayList<>();
@@ -141,6 +169,13 @@ class FileUploadServiceTest {
                 .when(storage)
                 .delete(anyString());
         return stored;
+    }
+
+    private ErrorCode uploadError(CurrentUser user, String purpose, byte[] content) {
+        return assertThatExceptionOfType(BizException.class)
+                .isThrownBy(() -> service.upload(user, purpose, file(content)))
+                .actual()
+                .getErrorCode();
     }
 
     private BizException uploadError(String purpose, byte[] content) {

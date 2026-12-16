@@ -1,8 +1,11 @@
 package com.inkstone.system.service;
 
+import com.inkstone.common.audit.OperatorType;
 import com.inkstone.common.dict.DictEnums;
 import com.inkstone.common.error.BizException;
 import com.inkstone.common.error.ErrorCode;
+import com.inkstone.common.redis.RateLimiter;
+import com.inkstone.common.redis.RedisKeys;
 import com.inkstone.common.security.CurrentUser;
 import com.inkstone.integration.ExternalServiceException;
 import com.inkstone.integration.storage.StoragePort;
@@ -25,11 +28,13 @@ import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -37,7 +42,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * API-393 上传文件。校验顺序：用途白名单 → 大小 → 魔数识别格式 → 像素上限 → 解码读取宽高 / 时长 → 尺寸 / 时长 → 写存储 → 插入 {@code sys_file}。
+ * API-393 上传文件。校验顺序：用途白名单 → 账号限流 → 大小 → 魔数识别格式 → 像素上限 → 解码读取宽高 / 时长 → 尺寸 / 时长 → 写存储 → 插入
+ * {@code sys_file}。
  *
  * <p>格式只取自文件内容，存储名由服务端随机生成；请求中的文件名与 {@code Content-Type} 一律不使用、不保存。任何一步失败都不留下文件。
  */
@@ -47,11 +53,19 @@ public class FileUploadService {
     private static final Logger log = LoggerFactory.getLogger(FileUploadService.class);
     private static final DateTimeFormatter MONTH_DIR = DateTimeFormatter.ofPattern("yyyy/MM/");
 
+    /** 每账号每分钟上传次数（api.md 1.14）：限制单个账号占用解码名额与磁盘的速度。 */
+    private static final int BUYER_UPLOADS_PER_MINUTE = 20;
+
+    private static final int MERCHANT_OPS_UPLOADS_PER_MINUTE = 60;
+    private static final Duration RATE_WINDOW = Duration.ofMinutes(1);
+
     private final ImageProcessor imageProcessor;
     private final Mp4Inspector mp4Inspector;
     private final StoragePort storage;
     private final StoredFileMapper mapper;
     private final FileRefService fileRefService;
+    private final RateLimiter rateLimiter;
+    private final RedisKeys redisKeys;
     private final Clock clock;
 
     FileUploadService(
@@ -60,12 +74,16 @@ public class FileUploadService {
             StoragePort storage,
             StoredFileMapper mapper,
             FileRefService fileRefService,
+            RateLimiter rateLimiter,
+            RedisKeys redisKeys,
             Clock clock) {
         this.imageProcessor = imageProcessor;
         this.mp4Inspector = mp4Inspector;
         this.storage = storage;
         this.mapper = mapper;
         this.fileRefService = fileRefService;
+        this.rateLimiter = rateLimiter;
+        this.redisKeys = redisKeys;
         this.clock = clock;
     }
 
@@ -73,6 +91,7 @@ public class FileUploadService {
         FilePurpose purpose = DictEnums.find(FilePurpose.class, purposeCode)
                 .filter(p -> FileUploadRule.of(p).clients().contains(user.accountType()))
                 .orElseThrow(() -> BizException.of(ErrorCode.FILE_PURPOSE_UNSUPPORTED));
+        checkRate(user);
         FileUploadRule rule = FileUploadRule.of(purpose);
         checkSize(upload.getSize(), rule);
 
@@ -99,6 +118,18 @@ public class FileUploadService {
             throw BizException.of(ErrorCode.FILE_UPLOAD_FAILED);
         } finally {
             deleteTemp(temp);
+        }
+    }
+
+    /** 通过后无论上传成败都计 1 次。 */
+    private void checkRate(CurrentUser user) {
+        int limit =
+                user.accountType() == OperatorType.BUYER ? BUYER_UPLOADS_PER_MINUTE : MERCHANT_OPS_UPLOADS_PER_MINUTE;
+        String client = user.accountType().name().toLowerCase(Locale.ROOT);
+        String key = redisKeys.key("rl", "upload", client, String.valueOf(user.accountId()));
+        if (!rateLimiter.tryAcquire(key, limit, RATE_WINDOW)) {
+            log.warn("file upload rate limit exceeded: {} {}, limit={}/min", client, user.accountId(), limit);
+            throw BizException.of(ErrorCode.TOO_MANY_REQUESTS);
         }
     }
 

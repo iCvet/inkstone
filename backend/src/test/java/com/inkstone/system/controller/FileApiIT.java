@@ -18,6 +18,7 @@ import com.inkstone.account.service.SessionService;
 import com.inkstone.common.audit.OperatorType;
 import com.inkstone.common.error.BizException;
 import com.inkstone.common.error.ErrorCode;
+import com.inkstone.common.redis.RedisKeys;
 import com.inkstone.common.security.CurrentUser;
 import com.inkstone.support.IntegrationTestBase;
 import com.inkstone.support.MediaSamples;
@@ -48,6 +49,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.convention.TestBean;
@@ -104,9 +106,17 @@ class FileApiIT extends IntegrationTestBase {
     @Autowired
     private JsonMapper jsonMapper;
 
+    @Autowired
+    private StringRedisTemplate redis;
+
+    @Autowired
+    private RedisKeys redisKeys;
+
     @BeforeEach
     void setUp() {
         CLOCK.setTo(NOW);
+        // 上传按账号限流，窗口按真实时间计算：各用例不共用计数
+        redis.delete(redis.keys(redisKeys.pattern("rl", "upload")));
     }
 
     /** 数据库为全部集成测试共用：只删除本类账号产生的记录。 */
@@ -240,6 +250,18 @@ class FileApiIT extends IntegrationTestBase {
         assertError(upload(MERCHANT, "PRODUCT_IMAGE", MediaSamples.pngHeaderOnly(12_000, 9_000)), 422, 26009)
                 .andExpect(jsonPath("$.message").value("图片尺寸过大，请将长边缩小到 8200 像素以内后重新上传"))
                 .andExpect(jsonPath("$.data.suggested_side_px").value(8200));
+    }
+
+    @Test
+    @DisplayName("api.md 1.14 买家一分钟内第 21 次上传 → 429 + 42901，其他账号不受影响；计数在 Redis 中，键带端与账号")
+    void limitsUploadsPerAccount() throws Exception {
+        for (int i = 0; i < 20; i++) {
+            assertError(upload(BUYER, "CS_IMAGE", new byte[0]), 422, 26001);
+        }
+        assertError(upload(BUYER, "CS_IMAGE", MediaSamples.png(10, 10)), 429, 42901);
+        upload(OTHER_BUYER, "CS_IMAGE", MediaSamples.png(10, 10)).andExpect(status().isOk());
+        assertThat(redis.keys("ink:test:rl:upload:*"))
+                .containsExactlyInAnyOrder("ink:test:rl:upload:buyer:910001", "ink:test:rl:upload:buyer:910002");
     }
 
     @Test
