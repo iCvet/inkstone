@@ -25,6 +25,7 @@
         <!-- BOM 之外的依赖版本（coding-standards 第 10 节） -->
         <mybatis-plus.version>3.5.18.1</mybatis-plus.version>
         <springdoc.version>3.1.1</springdoc.version>
+        <thumbnailator.version>0.4.21</thumbnailator.version>
         <twelvemonkeys-imageio.version>3.12.0</twelvemonkeys-imageio.version>
         <isoparser.version>1.9.56</isoparser.version>
         <archunit.version>1.4.2</archunit.version>
@@ -92,7 +93,12 @@
             <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
             <version>${springdoc.version}</version>
         </dependency>
-        <!-- 上传校验：读取 webp 图片、mp4 时长（architecture 2.1） -->
+        <!-- 上传处理：缩略图、读取 webp 图片、读取 mp4 时长（architecture 2.1） -->
+        <dependency>
+            <groupId>net.coobird</groupId>
+            <artifactId>thumbnailator</artifactId>
+            <version>${thumbnailator.version}</version>
+        </dependency>
         <dependency>
             <groupId>com.twelvemonkeys.imageio</groupId>
             <artifactId>imageio-webp</artifactId>

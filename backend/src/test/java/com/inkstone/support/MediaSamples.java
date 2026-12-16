@@ -3,6 +3,8 @@ package com.inkstone.support;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
+import java.awt.image.DataBuffer;
+import java.awt.image.Raster;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -11,7 +13,10 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.zip.CRC32;
+import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageWriter;
+import javax.imageio.stream.ImageOutputStream;
 
 /** 上传测试用的图片与视频，全部由代码生成。 */
 public final class MediaSamples {
@@ -24,6 +29,56 @@ public final class MediaSamples {
 
     public static byte[] png(int width, int height) {
         return encode(width, height, "png");
+    }
+
+    public static byte[] encode(BufferedImage image, String format) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try {
+            ImageIO.write(image, format, out);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return out.toByteArray();
+    }
+
+    /** 四通道 JPEG。 */
+    public static byte[] cmykJpeg(int width, int height) {
+        ImageWriter writer = ImageIO.getImageWritersByFormatName("jpeg").next();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (ImageOutputStream output = ImageIO.createImageOutputStream(out)) {
+            writer.setOutput(output);
+            writer.write(new IIOImage(
+                    Raster.createInterleavedRaster(DataBuffer.TYPE_BYTE, width, height, 4, null), null, null));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        } finally {
+            writer.dispose();
+        }
+        return out.toByteArray();
+    }
+
+    /** 在 JPEG 文件头之后插入只含方向标记的 EXIF 段；{@code orientation} 可以是非法值。 */
+    public static byte[] withExifOrientation(byte[] jpeg, int orientation, ByteOrder order) {
+        ByteBuffer tiff = ByteBuffer.allocate(26).order(order);
+        tiff.put(ascii(order == ByteOrder.LITTLE_ENDIAN ? "II" : "MM"))
+                .putShort((short) 42)
+                .putInt(8)
+                .putShort((short) 1)
+                .putShort((short) 0x0112)
+                .putShort((short) 3)
+                .putInt(1)
+                .putShort((short) orientation);
+        return withApp1(jpeg, concat(ascii("Exif\0\0"), tiff.array()));
+    }
+
+    /** 在 JPEG 文件头之后插入一个 APP1 段。 */
+    public static byte[] withApp1(byte[] jpeg, byte[] payload) {
+        return concat(
+                Arrays.copyOf(jpeg, 2),
+                new byte[] {(byte) 0xFF, (byte) 0xE1},
+                ByteBuffer.allocate(2).putShort((short) (payload.length + 2)).array(),
+                payload,
+                Arrays.copyOfRange(jpeg, 2, jpeg.length));
     }
 
     /** 只有文件头的 PNG：声明任意尺寸，没有像素数据。 */
@@ -140,12 +195,6 @@ public final class MediaSamples {
         graphics.setColor(Color.ORANGE);
         graphics.fillOval(0, 0, width, height);
         graphics.dispose();
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        try {
-            ImageIO.write(image, format, out);
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-        return out.toByteArray();
+        return encode(image, format);
     }
 }

@@ -14,20 +14,24 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.HexFormat;
+import java.util.Map;
 import java.util.Random;
 import java.util.stream.Stream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /** 图片与视频内容的读取（API-393「解码读取宽高 / 时长」，26008）。 */
 class MediaInspectorTest {
 
-    private final ImageInspector images = new ImageInspector();
+    private final ImageProcessor images = new ImageProcessor();
     private final Mp4Inspector videos = new Mp4Inspector();
 
     @TempDir
@@ -50,7 +54,7 @@ class MediaInspectorTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("samples")
-    @DisplayName("内容截断或被改写：要么读出结果，要么 26008，不抛出其他异常")
+    @DisplayName("内容截断或被改写：要么读出结果，要么 26008 / 26009，不抛出其他异常")
     void corruptedContentNeverEscapes(FileType type, byte[] content) throws IOException {
         Random random = new Random(20261216);
         for (int i = 0; i < 400; i++) {
@@ -61,7 +65,7 @@ class MediaInspectorTest {
             try {
                 inspect(type, broken);
             } catch (BizException e) {
-                assertThat(e.getErrorCode()).isEqualTo(ErrorCode.FILE_CORRUPTED);
+                assertThat(e.getErrorCode()).isIn(ErrorCode.FILE_CORRUPTED, ErrorCode.FILE_IMAGE_TOO_LARGE);
             }
         }
     }
@@ -73,14 +77,33 @@ class MediaInspectorTest {
         assertCorrupted(() -> inspect(type, Arrays.copyOf(content, FileType.HEAD_LENGTH)));
     }
 
+    @ParameterizedTest(name = "{0} {2}x{3}")
+    @MethodSource("oversizedImages")
+    @DisplayName("解压炸弹：声明的像素数或边长超限，解码之前即 26009，并给出可用的长边")
+    void rejectsOversizedImages(FileType type, byte[] content, int width, int height, int suggestedSide) {
+        assertThatExceptionOfType(BizException.class)
+                .isThrownBy(() -> inspect(type, content))
+                .satisfies(e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.FILE_IMAGE_TOO_LARGE);
+                    assertThat(e.getData())
+                            .isEqualTo(Map.of("suggested_side_px", suggestedSide, "width", width, "height", height));
+                });
+    }
+
+    static Stream<Arguments> oversizedImages() {
+        return Stream.of(
+                Arguments.of(FileType.PNG, MediaSamples.pngHeaderOnly(60_000, 60_000), 60_000, 60_000, 7000),
+                Arguments.of(FileType.PNG, MediaSamples.pngHeaderOnly(20_001, 1), 20_001, 1, 7000),
+                Arguments.of(FileType.PNG, MediaSamples.pngHeaderOnly(8_500, 6_001), 8_500, 6_001, 7000),
+                // 几十字节的 webp，内容合法，解开为 2.6 亿像素
+                Arguments.of(FileType.WEBP, MediaSamples.webp(16_384, 16_384), 16_384, 16_384, 4000),
+                Arguments.of(FileType.WEBP, MediaSamples.webp(16_000, 1_001), 16_000, 1_001, 4000));
+    }
+
     @Test
-    @DisplayName("解压炸弹：声明的像素数或边长超限，在解码之前拒绝")
-    void rejectsDecompressionBombs() {
-        assertCorrupted(() -> inspect(FileType.PNG, MediaSamples.pngHeaderOnly(60_000, 60_000)));
-        assertCorrupted(() -> inspect(FileType.PNG, MediaSamples.pngHeaderOnly(ImageInspector.MAX_SIDE + 1, 1)));
-        // 几十字节的 webp，内容合法，解开为 2.6 亿像素
-        assertCorrupted(() -> inspect(FileType.WEBP, MediaSamples.webp(16_384, 16_384)));
-        assertCorrupted(() -> inspect(FileType.WEBP, MediaSamples.webp(16_000, 1_001)));
+    @DisplayName("四通道（CMYK）JPEG → 26008")
+    void rejectsCmykJpeg() {
+        assertCorrupted(() -> inspect(FileType.JPEG, MediaSamples.cmykJpeg(64, 64)));
     }
 
     @Test
@@ -90,15 +113,25 @@ class MediaInspectorTest {
     }
 
     @Test
+    @Timeout(5)
+    @DisplayName("webp 数据提前结束 → 立即 26008（解码器自身会对余下的每个像素重试读取，36 字节占用解码名额数十秒）")
+    void rejectsStarvedWebpQuickly() {
+        // 声明 8824 × 79，数据只有 16 字节
+        byte[] content =
+                HexFormat.of().parseHex("524946461c000000574542505650384c100097002f77a2130088888f0000000000000000");
+        assertCorrupted(() -> inspect(FileType.WEBP, content));
+    }
+
+    @Test
     @DisplayName("动图 webp → 26008")
     void rejectsAnimatedWebp() {
         assertCorrupted(() -> inspect(FileType.WEBP, MediaSamples.animatedWebp()));
     }
 
     @Test
-    @DisplayName("大图按取样解码：4800 万像素照片可以通过")
+    @DisplayName("大图按取样解码：手机 5000 万像素照片（8192 × 6144）可以通过")
     void acceptsLargePhoto() throws IOException {
-        assertThat(inspect(FileType.JPEG, MediaSamples.jpeg(8064, 6048))).isEqualTo(new MediaInfo(8064, 6048, null));
+        assertThat(inspect(FileType.JPEG, MediaSamples.jpeg(8192, 6144))).isEqualTo(new MediaInfo(8192, 6144, null));
     }
 
     @Test
@@ -118,6 +151,27 @@ class MediaInspectorTest {
         ByteBuffer.wrap(content).putInt(indexOf(content, "mvhd") + 4 + 16, 1_000);
 
         assertThat(inspect(FileType.MP4, content).durationSec()).isEqualTo(200);
+    }
+
+    @ParameterizedTest(name = "{0} {1} {2} {3} → {4}x{5}")
+    @CsvSource({"1,0,0,1,640,360", "0,1,-1,0,360,640", "-1,0,0,-1,640,360", "0,-1,1,0,360,640"})
+    @DisplayName("视频宽高取显示方向：90° / 270° 旋转时互换，矩阵带平移量也能识别")
+    void appliesVideoRotation(int a, int b, int c, int d, int width, int height) throws IOException {
+        byte[] content = MediaSamples.mp4(640, 360, 10_000);
+        // tkhd：盒类型 4 + 矩阵之前的 40 字节；矩阵依次为 a b u c d v x y w，16.16 定点
+        ByteBuffer.wrap(content)
+                .position(indexOf(content, "tkhd") + 4 + 40)
+                .putInt(a << 16)
+                .putInt(b << 16)
+                .putInt(0)
+                .putInt(c << 16)
+                .putInt(d << 16)
+                .putInt(0)
+                .putInt(360 << 16)
+                .putInt(0)
+                .putInt(1 << 30);
+
+        assertThat(inspect(FileType.MP4, content)).isEqualTo(new MediaInfo(width, height, 10));
     }
 
     @Test
@@ -155,7 +209,9 @@ class MediaInspectorTest {
 
     private MediaInfo inspect(FileType type, byte[] content) throws IOException {
         Path file = Files.write(dir.resolve("sample"), content);
-        return type == FileType.MP4 ? videos.inspect(file) : images.inspect(file, type);
+        return type == FileType.MP4
+                ? videos.inspect(file)
+                : images.process(file, type).media();
     }
 
     private static void assertCorrupted(ThrowingCallable call) {

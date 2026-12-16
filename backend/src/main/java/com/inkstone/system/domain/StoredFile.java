@@ -42,7 +42,7 @@ public class StoredFile {
         if (thumbKey == null) {
             return null;
         }
-        return thumbKey + (variant == FileVariant.THUMB_800 ? "_800.webp" : "_400.webp");
+        return thumbKey + (variant == FileVariant.THUMB_800 ? "_800.jpg" : "_400.jpg");
     }
 
     public Long getId() {

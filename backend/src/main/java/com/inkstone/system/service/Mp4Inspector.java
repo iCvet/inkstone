@@ -20,6 +20,7 @@ import org.mp4parser.boxes.iso14496.part12.MovieBox;
 import org.mp4parser.boxes.iso14496.part12.MovieHeaderBox;
 import org.mp4parser.boxes.iso14496.part12.TrackBox;
 import org.mp4parser.boxes.iso14496.part12.TrackHeaderBox;
+import org.mp4parser.support.Matrix;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -68,7 +69,21 @@ class Mp4Inspector {
         if (width <= 0 || height <= 0) {
             throw new IOException("invalid video size " + width + "x" + height);
         }
-        return new MediaInfo(width, height, (int) Math.min(seconds, Integer.MAX_VALUE));
+        int durationSec = (int) Math.min(seconds, Integer.MAX_VALUE);
+        return isTransposed(videoTrack.getMatrix())
+                ? new MediaInfo(height, width, durationSec)
+                : new MediaInfo(width, height, durationSec);
+    }
+
+    /**
+     * 手机竖拍的视频按横向存储，另以旋转矩阵注明显示方向；90° / 270° 时 a、d 为 0，b、c 不为 0。不与 {@link Matrix} 的旋转常量比较：实际文件
+     * 的矩阵还带平移量。
+     */
+    private static boolean isTransposed(Matrix matrix) {
+        // 文件中的顺序：a b u c d v x y w，各 4 字节
+        ByteBuffer values = ByteBuffer.allocate(36);
+        matrix.getContent(values);
+        return values.getInt(0) == 0 && values.getInt(16) == 0 && values.getInt(4) != 0 && values.getInt(12) != 0;
     }
 
     /** 秒数，不足 1 秒进位：3 分钟零 0.1 秒即超过 3 分钟。 */

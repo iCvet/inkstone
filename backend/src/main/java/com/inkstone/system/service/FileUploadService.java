@@ -9,11 +9,14 @@ import com.inkstone.integration.storage.StoragePort;
 import com.inkstone.system.domain.FilePurpose;
 import com.inkstone.system.domain.FileType;
 import com.inkstone.system.domain.FileUploadRule;
+import com.inkstone.system.domain.FileVariant;
 import com.inkstone.system.domain.FileVisibility;
 import com.inkstone.system.domain.MediaInfo;
 import com.inkstone.system.domain.StoredFile;
 import com.inkstone.system.dto.FileRef;
 import com.inkstone.system.mapper.StoredFileMapper;
+import com.inkstone.system.service.ImageProcessor.ProcessedImage;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -24,6 +27,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
@@ -33,7 +37,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * API-393 上传文件。校验顺序：用途白名单 → 大小 → 魔数识别格式 → 解码读取宽高 / 时长 → 尺寸 / 时长 → 写存储 → 插入 {@code sys_file}。
+ * API-393 上传文件。校验顺序：用途白名单 → 大小 → 魔数识别格式 → 像素上限 → 解码读取宽高 / 时长 → 尺寸 / 时长 → 写存储 → 插入 {@code sys_file}。
  *
  * <p>格式只取自文件内容，存储名由服务端随机生成；请求中的文件名与 {@code Content-Type} 一律不使用、不保存。任何一步失败都不留下文件。
  */
@@ -43,7 +47,7 @@ public class FileUploadService {
     private static final Logger log = LoggerFactory.getLogger(FileUploadService.class);
     private static final DateTimeFormatter MONTH_DIR = DateTimeFormatter.ofPattern("yyyy/MM/");
 
-    private final ImageInspector imageInspector;
+    private final ImageProcessor imageProcessor;
     private final Mp4Inspector mp4Inspector;
     private final StoragePort storage;
     private final StoredFileMapper mapper;
@@ -51,13 +55,13 @@ public class FileUploadService {
     private final Clock clock;
 
     FileUploadService(
-            ImageInspector imageInspector,
+            ImageProcessor imageProcessor,
             Mp4Inspector mp4Inspector,
             StoragePort storage,
             StoredFileMapper mapper,
             FileRefService fileRefService,
             Clock clock) {
-        this.imageInspector = imageInspector;
+        this.imageProcessor = imageProcessor;
         this.mp4Inspector = mp4Inspector;
         this.storage = storage;
         this.mapper = mapper;
@@ -77,9 +81,12 @@ public class FileUploadService {
             FileType type = detectType(upload, rule);
             temp = Files.createTempFile("inkstone-upload-", ".tmp");
             upload.transferTo(temp);
-            MediaInfo media = type == FileType.MP4 ? mp4Inspector.inspect(temp) : imageInspector.inspect(temp, type);
+            // 视频没有缩略图
+            ProcessedImage image = type == FileType.MP4 ? null : imageProcessor.process(temp, type);
+            MediaInfo media = image == null ? mp4Inspector.inspect(temp) : image.media();
             checkMedia(media, rule);
-            StoredFile file = store(user, purpose, rule.visibility(), type, media, temp);
+            StoredFile file = newFile(user, purpose, rule.visibility(), type, media);
+            save(file, temp, image);
             log.info(
                     "file uploaded: id={}, purpose={}, type={}, bytes={}",
                     file.getId(),
@@ -134,50 +141,55 @@ public class FileUploadService {
         }
     }
 
-    private StoredFile store(
-            CurrentUser user,
-            FilePurpose purpose,
-            FileVisibility visibility,
-            FileType type,
-            MediaInfo media,
-            Path content)
-            throws IOException {
+    private StoredFile newFile(
+            CurrentUser user, FilePurpose purpose, FileVisibility visibility, FileType type, MediaInfo media) {
         LocalDateTime now = LocalDateTime.now(clock);
-        String key = (visibility == FileVisibility.PUBLIC ? StoragePort.PUBLIC_PREFIX : StoragePort.PRIVATE_PREFIX)
+        String baseKey = (visibility == FileVisibility.PUBLIC ? StoragePort.PUBLIC_PREFIX : StoragePort.PRIVATE_PREFIX)
                 + now.format(MONTH_DIR)
-                + UUID.randomUUID().toString().replace("-", "")
-                + "."
-                + type.extension();
-        long size = Files.size(content);
-        MessageDigest sha256 = sha256();
-        try (InputStream in = new DigestInputStream(Files.newInputStream(content), sha256)) {
-            storage.put(key, in);
-        }
-
+                + UUID.randomUUID().toString().replace("-", "");
         StoredFile file = new StoredFile();
-        file.setStorageKey(key);
+        file.setStorageKey(baseKey + "." + type.extension());
+        file.setThumbKey(type == FileType.MP4 ? null : baseKey);
         file.setVisibility(visibility);
         file.setPurpose(purpose);
         file.setMimeType(type);
-        file.setSizeBytes(size);
         file.setWidth(media.width());
         file.setHeight(media.height());
         file.setDurationSec(media.durationSec());
-        file.setSha256(HexFormat.of().formatHex(sha256.digest()));
         file.setUploaderType(user.accountType());
         file.setUploaderId(user.accountId());
         file.setCreatedAt(now);
         file.setUpdatedAt(now);
-        try {
-            mapper.insert(file);
-        } catch (RuntimeException e) {
-            deleteStored(key, e);
-            throw e;
-        }
         return file;
     }
 
-    private void deleteStored(String key, RuntimeException cause) {
+    /** 写入原图与缩略图并插入记录；任何一步失败都删除已写入的全部文件。 */
+    private void save(StoredFile file, Path content, ProcessedImage image) throws IOException {
+        List<String> writtenKeys = new ArrayList<>();
+        try {
+            MessageDigest sha256 = sha256();
+            try (InputStream in = new DigestInputStream(Files.newInputStream(content), sha256)) {
+                put(file.getStorageKey(), in, writtenKeys);
+            }
+            file.setSizeBytes(Files.size(content));
+            file.setSha256(HexFormat.of().formatHex(sha256.digest()));
+            if (image != null) {
+                put(file.keyOf(FileVariant.THUMB_800), new ByteArrayInputStream(image.largeThumbnail()), writtenKeys);
+                put(file.keyOf(FileVariant.THUMB_400), new ByteArrayInputStream(image.smallThumbnail()), writtenKeys);
+            }
+            mapper.insert(file);
+        } catch (IOException | RuntimeException e) {
+            writtenKeys.forEach(key -> deleteStored(key, e));
+            throw e;
+        }
+    }
+
+    private void put(String key, InputStream content, List<String> writtenKeys) {
+        storage.put(key, content);
+        writtenKeys.add(key);
+    }
+
+    private void deleteStored(String key, Exception cause) {
         try {
             storage.delete(key);
         } catch (ExternalServiceException e) {

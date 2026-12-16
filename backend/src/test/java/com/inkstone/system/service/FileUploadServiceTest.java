@@ -5,9 +5,12 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.atLeast;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -24,6 +27,8 @@ import com.inkstone.system.mapper.StoredFileMapper;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -31,7 +36,8 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.multipart.MultipartFile;
@@ -45,7 +51,7 @@ class FileUploadServiceTest {
     private final StoredFileMapper mapper = mock(StoredFileMapper.class);
     private final MutableClock clock = MutableClock.at("2026-12-16T10:00:00");
     private final FileUploadService service = new FileUploadService(
-            new ImageInspector(),
+            new ImageProcessor(),
             new Mp4Inspector(),
             storage,
             mapper,
@@ -70,17 +76,31 @@ class FileUploadServiceTest {
         assertThat(tempFiles()).isEqualTo(tempFilesBefore);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"_800.jpg", "_400.jpg"})
+    @DisplayName("写缩略图失败 → 26501，已写入的原图与缩略图全部删除")
+    void thumbnailStorageFailure(String failingSuffix) throws IOException {
+        List<String> stored = fakeStorage(failingSuffix);
+
+        assertThat(uploadError("REFERENCE_IMAGE", MediaSamples.png(10, 10)).getErrorCode())
+                .isEqualTo(ErrorCode.FILE_UPLOAD_FAILED);
+        verify(storage, atLeast(2)).put(anyString(), any());
+        assertThat(stored).isEmpty();
+        verify(mapper, never()).insert(any(StoredFile.class));
+        assertThat(tempFiles()).isEqualTo(tempFilesBefore);
+    }
+
     @Test
-    @DisplayName("插入记录失败时删除已写入的文件，不留临时文件，原异常继续抛出")
+    @DisplayName("插入记录失败时删除原图与两张缩略图，不留临时文件，原异常继续抛出")
     void insertFailure() throws IOException {
+        List<String> stored = fakeStorage("none");
         DataAccessResourceFailureException failure = new DataAccessResourceFailureException("db down");
         when(mapper.insert(any(StoredFile.class))).thenThrow(failure);
 
         assertThatThrownBy(() -> service.upload(MERCHANT, "REFERENCE_IMAGE", file(MediaSamples.png(10, 10))))
                 .isSameAs(failure);
-        ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
-        verify(storage).put(key.capture(), any());
-        verify(storage).delete(key.getValue());
+        verify(storage, times(3)).put(anyString(), any());
+        assertThat(stored).isEmpty();
         assertThat(tempFiles()).isEqualTo(tempFilesBefore);
     }
 
@@ -103,6 +123,24 @@ class FileUploadServiceTest {
         BizException tooLarge = uploadError("PRODUCT_IMAGE", new byte[limit + 1]);
         assertThat(tooLarge.getErrorCode()).isEqualTo(ErrorCode.FILE_SIZE_EXCEEDED);
         assertThat(tooLarge.getData()).isEqualTo(Map.of("max_size", "10MB", "max_mb", 10, "kind_name", "图片"));
+    }
+
+    /** 记录存储中现有的键；以 {@code failingSuffix} 结尾的键写入失败。 */
+    private List<String> fakeStorage(String failingSuffix) {
+        List<String> stored = new ArrayList<>();
+        doAnswer(call -> {
+                    String key = call.getArgument(0);
+                    if (key.endsWith(failingSuffix)) {
+                        throw new ExternalServiceException("disk full");
+                    }
+                    return stored.add(key);
+                })
+                .when(storage)
+                .put(anyString(), any());
+        doAnswer(call -> stored.remove(call.<String>getArgument(0)))
+                .when(storage)
+                .delete(anyString());
+        return stored;
     }
 
     private BizException uploadError(String purpose, byte[] content) {

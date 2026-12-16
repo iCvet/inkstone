@@ -29,6 +29,8 @@ import com.inkstone.system.mapper.StoredFileMapper;
 import com.inkstone.system.service.FileRefService;
 import com.inkstone.system.service.FileReferenceService;
 import jakarta.servlet.http.Cookie;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
@@ -39,6 +41,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -137,6 +140,14 @@ class FileApiIT extends IntegrationTestBase {
         assertThat(file.getReferencedAt()).isNull();
         assertThat(file.getCreatedAt()).isEqualTo(LocalDateTime.parse(NOW));
         assertThat(stored(file)).hasBinaryContent(image);
+
+        FileRef ref = fileRefService.findAll(List.of(id), MERCHANT).get(id);
+        String baseUrl = ref.url().replace(".jpg", "");
+        assertThat(ref.thumbUrl()).isEqualTo(baseUrl + "_800.jpg");
+        assertThat(ref.thumbSmallUrl()).isEqualTo(baseUrl + "_400.jpg");
+        Path base = FILE_ROOT.resolve(file.getThumbKey());
+        assertThat(width(Files.readAllBytes(Path.of(base + "_800.jpg")))).isEqualTo(800);
+        assertThat(width(Files.readAllBytes(Path.of(base + "_400.jpg")))).isEqualTo(400);
     }
 
     @Test
@@ -214,7 +225,7 @@ class FileApiIT extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("超出大小 → 26002；短边不足 → 26003；店铺标志非正方形或过小 → 26004；损坏 → 26008")
+    @DisplayName("超出大小 → 26002；短边不足 → 26003；店铺标志非正方形或过小 → 26004；损坏 → 26008；尺寸超过解码上限 → 26009")
     void rejectsByRule() throws Exception {
         assertError(upload(BUYER, "CS_IMAGE", new byte[5 * 1024 * 1024 + 1]), 422, 26002)
                 .andExpect(jsonPath("$.data.max_size").value("5MB"));
@@ -226,6 +237,9 @@ class FileApiIT extends IntegrationTestBase {
         assertError(upload(MERCHANT, "SHOP_LOGO", MediaSamples.png(199, 199)), 422, 26004);
         upload(MERCHANT, "SHOP_LOGO", MediaSamples.png(200, 200)).andExpect(status().isOk());
         assertError(upload(MERCHANT, "PRODUCT_IMAGE", MediaSamples.pngHeaderOnly(1000, 1000)), 422, 26008);
+        assertError(upload(MERCHANT, "PRODUCT_IMAGE", MediaSamples.pngHeaderOnly(12_000, 9_000)), 422, 26009)
+                .andExpect(jsonPath("$.message").value("图片尺寸过大，请将长边缩小到 7000 像素以内后重新上传"))
+                .andExpect(jsonPath("$.data.suggested_side_px").value(7000));
     }
 
     @Test
@@ -279,6 +293,7 @@ class FileApiIT extends IntegrationTestBase {
 
         long privateId = fileId(upload(MERCHANT, "REFERENCE_IMAGE", MediaSamples.png(60, 40)));
         String path = contentPath(MERCHANT, privateId);
+        jdbc.update("UPDATE sys_file SET thumb_key = NULL WHERE id = ?", privateId);
         assertError(download(MERCHANT, path + "?variant=THUMB_800"), 404, 26404);
         assertError(download(MERCHANT, path + "?variant=HUGE"), 400, 40001);
         Files.delete(stored(mapper.selectById(privateId)));
@@ -286,23 +301,23 @@ class FileApiIT extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("已有缩略图的文件：公开地址按命名规则给出，私有缩略图经 API-394 输出为 webp")
-    void existingThumbnails() throws Exception {
-        long publicId = fileId(upload(MERCHANT, "DESCRIPTION_IMAGE", MediaSamples.png(60, 40)));
-        long privateId = fileId(upload(MERCHANT, "REFERENCE_IMAGE", MediaSamples.png(60, 40)));
-        jdbc.update("UPDATE sys_file SET thumb_key = 'public/2026/12/t1' WHERE id = ?", publicId);
-        jdbc.update("UPDATE sys_file SET thumb_key = 'private/2026/12/t2' WHERE id = ?", privateId);
-        byte[] thumb = MediaSamples.webp(40, 30);
-        Files.write(FILE_ROOT.resolve("private/2026/12/t2_400.webp"), thumb);
+    @DisplayName("NFR-007 私有缩略图经 API-394 下载，格式为 JPEG；原图为 webp 时同样")
+    void downloadsPrivateThumbnails() throws Exception {
+        long id = fileId(upload(MERCHANT, "REFERENCE_IMAGE", MediaSamples.webp(1000, 500)));
+        FileRef ref = fileRefService.findAll(List.of(id), MERCHANT).get(id);
+        assertThat(ref.thumbUrl()).endsWith("&variant=THUMB_800");
+        assertThat(ref.thumbSmallUrl()).endsWith("&variant=THUMB_400");
 
-        Map<Long, FileRef> refs = fileRefService.findAll(List.of(publicId, privateId), MERCHANT);
-        assertThat(refs.get(publicId).thumbUrl()).isEqualTo("/files/pub/2026/12/t1_800.webp");
-        assertThat(refs.get(publicId).thumbSmallUrl()).isEqualTo("/files/pub/2026/12/t1_400.webp");
-        assertThat(refs.get(privateId).thumbSmallUrl()).endsWith("&variant=THUMB_400");
-        download(MERCHANT, refs.get(privateId).thumbSmallUrl())
-                .andExpect(status().isOk())
-                .andExpect(content().bytes(thumb))
-                .andExpect(header().string("Content-Type", "image/webp"));
+        Map<String, Integer> widths = Map.of(ref.thumbUrl(), 800, ref.thumbSmallUrl(), 400);
+        for (Map.Entry<String, Integer> thumbnail : widths.entrySet()) {
+            byte[] body = download(MERCHANT, thumbnail.getKey())
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("Content-Type", "image/jpeg"))
+                    .andReturn()
+                    .getResponse()
+                    .getContentAsByteArray();
+            assertThat(width(body)).isEqualTo(thumbnail.getValue());
+        }
     }
 
     @Test
@@ -360,8 +375,8 @@ class FileApiIT extends IntegrationTestBase {
                 new LambdaQueryWrapper<StoredFile>().eq(StoredFile::getStorageKey, "public/demo/p101-1.jpg"));
         FileRef ref = fileRefService.findAll(List.of(seed.getId()), BUYER).get(seed.getId());
         assertThat(ref.url()).isEqualTo("/files/pub/demo/p101-1.jpg");
-        assertThat(ref.thumbUrl()).isEqualTo("/files/pub/demo/thumb/p101-1_800.webp");
-        assertThat(ref.thumbSmallUrl()).isEqualTo("/files/pub/demo/thumb/p101-1_400.webp");
+        assertThat(ref.thumbUrl()).isEqualTo("/files/pub/demo/thumb/p101-1_800.jpg");
+        assertThat(ref.thumbSmallUrl()).isEqualTo("/files/pub/demo/thumb/p101-1_400.jpg");
     }
 
     private void reference(CurrentUser user, List<Long> ids) {
@@ -412,6 +427,10 @@ class FileApiIT extends IntegrationTestBase {
         String body =
                 uploaded.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         return jsonMapper.readTree(body).path("data").path("file_id").asLong();
+    }
+
+    private static int width(byte[] image) throws IOException {
+        return ImageIO.read(new ByteArrayInputStream(image)).getWidth();
     }
 
     private static Path stored(StoredFile file) {

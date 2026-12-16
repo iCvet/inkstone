@@ -49,7 +49,7 @@ public class FileDownloadService {
             throw BizException.of(ErrorCode.FILE_NOT_FOUND);
         }
         try {
-            FileType type = variant == FileVariant.ORIGINAL ? file.getMimeType() : FileType.WEBP;
+            FileType type = variant == FileVariant.ORIGINAL ? file.getMimeType() : FileType.JPEG;
             return new FileContent(storage.openStream(key), type.mimeType());
         } catch (ExternalServiceException e) {
             log.error("stored file unreadable: file={}", fileId, e);
