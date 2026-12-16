@@ -6,6 +6,8 @@ import com.inkstone.common.web.InterceptorOrders;
 import com.inkstone.common.web.WebFilterConfig;
 import java.util.List;
 import java.util.Set;
+import org.springdoc.core.customizers.OpenApiCustomizer;
+import org.springdoc.core.customizers.ParameterCustomizer;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
@@ -55,5 +57,21 @@ public class SecurityConfig {
                 resolvers.add(new CurrentUserArgumentResolver());
             }
         };
+    }
+
+    /**
+     * 接口文档中隐藏取自会话的身份参数。不用 {@code SpringDocUtils.addRequestWrapperToIgnore}：它只比较参数的外层类型，
+     * {@code Optional<CurrentUser>} 仍会显示。
+     */
+    @Bean
+    public ParameterCustomizer currentUserParameterHider() {
+        CurrentUserArgumentResolver resolver = new CurrentUserArgumentResolver();
+        return (documented, parameter) -> resolver.supportsParameter(parameter) ? null : documented;
+    }
+
+    /** 生成参数时已登记的 {@link CurrentUser} 结构一并去掉。 */
+    @Bean
+    public OpenApiCustomizer currentUserSchemaHider() {
+        return openApi -> openApi.getComponents().getSchemas().remove(CurrentUser.class.getSimpleName());
     }
 }
