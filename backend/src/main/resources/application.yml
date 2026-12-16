@@ -75,6 +75,11 @@ inkstone:
       retry-interval: 5s
       # 应用实例数：Redis 不可用时进程内限流门限按它折算（api.md 1.14）
       instance-count: 1
+  storage:
+    # 文件存储适配器（architecture.md 3.4）：local 存本地磁盘，根目录下分 public/（公开）与 private/（只经 API-394 鉴权输出）。
+    # 可另配 url-sign-secret（私有文件地址的签名密钥，不入库）；未配置时每次启动随机生成，多实例部署必须配置
+    provider: local
+    root: ${INKSTONE_FILE_ROOT}
   sms:
     # 短信适配器（architecture.md 3.4）：mock 不发送短信，由接口返回演示验证码。
     # 可另配 code-hash-secret（验证码 HMAC 密钥，不入库）；未配置时每次启动随机生成，多实例部署必须配置

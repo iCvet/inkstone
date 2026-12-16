@@ -11,12 +11,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.inkstone.common.redis.RedisEnvKeyCleaner;
 import com.inkstone.common.web.ClientIpResolver;
 import com.inkstone.common.web.TestDataResetGate;
+import com.inkstone.integration.storage.local.DevPublicFileConfig;
 import com.inkstone.support.IntegrationTestBase;
 import com.inkstone.system.service.TechParamService;
 import com.inkstone.system.service.TestDataResetService;
 import com.inkstone.system.service.TestParamOverrideService;
 import java.math.BigDecimal;
 import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -78,6 +81,18 @@ class NonTestProfileIT extends IntegrationTestBase {
                     .as(testOnly.getSimpleName())
                     .isEmpty();
         }
+    }
+
+    @Test
+    @DisplayName("T-010 DoD 非 dev profile 不注册 /files/pub/ 映射（由 Nginx 直出）")
+    void publicFilesNotServed() throws Exception {
+        assertThat(context.getBeanNamesForType(DevPublicFileConfig.class)).isEmpty();
+        Path file = FILE_ROOT.resolve("public/non-dev-it.png");
+        Files.createDirectories(file.getParent());
+        Files.write(file, new byte[] {1});
+        mockMvc.perform(get("/files/pub/non-dev-it.png"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value(40401));
     }
 
     @Test
