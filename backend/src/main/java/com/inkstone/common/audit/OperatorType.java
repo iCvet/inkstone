@@ -19,4 +19,12 @@ public enum OperatorType implements DictEnum {
     public String label() {
         return label;
     }
+
+    /**
+     * 是否为可登录的账号类型（{@code acc_session.account_type}、{@code acc_login_guard.account_type} 的允许集合）：{@link #SYSTEM}
+     * 只用于操作日志的操作人（database.md 5.1）。
+     */
+    public boolean isAccountType() {
+        return this != SYSTEM;
+    }
 }
