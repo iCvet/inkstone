@@ -2,6 +2,7 @@ package com.inkstone.common.redis;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -15,6 +16,8 @@ import com.inkstone.common.id.BizNoType;
 import com.inkstone.support.ContainerImages;
 import com.inkstone.support.IntegrationTestBase;
 import com.inkstone.support.Poll;
+import com.jayway.jsonpath.JsonPath;
+import jakarta.servlet.http.Cookie;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.ServerSocket;
@@ -42,6 +45,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.redis.autoconfigure.DataRedisConnectionDetails;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.GenericContainer;
@@ -50,7 +54,7 @@ import org.testcontainers.utility.DockerImageName;
 /**
  * Redis 停止时的降级与健康检查（coding-standards 8.3-13、architecture.md 3.9.1 / 6.3，tasks.md T-006 / T-007 DoD）：本上下文的 Redis
  * 换成独立容器（端口固定，停止再启动后不变；不影响其他集成测试共用的容器），经应用的真实装配：先确认走 Redis，再停止容器，断言发号
- * （并发不重复）、限流、幂等兜底、缓存、在线登记与推送都能工作；停机期间反复请求 {@code /actuator/health} 为 200、{@code redis}
+ * （并发不重复）、限流、幂等兜底、缓存、在线登记与推送、买家登录态都能工作；停机期间反复请求 {@code /actuator/health} 为 200、{@code redis}
  * DEGRADED，重启后 UP。
  *
  * <p>日志断言覆盖全部 logger（不只应用代码）：从停止前到恢复，应用对该故障只记 1 条 WARN、恢复 1 条 INFO，没有 Boot 健康指标的 WARN，
@@ -92,6 +96,9 @@ class RedisDownIT extends IntegrationTestBase {
 
     private static long restartedAtNanos;
 
+    /** 停止 Redis 之前登录的买家会话（已进入缓存）。 */
+    private Cookie sessionBeforeStop;
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -132,6 +139,10 @@ class RedisDownIT extends IntegrationTestBase {
         assertThat(failover.isDown()).isFalse();
         mockMvc.perform(get("/actuator/health"))
                 .andExpect(jsonPath("$.components.redis.status").value("UP"));
+        sessionBeforeStop = login("13800000020");
+        mockMvc.perform(get("/api/v1/buyer/account/me").cookie(sessionBeforeStop))
+                .andExpect(jsonPath("$.data.is_logged_in").value(true));
+        assertThat(redis.keys("ink:" + keys.env() + ":account:session:*")).isNotEmpty();
 
         logs.start();
         root.addAppender(logs);
@@ -225,6 +236,20 @@ class RedisDownIT extends IntegrationTestBase {
 
     @Test
     @Order(5)
+    @DisplayName("T-011 DoD / coding-standards 8.3-13 Redis 停止：停止前的会话仍有效，验证码登录、退出照常可用")
+    void sessionsWorkWhenRedisDown() throws Exception {
+        for (Cookie session : List.of(sessionBeforeStop, login("13800000021"))) {
+            mockMvc.perform(get("/api/v1/buyer/account/me").cookie(session))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.is_logged_in").value(true));
+            mockMvc.perform(post("/api/v1/buyer/auth/logout").cookie(session)).andExpect(status().isOk());
+            mockMvc.perform(get("/api/v1/buyer/account/me").cookie(session))
+                    .andExpect(jsonPath("$.data.is_logged_in").value(false));
+        }
+    }
+
+    @Test
+    @Order(6)
     @DisplayName("architecture.md 6.3 Redis 停止期间反复请求健康端点：200、redis DEGRADED；恢复后 UP；全程应用只记 1 条 WARN、1 条 INFO，"
             + "没有 Boot 健康指标的 WARN")
     void healthStaysUpWhileRedisDownAndLogsOnce() throws Exception {
@@ -282,6 +307,25 @@ class RedisDownIT extends IntegrationTestBase {
         assertThat(events(Level.WARN, "io.lettuce.core.protocol.ConnectionWatchdog"))
                 .as("ConnectionWatchdog WARN while redis was down for %d s", downSeconds)
                 .hasSizeLessThanOrEqualTo((int) ((downSeconds + 59) / 60) + 4);
+    }
+
+    /** 经接口获取演示验证码并登录，返回会话 Cookie。 */
+    private Cookie login(String phone) throws Exception {
+        String sent = mockMvc.perform(post("/api/v1/buyer/auth/sms-codes")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"phone\":\"" + phone + "\",\"purpose\":\"BUYER_LOGIN\"}"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String code = JsonPath.read(sent, "$.data.demo_code");
+        return mockMvc.perform(post("/api/v1/buyer/auth/sms-login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"phone\":\"%s\",\"code\":\"%s\",\"agree_terms\":true}".formatted(phone, code)))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getCookie("INK_B_SID");
     }
 
     private List<ILoggingEvent> events(Level level, String loggerPrefix) {

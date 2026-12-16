@@ -1,6 +1,7 @@
 package com.inkstone.system.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -86,6 +87,16 @@ class NonTestProfileIT extends IntegrationTestBase {
                 .andExpect(jsonPath("$.code").value(40401));
         mockMvc.perform(get(URI.create("/api/v1/common/dicts?types=ORDER_STATUS%2CCANCEL_REASON")))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("REQ-001 规则 2 演示环境不发送真实短信：API-001 返回演示验证码")
+    void demoReturnsDemoCode() throws Exception {
+        mockMvc.perform(post("/api/v1/buyer/auth/sms-codes")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"phone\":\"13800000030\",\"purpose\":\"BUYER_LOGIN\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.demo_code", matchesPattern("\\d{6}")));
     }
 
     @Test

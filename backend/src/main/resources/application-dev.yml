@@ -42,3 +42,5 @@ logging:
     com.inkstone: DEBUG
     # 投递器每秒取批，其 SQL 日志会淹没其他调试输出（CR-T-007 建议 8；本项目自己的 logger，不属于 6.3 禁止调整的第三方 logger）
     com.inkstone.common.event.OutboxEventMapper: INFO
+    # 账号表的 SQL 参数含完整手机号，日志中不得出现（coding-standards 4.2）
+    com.inkstone.account.mapper: INFO

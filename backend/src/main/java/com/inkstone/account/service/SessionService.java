@@ -73,7 +73,7 @@ public class SessionService implements SessionResolver {
         session.setCreatedAt(now);
         session.setUpdatedAt(now);
         mapper.insert(session);
-        return new OpenedSession(token, session.getExpiresAt());
+        return new OpenedSession(token, session.getExpiresAt(), validity, isRemember);
     }
 
     @Override
