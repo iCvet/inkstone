@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.13 |
+| 版本 | V1.14 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
-| 依据 | PRD V1.4（含 CHG-001～CHG-004）、交互说明 V1.1（ux-spec.md 总册）、需求访谈记录、变更单 CHG-002 第 4 节、用户 2026-11-25 选型决策、用户 2026-11-26 对 Q-10～Q-13 的决策、P3 第二部分各包（database.md、api/ 15 个分册）与用户 2026-11-26 决策、技术评审记录 reviews/design-review-v0.4.md 与用户 2026-11-27 决策、设计澄清 PRE-10（test-cases.md 9.2 B 类、tasks.md R-11）、设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）、设计澄清（T-004 开发）、设计澄清（T-005 开发）、设计澄清（CR-T-006）、设计澄清（CR-T-007）、设计澄清（CR-T-008）、设计澄清（CR-T-007 遗留）、设计澄清（CR-T-008 遗留、CR-T-132 遗留）、设计澄清（T-009 开发）、设计澄清（T-011 开发）、设计澄清（CR-T-011 第 2 轮） |
-| 更新日期 | 2026-12-15 |
+| 依据 | PRD V1.4（含 CHG-001～CHG-004）、交互说明 V1.1（ux-spec.md 总册）、需求访谈记录、变更单 CHG-002 第 4 节、用户 2026-11-25 选型决策、用户 2026-11-26 对 Q-10～Q-13 的决策、P3 第二部分各包（database.md、api/ 15 个分册）与用户 2026-11-26 决策、技术评审记录 reviews/design-review-v0.4.md 与用户 2026-11-27 决策、设计澄清 PRE-10（test-cases.md 9.2 B 类、tasks.md R-11）、设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）、设计澄清（T-004 开发）、设计澄清（T-005 开发）、设计澄清（CR-T-006）、设计澄清（CR-T-007）、设计澄清（CR-T-008）、设计澄清（CR-T-007 遗留）、设计澄清（CR-T-008 遗留、CR-T-132 遗留）、设计澄清（T-009 开发）、设计澄清（T-011 开发）、设计澄清（CR-T-011 第 2 轮）、设计澄清（T-010 开发） |
+| 更新日期 | 2026-12-16 |
 
 > 本文是 P3 第一部分（总体设计）的产出：技术选型、概要设计、外部能力适配、Redis 与消息队列职责、定时任务、非功能设计、部署、本地开发约定、ADR、需求覆盖和第二部分分包方案。数据库物理表结构见 `database.md`（第二部分补充），接口详情见 `api.md` 及 `api/*.md`（第二部分补充）。三份文档中的表名、枚举编码、事件类型、错误码段和接口编号段以本次定下的框架为准。
 
@@ -33,6 +33,7 @@
 | V1.11 | 2026-12-09 | 设计澄清（T-009 开发；**模块划分、依赖方向、表结构与接口数量不变**）：(1) 6.5「技术配置属性」补登 P-10～P-18 的 `inkstone.params.*`（16 个属性，均不经环境变量；P-18 演示环境在 `application-demo.yml` 覆盖为 200）及运行时覆盖入口（API-398 / API-400）；(2) 6.6 测试辅助接口补「重置参与方」端口 `system/port/TestDataResetListener` 与承接任务；(3) 新增 13.18 登记 6 项结论及 CR-T-009 第 1 轮转架构师的 5 项（测试辅助路径规范化判定与 `;` / `%` 路径统一拒绝、重置前库名校验与不校验虚拟主机的理由、第 1 步超时即失败与在途请求归零、`operator_name` 写入 ArchUnit、长度校验）；6.5 环境变量表 `INKSTONE_DB_NAME` 注明 test 必须为 `inkstone_test`。同步：api/system.md V1.7（API-397 清空范围、参与方与第 1 步、API-398 子项与单位、4.3 申请人判定、第 1 节路径判定）、api.md V1.10（2.2）、database.md V1.7、coding-standards.md V1.11 | 架构师 | 设计澄清（T-009 开发） |
 | V1.12 | 2026-12-15 | 设计澄清（T-011 开发；**模块划分、依赖方向、表结构、接口数量与部署配置不变**）：(1) 6.5「技术配置属性」补登 `inkstone.sms.provider` 与 `inkstone.sms.code-hash-secret`（验证码 HMAC 密钥：可选，未配置时每次启动随机生成；多实例部署前必须配置），`inkstone.redis.fallback.instance-count` 行补水平扩展时的联动；(2) 新增 13.19 登记 8 项结论。同步：database.md V1.8 4.5、api/account.md V1.2 | 架构师 | 设计澄清（T-011 开发） |
 | V1.13 | 2026-12-15 | 设计澄清（CR-T-011 第 2 轮；**模块划分、表结构、接口与部署配置不变**，只登记已评审通过的实现口径）：(1) 3.9.1、6.1 写明会话缓存条目带查库时刻、从查库时刻起最多使用 60 秒，注销按「删库 → 进程内登记令牌摘要 → 删缓存」，登记保留 120 秒、上限 10,000 条、满额记 WARN 并在一个保留时长内全部改查库、只存摘要；(2) 新增 13.20 登记 4 项结论（含登记仅本实例有效、批量失效须逐个登记） | 架构师 | 设计澄清（CR-T-011 第 2 轮） |
+| V1.14 | 2026-12-16 | 设计澄清（T-010 开发）（**模块划分、依赖方向、表结构、接口数量与部署配置不变**）：(1) 2.1、6.2、ADR-011 缩略图由 webp 改为 JPEG（imageio-webp 只能读不能写，原设计有误；**用户 2026-12-16 确认**）；(2) 6.5 补登 `inkstone.storage.url-sign-secret`（可选，未配置时每次启动随机生成；多实例部署前必须配置）；(3) 新增 13.21 登记 8 项结论。同步：api.md V1.11、api/system.md V1.8、api/catalog.md V1.2、api/cs.md V1.1、database.md V1.9 | 架构师 | 设计澄清（T-010 开发） |
 
 ---
 
@@ -77,7 +78,7 @@
 | 实时通道 | WebSocket（推送，跨实例经 Redis Pub/Sub）+ SSE（导购流式） | 随 Boot | 命令走 REST、推送走 WS、流式回答走 SSE（ADR-007） | STOMP、轮询 |
 | 密码哈希 | spring-security-crypto（BCrypt，cost 12） | 随 Boot | 只用加密组件（ADR-006） | Argon2 |
 | 接口文档 | springdoc-openapi | 与 Boot 4 匹配的 3.x | 开发期自动生成，契约以 api.md 为准 | — |
-| 图片处理 | Thumbnailator + TwelveMonkeys imageio-webp | 0.4.x / 3.12.x | 缩略图、webp 尺寸读取 | — |
+| 图片处理 | Thumbnailator + TwelveMonkeys imageio-webp（**只能读 webp，不能写**） | 0.4.x / 3.12.x | 缩略图（输出 JPEG，用 JDK 自带编码器；V1.14，用户 2026-12-16 确认）、webp 读取 | webp 编码库（含本地库，13.21） |
 | 视频校验 | mp4parser（isoparser） | 1.9.x | 读取 mp4 时长 | ffprobe |
 | 大模型 | 阿里云百炼：`qwen-plus`（生成）、`qwen-flash`（意图识别）、`text-embedding-v4`（向量）（Q-01 选 A） | 以百炼控制台型号为准，版本号随消息留痕 | 国内已备案；一家供应商提供生成与向量；OpenAI 兼容协议（ADR-008） | DeepSeek、智谱 GLM |
 | 向量检索 | MySQL 存片段与向量 + 应用内存检索 + 关键词混合 | — | 知识库 ≤ 数千片段，不引入向量库（ADR-008） | pgvector、Milvus |
@@ -846,7 +847,7 @@ sequenceDiagram
 - **索引**：所有列表查询与扫描任务都有对应索引（database.md 第二部分逐个写明）。
 - **分页**：统一分页，`page_size` 上限 50。
 - **缓存**：Redis 缓存会话行、业务参数、预算汇总；进程内缓存静态字典与行政区划。商品列表、详情、确认订单、收银台**始终读库**（商品 ≤ 1000 件，索引查询足够快，且「已被拍下」等状态要立即可见，REQ-004-AC2）。
-- **图片**：上传时生成 400px / 800px 缩略图（webp）；Nginx gzip 与静态资源长缓存。
+- **图片**：上传时生成 400px / 800px 宽的 JPEG 缩略图（api/system.md 4.4；V1.14，用户 2026-12-16 确认）；Nginx gzip 与静态资源长缓存。
 - **前端**：路由级代码分割；Element Plus 只在后台按需引入。
 - **交易接口 P95 ≤ 500ms**：事务内只做本地数据库操作（含插入一行事件）；外部调用与 MQ 发布都在事务外。
 - **导购**：快速意图模型 + 内存检索 + 流式生成。
@@ -934,9 +935,10 @@ sequenceDiagram
   |---|---|---|---|---|
   | `inkstone.rate-limit.general.ip-per-minute` | `600` | `application.yml`；test 保持 600（TC-235），运行时由 API-406 覆盖（只在 test） | 通用 IP 限流每 IP 每分钟上限（api.md 1.14，42901）；须 ≥ 1，启动时校验 | T-006（覆盖入口 T-131） |
   | `inkstone.redis.fallback.retry-interval` | `5s` | `application.yml` | Redis 降级后多久再试一次（3.9.4）；同时是待登记 Pub/Sub 频道的重试间隔 | T-006 |
-  | `inkstone.redis.fallback.instance-count` | `1` | `application.yml`；水平扩展时改为实例数，并同时配置 `inkstone.sms.code-hash-secret`（见下，V1.12） | Redis 不可用时进程内限流门限按 `ceil(门限 / 实例数)` 折算（3.9.1、api.md 1.14；通用限流与导购三级限流共用） | T-006 |
+  | `inkstone.redis.fallback.instance-count` | `1` | `application.yml`；水平扩展时改为实例数，并同时配置 `inkstone.sms.code-hash-secret`（见下，V1.12）与 `inkstone.storage.url-sign-secret`（见下，V1.14） | Redis 不可用时进程内限流门限按 `ceil(门限 / 实例数)` 折算（3.9.1、api.md 1.14；通用限流与导购三级限流共用） | T-006 |
   | `inkstone.test-support.token` | 空（= 一律无效） | **只写在 `application-test.yml`**，← 环境变量 `INKSTONE_TEST_SUPPORT_TOKEN`；非 test profile 即使配置也无效 | 测试辅助令牌（6.6）：测试辅助拦截器、`X-Test-Client-IP`、通用限流豁免**共用这一个属性与同一判定**，不另读环境变量 | T-006（拦截器 T-009 / T-131） |
   | `inkstone.storage.root` | dev `./data/files` | ← `INKSTONE_FILE_ROOT`（见上表） | 文件存储根目录（3.4） | T-010 |
+  | `inkstone.storage.url-sign-secret` | 空（= 每次启动随机生成 32 字节） | **各 profile 均可不填**；密钥，不写入任何入库文件 | 私有文件地址签名的 HMAC 密钥（api/system.md API-394），口径见本表下方说明（V1.14） | T-010 |
   | `inkstone.security.allowed-origins` | 按 profile 组成 | 不经环境变量逐项配置（6.1） | `Origin` 校验允许清单 | T-011 |
   | `inkstone.sms.provider` | `mock` | `application.yml`，各 profile 相同；不登记环境变量 | 短信适配器选择（3.4），目前只有 `mock`；缺失或取值没有对应适配器时应用启动失败。「是否为模拟短信」的判断（`demo_code`、商家端 10011 / API-017）都以它为准；test 环境模拟发送失败用 API-405，不改本属性 | T-011 |
   | `inkstone.sms.code-hash-secret` | 空（= 每次启动随机生成 32 字节） | **各 profile 均可不填**；密钥，不写入任何入库文件 | `acc_sms_code.code_hash` 的 HMAC 密钥（database.md 4.5），口径见本表下方说明 | T-011 |
@@ -952,6 +954,8 @@ sequenceDiagram
 | `inkstone.params.llm-monthly-budget` | `100`（dev / test） | `application.yml`；**demo 在 `application-demo.yml` 覆盖为 `200`**（Q-01）；运行时覆盖**只经 API-400**（只在 test） | P-18 大模型月度调用预算（元） | T-009（使用方 T-047 / T-055） |
 
 - **验证码 HMAC 密钥**（V1.12，设计澄清（T-011 开发））：验证码只有 5 分钟有效，随机密钥只随进程存在、不需保管，因此单实例部署（当前 dev / test / demo）**不配置**。代价：应用重启后，重启前发出且未使用的验证码失效——登录返回 10003 并计 1 次失败，用户重新获取即可（60 秒间隔与当日次数仍按数据库记录计）。**应用实例数大于 1 之前必须配置**，且各实例同值（随机生成，不少于 32 字节；更换密钥的影响同重启），否则在一个实例获取的验证码到另一个实例必然校验失败。届时环境变量名固定为 `INKSTONE_SMS_CODE_HASH_SECRET`：后端在 `application.yml` 加映射，运维在 `deploy/docker-compose.yml`（`:?` 必填）与 `deploy/.env.example`（占位值）加同名变量，并登记到上方环境变量清单。在此之前这些文件**都不改**，该变量也不登记。
+
+- **私有文件签名密钥**（V1.14，设计澄清（T-010 开发））：口径与验证码 HMAC 密钥相同——签名只有 2 小时有效，签名地址不落库（api/system.md API-394），单实例部署（当前 dev / test / demo）**不配置**。代价：应用重启后，已打开页面中的私有图片地址失效（26404），刷新页面即恢复；公开图片不受影响。**应用实例数大于 1 之前必须配置**且各实例同值（随机生成，不少于 32 字节），否则一个实例签发的地址到另一个实例必然打不开。届时环境变量名固定为 `INKSTONE_STORAGE_URL_SIGN_SECRET`，后端映射与部署文件的改法同上；不与验证码密钥共用同一个值。
 
 - `inkstone.params.*`（V1.11 登记，设计澄清（T-009 开发））：由 `TechParamProperties`（`@ConfigurationProperties` + `@Validated`）绑定，缺失或非法即启动失败；**不登记环境变量**（技术参数随版本发布，按环境差异写在 `application-<profile>.yml`）；时长用 Spring `Duration` 写法（`30s`、`5m`）。读数一律经 `TechParamService`，它在 test profile 下返回「配置值 + API-398 / API-400 进程内覆盖」后的生效值，API-397 第 5 步清除覆盖。
 
@@ -1162,6 +1166,7 @@ flowchart LR
 ### ADR-011 文件存本地磁盘，公开 / 私有分目录
 - **决策**：`StoragePort` 本地实现；公开文件由 Nginx 直出（随机文件名）；资质、参考依据图片、售后凭证、拒绝凭证、客服图片为私有文件，只经应用鉴权下载。
 - **后果**：零额外组件，备份与数据库同一脚本。
+- **缩略图格式**（V1.14，用户 2026-12-16 确认）：JPEG，不用 webp；理由与备选见 13.21。
 
 ### ADR-012 金额 DECIMAL(12,2) + BigDecimal，接口以字符串传输；时间统一北京时间
 - **决策**：金额 `DECIMAL(12,2)`，比例 `DECIMAL(5,2)`；Java 只用 BigDecimal（`HALF_UP`）；接口金额字符串 `"6800.00"`；JVM、JDBC、MySQL 时区 `Asia/Shanghai`；接口时间 ISO 8601 带 `+08:00`。
@@ -1507,3 +1512,15 @@ flowchart LR
 | 2. 注销顺序与登记 | 会话注销（退出；更新活跃时刻时发现行已删）按「**删库 → 进程内登记令牌摘要 → 删缓存**」。登记保留 **120 秒**（缓存最长可用期的 2 倍，留时钟校准余量），期内不采信该会话的缓存、直接查库；上限 **10,000 条**，满额记 WARN，并在一个保留时长（120 秒）内对全部会话改查库；只存令牌摘要，不存明文 | 3.9.1、6.1；`ClosedSessions` |
 | 3. 适用范围 | 登记只在本实例有效。多实例部署且删缓存失败时，其他实例最多在查库后 60 秒内仍认可该会话；当前单实例不受影响。多实例前需改为跨实例广播（如 Pub/Sub）或接受该窗口，届时另行评审 | 6.1 |
 | 4. 批量失效 | 按账号让会话批量失效的功能（T-061 等）须逐个会话执行同样的「删库 → 登记 → 删缓存」，不得只删库或只删缓存 | tasks.md T-061 |
+
+### 13.21 设计澄清登记（2026-12-16，T-010 开发）
+| 事项 | 结论 | 落实 |
+|---|---|---|
+| 1. 缩略图无法编码为 webp（原设计错误；**用户 2026-12-16 确认**） | **改为 JPEG**。TwelveMonkeys 的 webp 支持为只读，JDK 21 与 Thumbnailator 也没有 webp 编码器。未选方案：(a) `org.sejda.imageio:webp-imageio`——最后版本 0.1.6（2020-05），只带 Windows / macOS / Linux x64 本地库，没有 arm64 与 musl 版本，而运行镜像是 Alpine（musl）；在 JVM 进程内解析用户上传内容所得的像素，本地库崩溃会带走整个应用；(b) 应用镜像换成非 Alpine，仍有 arm64 与崩溃问题；(c) 调用外部 `cwebp` 进程——开发机、CI、镜像都要多装一个程序。JPEG 的代价是同画质体积更大（Google 研究：webp 比 JPEG 小 25%～34%；演示占位图实测差距更大，400px 约 9KB 对 4KB，800px 约 27KB 对 9KB），透明部分铺白 | api/system.md V1.8 4.4；2.1、6.2、ADR-011；database.md V1.9 4.49 |
+| 2. 已有的演示 webp 缩略图 | **不共存，统一为 `.jpg`**：两种后缀并存需要加列或按文件试探，只为 48 张程序生成的占位图不值得。`generate_placeholders.py` 改输出格式后重新生成并替换；`sys_file` 种子只存前缀，不改。已部署的 files 卷下次 `up` 时由 `demo-assets` 补上新文件，旧 `.webp` 留存无害 | `deploy/demo-assets`（运维） |
+| 3. 签名密钥 | `inkstone.storage.url-sign-secret` 可选，未配置时每次启动随机生成；口径同 13.19 第 1 项。已核对：订单快照存 `main_image_file_id`，档案、知识条目、客服图片均存 `file_id`，没有长期保存签名地址的地方；并明确禁止保存 | 6.5；api/system.md V1.8 API-394 |
+| 4. 像素上限 | jpg / png 由 5000 万**调为 5100 万**（5000 万像素手机的常见输出 8192 × 6144 = 5033 万，原值恰好拒绝），webp 1600 万、边长 20,000 维持。超限**不再用 26008**（「已损坏」会误导用户反复重选），新增 26009，文案给出可用的长边像素 | api/system.md V1.8 2.2、4.4；api.md V1.11 2.5 |
+| 5. 解码并发 | 超过 1600 万像素的 jpg / png 与 webp 一样独占解码名额，等待最长 30 秒。JDK 21 实测 8192 × 6144 渐进式 JPEG：进程峰值内存约 330MB（4:2:0）/ 470MB（4:4:4），普通 JPEG 约 147MB，堆限 256MB；多出部分在堆外，两张同时解码可能越过容器 1.5GB 上限 | api/system.md V1.8 4.4 |
+| 6. EXIF 方向 | **缩略图应用方向，`width` / `height` 取显示方向**。浏览器缺省按 EXIF 显示原图，缩略图重新编码后不再带 EXIF，不旋转就会出现「列表里横着、详情里竖着」。视频按旋转矩阵同理。原图不改 | api/system.md V1.8 4.1、4.4；database.md V1.9 4.49 |
+| 7. 其他格式 | 确认：动图 webp、读不出时长的 mp4 → 26008；`.mov` → 26001。更正：JDK 21 **能**解码 CMYK JPEG，不会自然落到 26008；因转换后明显偏色，须显式判断四通道并返回 26008 | api/system.md V1.8 4.4 |
+| 8. 去除原图中的拍摄位置等 EXIF | PRD 没有要求，**未改设计，待用户决定**。公开商品图的原图可被任何人下载，手机照片可能带 GPS | 待确认 |

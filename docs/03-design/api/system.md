@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.7 |
+| 版本 | V1.8 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师（接口包 A1） |
-| 依据 | PRD V1.4（CHG-004：REQ-046-AC6）；api.md V0.4（1.10 文件上传、1.13、2.3 的 25xxx / 26xxx 段、G15 编号段 API-390～409）、architecture.md V0.4（3.4 StoragePort、6.5 配置管理、ADR-010 / 011）、database.md V0.4（4.47 sys_param、4.48、4.49 sys_file、sys_param、sys_operation_log、sys_file、5.15 文件用途、5.16 业务参数、5.17 操作日志动作）、PRD V1.2（REQ-038、REQ-044 规则 1 / 6、4.3 业务参数，以及 REQ-008/009/011/013/024/034/035/039/041 的文件规则）、交互说明 V1.1（PG-260、PG-060、PG-061、PG-062、ux-spec 6.14 / 6.17）；设计澄清 PRE-10（测试用例总纲 docs/06-test/test-cases.md 9.2 B 类，用户 2026-12-03 决定）；设计澄清（CR-T-006）：代码评审记录 docs/05-dev/reviews/CR-T-006.md 待确认 1、api.md V1.8 1.8 / 1.14；设计澄清（CR-T-008）：代码评审记录 docs/05-dev/reviews/CR-T-008.md 第 1 轮、architecture.md V1.9 3.5；设计澄清（T-009 开发）：开发上报 6 项、architecture.md V1.11 6.5 / 13.18、database.md V1.7 |
-| 更新日期 | 2026-12-09 |
+| 依据 | PRD V1.4（CHG-004：REQ-046-AC6）；api.md V0.4（1.10 文件上传、1.13、2.3 的 25xxx / 26xxx 段、G15 编号段 API-390～409）、architecture.md V0.4（3.4 StoragePort、6.5 配置管理、ADR-010 / 011）、database.md V0.4（4.47 sys_param、4.48、4.49 sys_file、sys_param、sys_operation_log、sys_file、5.15 文件用途、5.16 业务参数、5.17 操作日志动作）、PRD V1.2（REQ-038、REQ-044 规则 1 / 6、4.3 业务参数，以及 REQ-008/009/011/013/024/034/035/039/041 的文件规则）、交互说明 V1.1（PG-260、PG-060、PG-061、PG-062、ux-spec 6.14 / 6.17）；设计澄清 PRE-10（测试用例总纲 docs/06-test/test-cases.md 9.2 B 类，用户 2026-12-03 决定）；设计澄清（CR-T-006）：代码评审记录 docs/05-dev/reviews/CR-T-006.md 待确认 1、api.md V1.8 1.8 / 1.14；设计澄清（CR-T-008）：代码评审记录 docs/05-dev/reviews/CR-T-008.md 第 1 轮、architecture.md V1.9 3.5；设计澄清（T-009 开发）：开发上报 6 项、architecture.md V1.11 6.5 / 13.18、database.md V1.7、设计澄清（T-010 开发） |
+| 更新日期 | 2026-12-16 |
 
 ## 修订记录
 | 版本 | 日期 | 修订内容 | 修订人 | 关联变更 |
@@ -24,12 +24,13 @@
 | V1.5 | 2026-12-08 | 设计澄清（CR-T-006；**接口契约不变，无新错误码**）：(1) 第 1 节写明测试辅助令牌判定只有一份（`inkstone.test-support.token`，拦截器、`X-Test-Client-IP`、限流豁免共用）；(2) 第 1 节新增：test profile 下带有效令牌的 `/api/v1/test-support/**` 不受通用 IP 限流（api.md V1.8 1.14，由 T-131 实现），API-406 说明同步；(3) API-404「不随时钟变化」中幂等键改为「处理中」占位 60 秒 / 首次结果 10 分钟（api.md V1.8 1.8） | 架构师 | 设计澄清（CR-T-006） |
 | V1.6 | 2026-12-09 | 设计澄清（CR-T-008 转架构师 3、4；**接口契约不变，无新参数、字段与错误码**）：API-404 `run_jobs = DEADLINE_SCAN` 的执行口径改为与扫描器一致的键集续批——每个任务按「截止时刻, ID」遍历全部到期记录一遍（某批不足 100 条或满 20 批即结束），失败或被他人锁住的记录本次不重试，`processed` 只计实际落库；扫描器自动运行开关不影响本接口 | 架构师 | 设计澄清（CR-T-008） |
 | V1.7 | 2026-12-09 | 设计澄清（T-009 开发；**无新错误码，表结构不变**；API-398 增加可选请求参数 `item`、响应回显 `item`）：(1) API-397 第 2 步写明清空**全部 51 张表（含禁删表与 `sys_region`）**，`sys_region` 随 base 种子恢复，与 database.md V1.7 8.1 统一（原 8.1 写「除 `sys_region` 外」）；(2) API-397 新增「重置参与方」表：第 1 / 5 / 7 步由各模块经 `system/port/TestDataResetListener` 参与，种子账号密码（T-012）、知识片段补建（T-048）、可见来源快照（T-049）及各测试开关的承接任务与执行顺序；(3) API-398 重写：按参数逐项列出可覆盖项与单位——P-10 / P-11 用 `item` 指定子项（P-10 `ttl` 分钟 / `resend_interval` 秒 / `daily_limit` 次，P-10 位数不可覆盖；P-11 `lock_duration` 分钟（缺省）/ `max_failures` 次），P-13 改为**整数秒**；P-12、P-18 不经本接口（→ API-400），P-07 随 P-03 均返回 40001；P-01～P-09 越界时同步放宽 `min_value` / `max_value`（`ck_sys_param_range`，仅测试库，重置恢复）；(4) 4.3 `OperationRecord` 写明 `operator_name` 的取值口径与前端「申请人（…）」的判定（`operator_type = MERCHANT` 且 `action` 为 `APPLICATION_SUBMIT` / `APPLICATION_WITHDRAW`）；(5)**补充（CR-T-009 第 1 轮转架构师事项）**：第 1 节新增「测试辅助路径的判定」——按规范化（去路径参数、解码）后的路径段判定，令牌过滤器、重置闸门、通用限流豁免共用同一判定工具；含 `;` 或 `%` 的请求路径由 api.md V1.10 2.2 统一按「不存在的接口」拒绝；(6) API-397 第 1 步增加库名校验（`inkstone_test`）、在途请求归零等待与「暂停超时即本步失败」（各 10 秒） | 架构师 | 设计澄清（T-009 开发）、CR-T-009 第 1 轮 |
+| V1.8 | 2026-12-16 | 设计澄清（T-010 开发）（**接口数量与表结构不变，新增错误码 26009**）：(1) 缩略图格式由 webp 改为 JPEG（现有组件不能编码 webp；**用户 2026-12-16 确认**），新增 4.4「图片与视频的处理规则」，写明命名、缩放、透明底、失败与删除口径；(2) 缩略图应用 EXIF 方向，`width` / `height` 改为按显示方向；(3) 像素上限 jpg / png 5100 万、webp 1600 万、边长 20,000，超限用新码 26009 说明原因与可用尺寸，大图独占解码名额；(4) 26008 登记动图 webp、四通道 JPEG、读不出时长的 mp4；(5) API-394 写明缩略图 `Content-Type` 与「签名地址不得保存」 | 架构师 | 设计澄清（T-010 开发） |
 
 ---
 
 ## 1. 本组约定
 - **业务参数**：P-01～P-06、P-08、P-09 存 `sys_param`（Redis 缓存，修改即删缓存），Sprint 3 起运营可改；P-07 随 P-03；P-10～P-18 为技术配置（`application-*.yml` + 环境变量），接口只读展示（database.md 5.16）。时长类参数**以分钟为单位**传输与存储；佣金比例为字符串百分数（api.md 1.7）。参数修改**只影响之后新开始的计时与之后支付成功的订单**——截止时刻与比例快照在计时开始 / 支付成功时写入业务表（database.md 1.4），因此修改参数不需要任何回溯处理（REQ-038 规则 1、2）。
-- **文件**：上传一个请求一个文件；以文件头魔数识别格式，不信任扩展名和 `Content-Type`；图片读取实际宽高；视频读取时长；生成 400px / 800px webp 缩略图（图片）。公开文件随机文件名、经 Nginx `/files/` 直出；私有文件只经 API-394 下载（ADR-011）。上传后 24 小时未被业务对象引用的文件由清理任务删除（architecture.md 3.5）。
+- **文件**：上传一个请求一个文件；以文件头魔数识别格式，不信任扩展名和 `Content-Type`；图片读取实际宽高；视频读取时长；图片生成 400px / 800px 宽的 JPEG 缩略图（规则见 4.4，V1.8）。公开文件随机文件名、经 Nginx `/files/` 直出；私有文件只经 API-394 下载（ADR-011）。上传后 24 小时未被业务对象引用的文件由清理任务删除（architecture.md 3.5）。
 - **测试辅助接口（API-397～API-406，`/api/v1/test-support/**`）通用规则**（TL-B03）：只在 `test` profile 注册路由，演示与开发环境不存在；每个请求必须带请求头 `X-Test-Support-Token`，值等于环境变量 `INKSTONE_TEST_SUPPORT_TOKEN`（未配置该变量时全部拒绝）。令牌缺失或不符时由拦截器在解析参数之前直接返回 **HTTP 404、无响应体**（不使用统一响应结构，与路由不存在无法区分），不记录参数；通过后再按各接口规则校验，参数错误返回 40001。各接口「错误码」一栏统一写作「40001；令牌不符 → HTTP 404（无响应体）」。全部测试辅助状态（参数覆盖、时钟、各类开关）都只在 `test` profile 存在，API-397 重置时一并恢复默认；`dev` / `demo` profile 下对应的 Bean 不装配（实现以 `@Profile("test")` 区分，T-131 / T-009 的 DoD 含「非 test profile 不存在」测试）。
   - **令牌判定只有一份**（V1.5，设计澄清（CR-T-006））：配置项 `inkstone.test-support.token`（← `INKSTONE_TEST_SUPPORT_TOKEN`，只写在 `application-test.yml`，空值 = 一律无效；architecture.md 6.5）。本节的拦截器、`X-Test-Client-IP`（`ClientIpResolver`）与下述通用限流豁免使用**同一个判定**（非 test profile 恒为无效、常量时间比较），不另读环境变量、不另加属性名。
   - **测试辅助路径的判定**（V1.7，CR-T-009 问题 1）：「是否测试辅助路径」一律按**规范化后的路径**判定——去掉各段的路径参数（`;…`）、百分号解码、在应用上下文内的路径（与 Spring MVC 路由匹配同一口径，如 `UrlPathHelper` / `ServletRequestPathUtils` 得到的查找路径），再按**路径段**比较前三段是否为 `api`、`v1`、`test-support`；不得用原始 `getRequestURI()` 做字符串前缀判断。`common/web` 提供唯一的判定工具（如 `TestSupportPaths.matches(request)`），**令牌过滤器、重置闸门过滤器（API-397）与通用 IP 限流豁免（T-131）共用它**，不各写一份。另，含 `;` 或 `%` 的请求路径在全部 profile 下已被统一拒绝（api.md V1.10 2.2），本判定是第二道防线。必测：`/api/v1/test-support;a=b/reset`、`/api/v1;x/test-support/reset`、`/api/v1/%74est-support/reset` 无令牌 → 不执行重置（得到 404）。
@@ -60,12 +61,13 @@
 | 26005 | 422 | 视频时长不能超过 {max_minutes} 分钟 | `{"max_minutes": 3, "duration_sec": 205}` | API-393 | REQ-008 字段 |
 | 26006 | 422 | 不支持的上传用途 | —（V1.4 删除原写的 `purpose`，RQ-15） | API-393 | api.md 1.10 按端白名单 |
 | 26007 | 422 | 文件无效或已过期，请重新上传 | `{"file_id": 123}`（多个文件时为按请求顺序第一个不满足的） | 所有引用 `file_id` 的业务接口（G03、G04、G06、G10、G12 等） | api.md 1.10「文件不属于当前账号」 |
-| 26008 | 422 | 文件已损坏或无法识别，请重新选择 | — | API-393 | 魔数可识别但无法解码 |
+| 26008 | 422 | 文件已损坏或无法识别，请重新选择 | — | API-393 | 魔数可识别但无法解码；另含动图 webp、CMYK 等四通道 JPEG、读不出时长或没有视频轨的 mp4（4.4，V1.8） |
+| 26009 | 422 | 图片尺寸过大，请将长边缩小到 {suggested_side_px} 像素以内后重新上传 | `{"suggested_side_px": 7000, "width": 12000, "height": 9000}` | API-393 | 像素数或边长超过解码上限（4.4，V1.8） |
 | 26404 | 404 | 文件不存在 | — | API-394 | 越权与不存在同码（NFR-007） |
 | 26501 | 503 | 上传失败，请重试 | — | API-393 | StoragePort 失败（architecture.md 3.4 降级「单张提示原因」） |
 
 - 超过网关上限（110MB）由 Nginx 拒绝，返回通用 41301「文件过大」。
-- 25006～25399、26009～26399 等未列出的码预留。
+- 25006～25399、26010～26399 等未列出的码预留。
 
 ## 3. 接口清单
 | 编号 | 方法 | 路径 | 名称 | 权限 | 关联需求 | 页面 | 迭代 |
@@ -101,11 +103,11 @@ API-407～API-409 预留给后续测试辅助接口（一致性核对 2026-11-26
 | `purpose` | string | 用途（database.md 5.15） |
 | `visibility` | string | `PUBLIC` / `PRIVATE` |
 | `url` | string | 公开文件：`/files/pub/…`（Nginx 直出，随机文件名）；私有文件：`/api/v1/{端}/files/{file_id}/content?exp={unix 秒}&sig={签名}`（见 API-394） |
-| `thumb_url` | string \| null | 图片 800px 宽缩略图地址（私有文件同样带签名）；视频为 `null` |
-| `thumb_small_url` | string \| null | 图片 400px 宽缩略图（列表卡片用） |
+| `thumb_url` | string \| null | 图片 800px 宽缩略图地址（JPEG，4.4；私有文件同样带签名）；视频为 `null` |
+| `thumb_small_url` | string \| null | 图片 400px 宽缩略图（JPEG，4.4；列表卡片用）；视频为 `null` |
 | `mime_type` | string | 识别出的 MIME：`image/jpeg`、`image/png`、`image/webp`、`video/mp4` |
 | `size_bytes` | integer | 字节数 |
-| `width` / `height` | integer \| null | 图片或视频的像素尺寸 |
+| `width` / `height` | integer \| null | 图片或视频**按显示方向**的像素尺寸（V1.8）：JPEG 带 EXIF 方向 5～8、mp4 视频轨带 90° / 270° 旋转时为宽高互换后的值，与浏览器实际显示的宽高比一致 |
 | `duration_sec` | integer \| null | 视频时长（秒）；图片为 `null` |
 
 ### 4.2 上传用途白名单与校验规则
@@ -142,6 +144,33 @@ API-407～API-409 预留给后续测试辅助接口（一致性核对 2026-11-26
 | `note` | string \| null | 说明：原因、修改前 → 修改后、不符要点、批次号等（已按视图脱敏） |
 
 前端按 ux-spec 6.17 渲染操作人：「买家（{昵称}）」「申请人（{店铺名}）」「{店铺名}」「运营管理员（{账号}）」「系统」。**「申请人」与「商家」的区分**（V1.7，设计澄清（T-009 开发））：`operator_type = MERCHANT` 且 `action` 为 `APPLICATION_SUBMIT` / `APPLICATION_WITHDRAW`（入驻申请对象上由商家发起的动作，只发生在审核通过前）时渲染为「申请人（{operator_name}）」，其余 `MERCHANT` 一律渲染为 `{operator_name}`；不按名称文字判断。
+
+### 4.4 图片与视频的处理规则（V1.8，设计澄清（T-010 开发））
+**缩略图（格式为 JPEG，用户 2026-12-16 确认，architecture.md 13.21）**
+- 每张图片生成两张：`{thumb_key}_400.jpg`、`{thumb_key}_800.jpg`，`thumb_key` = 原图存储键去掉扩展名，与原图在同一可见性目录。原图格式不变；无论原图是 jpg、png 还是 webp，缩略图一律为 JPEG。
+- 宽度 = min(400 或 800, 显示宽度)，按比例缩放，不放大；先转为 sRGB 三通道，**透明部分铺白色**；JPEG 质量 0.82；输出只含像素，不带 EXIF 等任何元数据。
+- 缩略图由校验时已解码的图像生成，不重复解码原图。解码取样须保证取样后的显示宽度 ≥ min(原显示宽度, 800)，避免长条描述图（如 750 × 10000）的缩略图发虚。
+- 生成或写入失败按 26501 处理：已写入的原图与缩略图全部删除，不插入 `sys_file`。删除文件时（上传失败回滚、24 小时未引用清理）三个文件一起删除。
+
+**方向**
+- 缩略图按 JPEG 的 EXIF 方向（1～8）旋转 / 翻转后输出；读不到或取值非法时按 1（不旋转）处理，不因此拒绝上传。png / webp 不处理方向。原图内容不改，方向由浏览器按 EXIF 显示。
+- `width` / `height` 取显示方向（4.1）；26003、26004 的判断与方向无关，其 `data` 中的宽高同样取显示方向。
+
+**像素上限**（解码前只读文件头判断；超出返回 26009）
+
+| 格式 | 像素数上限 | 边长上限 | 26009 的 `suggested_side_px` |
+|---|---|---|---|
+| jpg / png | 5100 万（51,000,000；含 8192 × 6144 的手机 5000 万像素照片） | 20,000 | 7000 |
+| webp | 1600 万（16,000,000；解码器不能边解边取样，约 20 字节 / 像素） | 20,000 | 4000 |
+
+- `suggested_side_px` 是「长边不超过它就一定能通过」的值，不是判断条件本身。
+- 同时解码数为 2；**webp，以及像素数超过 1600 万的 jpg / png，独占全部名额**（渐进式 JPEG 的系数缓存在堆外，8192 × 6144 实测约 180～320MB）。等待名额最长 30 秒，超时返回 26501。
+
+**拒绝的内容**
+- 动图 webp → 26008。四通道（CMYK / YCCK）JPEG → 26008：JDK 能解码，但转 RGB 后明显偏色，须显式判断。没有视频轨、读不出时长的 mp4 → 26008。
+- `.mov`（QuickTime）、HEIC / AVIF → 26001（不在允许格式内）。
+
+**元数据**：原图按上传的字节原样保存，其中的 EXIF（可能含拍摄位置）目前不去除；是否去除待用户决定（architecture.md 13.21）。
 
 ## 5. 接口详情
 
@@ -243,12 +272,12 @@ API-407～API-409 预留给后续测试辅助接口（一致性核对 2026-11-26
 - **响应字段**：FileRef（4.1）
 - **响应示例**：
   ```json
-  {"code": 0, "message": "ok", "data": {"file_id": 123, "purpose": "PRODUCT_IMAGE", "visibility": "PUBLIC", "url": "/files/pub/2026/11/7f3a9c1e5b.jpg", "thumb_url": "/files/pub/2026/11/7f3a9c1e5b_800.webp", "thumb_small_url": "/files/pub/2026/11/7f3a9c1e5b_400.webp", "mime_type": "image/jpeg", "size_bytes": 2345678, "width": 1600, "height": 1200, "duration_sec": null}, "request_id": "…", "server_time": "…"}
+  {"code": 0, "message": "ok", "data": {"file_id": 123, "purpose": "PRODUCT_IMAGE", "visibility": "PUBLIC", "url": "/files/pub/2026/11/7f3a9c1e5b.jpg", "thumb_url": "/files/pub/2026/11/7f3a9c1e5b_800.jpg", "thumb_small_url": "/files/pub/2026/11/7f3a9c1e5b_400.jpg", "mime_type": "image/jpeg", "size_bytes": 2345678, "width": 1600, "height": 1200, "duration_sec": null}, "request_id": "…", "server_time": "…"}
   ```
-- **校验顺序**：端与身份 → `purpose` 白名单（26006；申请人用其他用途 40302）→ 大小（26002）→ 魔数识别格式（26001）→ 解码读取宽高 / 时长（26008）→ 尺寸（26003 / 26004）/ 时长（26005）→ 写存储（26501）→ 插入 `sys_file`。
+- **校验顺序**：端与身份 → `purpose` 白名单（26006；申请人用其他用途 40302）→ 大小（26002）→ 魔数识别格式（26001）→ 读取宽高并检查像素上限（26009）→ 解码、读取时长（26008）→ 尺寸（26003 / 26004）/ 时长（26005）→ 写存储（26501）→ 插入 `sys_file`。
 - **幂等**：不做；重复上传产生两个文件，未引用的 24 小时后清理。
-- **副作用**：经 `StoragePort.put` 写入公开或私有目录；生成缩略图；插入 `sys_file`（上传者类型与 ID、用途、可见性、MIME、大小、宽高、时长、SHA-256、缩略图键）。无事件。
-- **错误码**：40001、40101、40302、41301、26001、26002、26003、26004、26005、26006、26008、26501
+- **副作用**：经 `StoragePort.put` 写入公开或私有目录；生成两张 JPEG 缩略图（4.4）；插入 `sys_file`（上传者类型与 ID、用途、可见性、MIME、大小、宽高、时长、SHA-256、缩略图键）。无事件。
+- **错误码**：40001、40101、40302、41301、26001、26002、26003、26004、26005、26006、26008、26009、26501
 
 ### API-394 下载私有文件
 - **方法与路径**：`GET /api/v1/buyer/files/{file_id}/content`、`GET /api/v1/merchant/files/{file_id}/content`、`GET /api/v1/ops/files/{file_id}/content`
@@ -269,8 +298,9 @@ API-407～API-409 预留给后续测试辅助接口（一致性核对 2026-11-26
   | `sig` | query | string | 条件必填 | base64url | 同上 |
   | `variant` | query | string | 否 | `ORIGINAL`（默认）/ `THUMB_800` / `THUMB_400` | 取原图或缩略图 |
 
-- **响应**：成功时直接返回文件流（`Content-Type` 为文件 MIME，`Cache-Control: private, max-age=3600`，`Content-Disposition: inline`）；失败时返回统一 JSON。
+- **响应**：成功时直接返回文件流（`Content-Type`：`ORIGINAL` 为文件 MIME，缩略图为 `image/jpeg`；`Cache-Control: private, max-age=3600`，`Content-Disposition: inline`）；失败时返回统一 JSON。
 - **校验顺序**：会话 → 文件存在且为私有（公开文件不经本接口，按不存在处理）→ 上传者或签名校验 → 输出。任何一项不满足都返回 26404（与不存在相同，NFR-007）。签名过期同样 26404，前端刷新所在页面重新获取地址。
+- **签名地址不得保存**（V1.8）：签名只在 2 小时内、对指定账号有效，密钥可能随重启更换（architecture.md 6.5）。业务表、快照、消息内容、AI 回答与事件一律只存 `file_id`，每次返回时由 `FileRefService` 重新生成地址；幂等首次结果缓存（10 分钟）中的地址除外。
 - **副作用**：无。
 - **错误码**：40101、26404
 

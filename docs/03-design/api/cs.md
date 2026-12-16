@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.0 |
+| 版本 | V1.1 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
-| 依据 | PRD V1.2（REQ-024；REQ-022 规则 4～8；REQ-042 规则 2e；REQ-043、REQ-045 中的客服回复；NFR-007、NFR-008、NFR-014；P-15、P-16）；交互说明 V1.1（`pages/buyer-service.md` PG-042、PG-042-L1 / L2；`pages/merchant.md` PG-130、PG-130-L1；ux-spec 5.7.7、6.7、6.10）；architecture.md V0.5（3.3、3.5、3.7、3.9）；api.md V0.4（总纲）；database.md V0.5（4.9、4.29、4.30、5.7、5.18、5.19）；技术评审记录 `reviews/design-review-v0.4.md` |
-| 更新日期 | 2026-11-28 |
+| 依据 | PRD V1.2（REQ-024；REQ-022 规则 4～8；REQ-042 规则 2e；REQ-043、REQ-045 中的客服回复；NFR-007、NFR-008、NFR-014；P-15、P-16）；交互说明 V1.1（`pages/buyer-service.md` PG-042、PG-042-L1 / L2；`pages/merchant.md` PG-130、PG-130-L1；ux-spec 5.7.7、6.7、6.10）；architecture.md V0.5（3.3、3.5、3.7、3.9）；api.md V0.4（总纲）；database.md V0.5（4.9、4.29、4.30、5.7、5.18、5.19）；技术评审记录 `reviews/design-review-v0.4.md`、设计澄清（T-010 开发） |
+| 更新日期 | 2026-12-16 |
 
 > 本册是 api.md 第 4 节 G06 的分册，遵守 api.md 第 1、2 节。编号段 API-170～API-189，本版使用 API-170～API-187，API-188～API-189 保留。WebSocket 事件的载荷见 message.md 第 5 节；第 5 节的结构（客服消息、AI 对话记录、商家在线判定）供 G02 catalog、G05 guide、G14 message 引用。字段名与 database.md 第 4 节列名同义时同名；类型只用 JSON 类型名；店铺对象统一为 `ShopBrief {shop_id, shop_name, logo_url?}`。
 
@@ -18,6 +18,7 @@
 | V0.2 | 2026-11-26 | 一致性核对（2026-11-26）：登记用户决策 CQ-01、CQ-02（按推荐）；`tip_code` 已登记于 database.md 5.7 | 架构师 | — |
 | V0.3 | 2026-11-28 | 按技术评审 design-review-v0.4 修订：(1) PM-D01 新增第 7 节「验收标准 → 承载」（REQ-022 商家侧、REQ-024）；(2) TL-B12 API-174 / API-184 幂等判断移到归属校验之后、业务校验之前；(3) TL-B04 / B15 字段与列名同名：`text` → `content`、`service_hours_text` → `cs_hours`、`online_pref` → `cs_online_pref`、`unread_count` → `buyer_unread_count` / `merchant_unread_count`；店铺对象改 `ShopBrief`；类型改 JSON 类型名；(4) TL-B14 消息流按 api.md 1.5 游标参数 `before_message_id` / `after_message_id` / `limit`（响应 `has_more_before` / `has_more_after`）；类型按 api.md 1.4 写作 `object（结构名）` / `array（元素类型）`；(5) TL-B20：已决策事项改为结论 | 架构师 | design-review-v0.4 |
 | V1.0 | 2026-11-28 | 技术评审通过（用户终审），状态改为「已评审」；评审记录 reviews/design-review-v0.4.md | 项目经理 | — |
+| V1.1 | 2026-12-16 | 设计澄清（T-010 开发）（接口契约不变）：API-177 写明缩略图的 `Content-Type` 为 `image/jpeg`（API-187 同；用户 2026-12-16 确认，api/system.md V1.8 4.4） | 架构师 | 设计澄清（T-010 开发） |
 
 ---
 
@@ -245,7 +246,7 @@
 - **关联页面**：PG-042
 - **权限**：买家（本人会话，且该文件被该会话的某条消息引用）
 - **请求参数**：`thumb`（query，`1` 取缩略图，可选）
-- **响应**：二进制图片流（`Content-Type` 为文件 MIME，`Cache-Control: private, max-age=3600`）；失败时为统一 JSON 错误
+- **响应**：二进制图片流（`Content-Type`：原图为文件 MIME，缩略图为 `image/jpeg`；`Cache-Control: private, max-age=3600`）；失败时为统一 JSON 错误
 - **副作用**：无
 - **错误码**：40101、16404（会话非本人或文件不属于该会话）
 

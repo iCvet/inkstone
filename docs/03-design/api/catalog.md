@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.1 |
+| 版本 | V1.2 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师（接口包 A1） |
-| 依据 | PRD V1.4（CHG-004：REQ-025 规则 5、AC6；REQ-019 规则 5）；api.md V0.4（通用约定、G02 编号段 API-040～069、2.3 错误码段）、architecture.md V0.4（3.2 读模型例外、3.3 catalog 模块、3.6 可见性、3.7 商家在线、6.2 性能、第 12 节交接点 4）、database.md V0.4（4.9 / 4.11～4.22、5.3 商品、5.4 档案、5.5 条目、5.18 派生状态）、PRD V1.2（REQ-004、REQ-005、REQ-006、REQ-007、REQ-013 规则 3、REQ-014 规则 1 / 4 / 5、REQ-015、REQ-019 规则 4、REQ-042 规则 2）、交互说明 V1.1（buyer-trade.md PG-001～PG-005、buyer-service.md PG-044 / PG-045 与第 5 节交接口径、ux-spec 5.7「导购回答中的跳转」） |
-| 更新日期 | 2026-12-03 |
+| 依据 | PRD V1.4（CHG-004：REQ-025 规则 5、AC6；REQ-019 规则 5）；api.md V0.4（通用约定、G02 编号段 API-040～069、2.3 错误码段）、architecture.md V0.4（3.2 读模型例外、3.3 catalog 模块、3.6 可见性、3.7 商家在线、6.2 性能、第 12 节交接点 4）、database.md V0.4（4.9 / 4.11～4.22、5.3 商品、5.4 档案、5.5 条目、5.18 派生状态）、PRD V1.2（REQ-004、REQ-005、REQ-006、REQ-007、REQ-013 规则 3、REQ-014 规则 1 / 4 / 5、REQ-015、REQ-019 规则 4、REQ-042 规则 2）、交互说明 V1.1（buyer-trade.md PG-001～PG-005、buyer-service.md PG-044 / PG-045 与第 5 节交接口径、ux-spec 5.7「导购回答中的跳转」）、设计澄清（T-010 开发） |
+| 更新日期 | 2026-12-16 |
 
 ## 修订记录
 | 版本 | 日期 | 修订内容 | 修订人 | 关联变更 |
@@ -18,6 +18,7 @@
 | V0.4 | 2026-11-28 | 框架定稿后的跟进（design-review-v0.4）：类型写法按 api.md V0.4 1.4 统一为 `object（结构名）` / `array（元素类型）`（TL-B15 跟进） | 架构师 | design-review-v0.4 |
 | V1.0 | 2026-11-28 | 技术评审通过（用户终审），状态改为「已评审」；评审记录 reviews/design-review-v0.4.md | 项目经理 | — |
 | V1.1 | 2026-12-03 | CHG-004 联动（已批准，PRD V1.4；接口契约不变）：(1) 项 16（修正设计缺口）：3.1 购物车「已失效」增加「商品在售但条目 SKU 可售库存为 0」（按条目 SKU 判定，文字「已失效 · 已售罄」，归类见 trade.md 4.6）；(2) 项 8：3.3 写明导购推荐的条件过滤复用 API-043 筛选字段与「雕刻题材」匹配规则（不含石品花纹，guide.md 1.7） | 架构师 | CHG-004 |
+| V1.2 | 2026-12-16 | 设计澄清（T-010 开发）（接口契约不变）：示例中的缩略图文件名由 `.webp` 改为 `.jpg`（用户 2026-12-16 确认，api/system.md V1.8 4.4） | 架构师 | 设计澄清（T-010 开发） |
 
 ---
 
@@ -143,7 +144,7 @@ API-048～API-069 预留。
 
 - **响应示例**：
   ```json
-  {"code": 0, "message": "ok", "data": {"unique_picks": [{"product_id": 1001, "name": "端溪麻子坑 蝠寿双全随形砚", "product_type": "UNIQUE", "category": "INKSTONE", "main_image": {"file_id": 501, "url": "/files/pub/2026/11/g1a.jpg", "thumb_url": "/files/pub/2026/11/g1a_800.webp", "thumb_small_url": "/files/pub/2026/11/g1a_400.webp"}, "price": "6800.00", "is_price_from": false, "display_status": "ON_SALE", "display_label": "在售", "is_purchasable": true, "shop": {"shop_id": 1, "shop_name": "墨石斋"}, "listed_at": "2026-11-18T10:20:00+08:00"}], "new_arrivals": []}, "request_id": "…", "server_time": "2026-11-21T14:30:00+08:00"}
+  {"code": 0, "message": "ok", "data": {"unique_picks": [{"product_id": 1001, "name": "端溪麻子坑 蝠寿双全随形砚", "product_type": "UNIQUE", "category": "INKSTONE", "main_image": {"file_id": 501, "url": "/files/pub/2026/11/g1a.jpg", "thumb_url": "/files/pub/2026/11/g1a_800.jpg", "thumb_small_url": "/files/pub/2026/11/g1a_400.jpg"}, "price": "6800.00", "is_price_from": false, "display_status": "ON_SALE", "display_label": "在售", "is_purchasable": true, "shop": {"shop_id": 1, "shop_name": "墨石斋"}, "listed_at": "2026-11-18T10:20:00+08:00"}], "new_arrivals": []}, "request_id": "…", "server_time": "2026-11-21T14:30:00+08:00"}
   ```
 - **副作用**：无。
 - **错误码**：无业务错误码（加载失败由前端按网络错误处理）
@@ -204,7 +205,7 @@ API-048～API-069 预留。
     "buy": {"is_visible": true, "can_buy": true, "disabled_reason": null},
     "seven_day_return": {"is_supported": false, "label": "不支持七天无理由退货"},
     "is_unique_notice_required": true, "is_photo_pledged": true,
-    "media": [{"media_type": "IMAGE", "file": {"file_id": 501, "url": "/files/pub/2026/11/g1a.jpg", "thumb_url": "/files/pub/2026/11/g1a_800.webp", "width": 2400, "height": 2400, "mime_type": "image/jpeg"}}],
+    "media": [{"media_type": "IMAGE", "file": {"file_id": 501, "url": "/files/pub/2026/11/g1a.jpg", "thumb_url": "/files/pub/2026/11/g1a_800.jpg", "width": 2400, "height": 2400, "mime_type": "image/jpeg"}}],
     "attributes": {"stone_type": "DUAN", "stone_type_label": "端石", "stone_other_name": null, "material_name": null, "length_mm": 210, "width_mm": 150, "height_mm": 32, "weight_g": 1250, "shape": "随形", "is_box_included": true, "drainage_type": null, "is_drain_pipe_included": null},
     "specs": [], "skus": [{"sku_id": 2001, "spec_value_ids": [], "spec_text": "", "price": "6800.00", "stock": 1, "is_sold_out": false, "stock_hint": "仅剩 1 件", "max_buy_qty": 1, "image": null}],
     "description": [{"type": "TEXT", "text": "端溪麻子坑石，随形制砚……"}],
