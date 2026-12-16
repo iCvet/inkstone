@@ -10,6 +10,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.inkstone.common.money.MoneyInput;
 import com.inkstone.common.web.ViewShaped;
 import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.Dependency;
+import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaConstructor;
 import com.tngtech.archunit.core.domain.JavaConstructorCall;
@@ -397,6 +399,60 @@ final class InkstoneArchitectureRules {
                 .should()
                 .callMethod(root + ".system.domain.OperationLog", "setOperatorName", String.class.getName())
                 .as("OperationLog.setOperatorName 只允许 OperationLogService 调用（coding-standards 7.1）");
+    }
+
+    /** 图片与视频解析库只在上传处理子进程中运行，主进程不得用它们打开上传内容（architecture.md ADR-016）。 */
+    static ArchRule mediaLibrariesOnlyInMediaPackage(String root) {
+        return noClasses()
+                .that()
+                .resideInAPackage(root + "..")
+                .and()
+                .resideOutsideOfPackage(root + ".system.media..")
+                .should()
+                .dependOnClassesThat()
+                .resideInAnyPackage(
+                        "javax.imageio..", "com.twelvemonkeys..", "net.coobird.thumbnailator..", "org.mp4parser..")
+                .as("图片 / 视频解析库只允许 system.media 使用（coding-standards 第 11 节、ADR-016）");
+    }
+
+    /** 子进程不启动 Spring，也没有数据库与外部服务的连接参数。 */
+    static ArchRule mediaPackageIsStandalone(String root) {
+        return noClasses()
+                .that()
+                .resideInAPackage(root + ".system.media..")
+                .should()
+                .dependOnClassesThat()
+                .resideInAnyPackage("org.springframework..", root + ".*.mapper..", pkg(root, "integration"))
+                .as("system.media 不依赖 Spring、mapper、integration（coding-standards 第 11 节、ADR-016）");
+    }
+
+    /** 主进程只能由 {@code system.service} 引用入口类的类名；调用其中任何代码都会在主进程内解析上传内容。 */
+    static ArchRule mediaPackageOnlyReferencedByEntryName(String root) {
+        String media = root + ".system.media";
+        return classes()
+                .that()
+                .resideInAPackage(root + "..")
+                .and()
+                .resideOutsideOfPackage(media + "..")
+                .should(new ArchCondition<JavaClass>("只由 system.service 引用 MediaWorker 的类名") {
+                    @Override
+                    public void check(JavaClass origin, ConditionEvents events) {
+                        boolean isService = origin.getPackageName().equals(root + ".system.service");
+                        for (Dependency dependency : origin.getDirectDependenciesFromSelf()) {
+                            JavaClass target = dependency.getTargetClass();
+                            if (target.getPackageName().startsWith(media)
+                                    && !(isService && target.getFullName().equals(media + ".MediaWorker"))) {
+                                events.add(SimpleConditionEvent.violated(origin, dependency.getDescription()));
+                            }
+                        }
+                        for (JavaAccess<?> access : origin.getAccessesFromSelf()) {
+                            if (access.getTargetOwner().getPackageName().startsWith(media)) {
+                                events.add(SimpleConditionEvent.violated(origin, access.getDescription()));
+                            }
+                        }
+                    }
+                })
+                .as("主进程不调用 system.media，只由 system.service 引用入口类的类名（coding-standards 第 11 节、ADR-016）");
     }
 
     private static String pkg(String root, String module) {
