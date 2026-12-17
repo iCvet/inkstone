@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.12 |
+| 版本 | V1.13 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
-| 依据 | 设计澄清（T-009 开发 / CR-T-009 第 1 轮意见 4、问题 1）：代码评审记录 docs/05-dev/reviews/CR-T-009.md、api.md V1.10 2.2、api/system.md V1.7 第 1 节、database.md V1.7 4.48；设计澄清（CR-T-008 遗留、CR-T-132 遗留）：代码评审记录 docs/05-dev/reviews/CR-T-008.md 第 2 轮问题 10、CR-T-132.md 第 1 轮建议 1～3、api.md V1.9、architecture.md V1.10；设计澄清（CR-T-008、CR-T-007 遗留）：代码评审记录 docs/05-dev/reviews/CR-T-008.md 第 1 轮、CR-T-007.md 第 2 轮与补充复核、architecture.md V1.9、database.md V1.6；设计澄清（CR-T-007）：代码评审记录 docs/05-dev/reviews/CR-T-007.md 第 1 轮、architecture.md V1.8、database.md V1.5；设计澄清（CR-T-006）：代码评审记录 docs/05-dev/reviews/CR-T-006.md、api.md V1.8、architecture.md V1.7；设计澄清（T-005 开发）：api.md V1.7、architecture.md V1.6；设计澄清（CR-T-004 建议 14）；设计澄清（CR-T-004）：代码评审记录 docs/05-dev/reviews/CR-T-004.md 第 1 轮、api.md V1.6；设计澄清（T-004 开发）：architecture.md V1.5；设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）：architecture.md V1.4、api.md V1.4；CHG-004 联动：PRD V1.4、architecture.md V1.3、api/guide.md V1.2、api/trade.md V1.1；原依据：概要设计 architecture.md V0.5、数据库设计 database.md V0.5、接口设计 api.md V0.4、技术评审记录 reviews/design-review-v0.4.md、变更单 CHG-002 第 4.1 节、用户 2026-11-25 选型决策 |
-| 更新日期 | 2026-12-16 |
+| 依据 | CHG-005 联动：PRD V1.5、api/system.md V1.13 4.5、architecture.md V1.19 ADR-017；设计澄清（T-009 开发 / CR-T-009 第 1 轮意见 4、问题 1）：代码评审记录 docs/05-dev/reviews/CR-T-009.md、api.md V1.10 2.2、api/system.md V1.7 第 1 节、database.md V1.7 4.48；设计澄清（CR-T-008 遗留、CR-T-132 遗留）：代码评审记录 docs/05-dev/reviews/CR-T-008.md 第 2 轮问题 10、CR-T-132.md 第 1 轮建议 1～3、api.md V1.9、architecture.md V1.10；设计澄清（CR-T-008、CR-T-007 遗留）：代码评审记录 docs/05-dev/reviews/CR-T-008.md 第 1 轮、CR-T-007.md 第 2 轮与补充复核、architecture.md V1.9、database.md V1.6；设计澄清（CR-T-007）：代码评审记录 docs/05-dev/reviews/CR-T-007.md 第 1 轮、architecture.md V1.8、database.md V1.5；设计澄清（CR-T-006）：代码评审记录 docs/05-dev/reviews/CR-T-006.md、api.md V1.8、architecture.md V1.7；设计澄清（T-005 开发）：api.md V1.7、architecture.md V1.6；设计澄清（CR-T-004 建议 14）；设计澄清（CR-T-004）：代码评审记录 docs/05-dev/reviews/CR-T-004.md 第 1 轮、api.md V1.6；设计澄清（T-004 开发）：architecture.md V1.5；设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）：architecture.md V1.4、api.md V1.4；CHG-004 联动：PRD V1.4、architecture.md V1.3、api/guide.md V1.2、api/trade.md V1.1；原依据：概要设计 architecture.md V0.5、数据库设计 database.md V0.5、接口设计 api.md V0.4、技术评审记录 reviews/design-review-v0.4.md、变更单 CHG-002 第 4.1 节、用户 2026-11-25 选型决策 |
+| 更新日期 | 2026-12-17 |
 
 ## 修订记录
 | 版本 | 日期 | 修订内容 | 修订人 | 关联变更 |
@@ -29,6 +29,7 @@
 | V1.10 | 2026-12-09 | 设计澄清（CR-T-008 遗留、CR-T-132 遗留）：(1) 8.1 新增「完整上下文集成测试的基类」——启动完整应用上下文的集成测试必须继承 `IntegrationTestBase` 体系，不得另写 `@SpringBootTest`，由单独的 ArchUnit 测试类（`ImportOption.OnlyIncludeTests`）守卫；第 9 节 ArchUnit 行同步（CR-T-008 第 2 轮问题 10）；(2) 6-1 幂等占位改为**带本请求标识**：占位值 `P` + UUID，写首次结果与删除占位用 Lua 比较后替换 / 比较后删除，只作用于本请求自己的占位（api.md V1.9 1.8，CR-T-132 建议 3）；业务失败分支删除占位改用 `releaseQuietly`，不让 Redis 命令错误盖掉业务错误码（建议 1）；写结果失败两类路径的 Javadoc 口径（建议 2）；补必测场景 | 架构师 | 设计澄清（CR-T-008 遗留、CR-T-132 遗留） |
 | V1.11 | 2026-12-09 | 设计澄清（T-009 开发 / CR-T-009 第 1 轮）：(1) 7.1 新增「操作日志」行：操作人只经 `Operator` 工厂、写入只经 `OperationLogWriter`，ArchUnit 限制 `OperationLog.setOperatorName` 只由 `OperationLogService` 调用；(2) 7.1 新增「按路径工作的过滤器」行：不得用原始 `getRequestURI()` 做前缀判断，测试辅助路径用 `common/web` 唯一判定工具（api/system.md V1.7 第 1 节），含 `;` / `%` 的路径已由最早的过滤器拒绝（api.md V1.10 2.2）；(3) 测试工具表 ArchUnit 行同步 | 架构师 | 设计澄清（T-009 开发）、CR-T-009 |
 | V1.12 | 2026-12-16 | 设计澄清（CR-T-010 第 2 轮）：第 11 节上传文件一条补充——图片与视频解析库只能在 `com.inkstone.system.media` 包（子进程内运行）中使用，由 ArchUnit 检查（architecture.md ADR-016） | 架构师 | 设计澄清（CR-T-010 第 2 轮） |
+| V1.13 | 2026-12-17 | CHG-005 联动（已批准，PRD V1.5 NFR-021）：第 11 节新增「上传内容只保存去除隐私信息后的文件」；8.3 新增第 15 条必测场景 | 架构师 | CHG-005 |
 
 ---
 
@@ -369,6 +370,7 @@ throw BizException.invalidField("reason", "REQUIRED", "请选择售后原因"); 
 12. **事件与消息**：业务事务回滚时事务外发表中没有事件；提交后事件被投递且只标记一次「已投递」；同一事件重复投递给消费者时只产生一次效果（站内消息只一条、退款只调用一次渠道）；RabbitMQ 停止时业务提交照常成功、事件保持「待投递」，恢复后补投；**事件类型目录守卫**（V1.8）：`EventType`、`EventAggregateType` 的每个值都能插入 `sys_outbox_event`（真实 MySQL 执行全部迁移后的集成测试）。
 13. **Redis 降级**：Redis 停止时登录态校验、下单、限流（降级为进程内）、发号、幂等兜底都能工作，且不产生重复订单或重复编号。**健康检查**（V1.8）：依赖不可用时 `health()` 不抛异常、状态非 UP、包装后为 `DEGRADED`、整体仍 `UP`；退避期内健康检查不发起连接 / 命令（替身计数）；Redis / RabbitMQ 停机期间反复请求 `/actuator/health`，应用对该故障仍只记 1 条 WARN、恢复 1 条 INFO，且没有 Boot 健康指标的 WARN（日志捕获断言覆盖全部 logger，不只投递线程）。
 14. **导购（用 `FakeChatModel`，不测模型质量）**：引用编号 → 来源列表与版本；数据块外的编号被丢弃；文化讲解无引用时附上提供的来源；检索失败不调用模型；限流三级与预算触顶；P-13 超时（`FakeChatModel` 挂起时第 30 秒发 `error`、不早于 30 秒，意图识别耗时计入同一计时器；明确失败时立即发 `error`，CHG-004）；追问旧价 `mentioned_price` ≠ 当前价时为固定回复 FS-41 + 卡片且未调用生成模型；推荐候选条件硬过滤（类目 / 石种 / 雕刻题材 / 尺寸）后只放宽预算，条件过滤为空返回 FS-42、全站无可购买返回 FS-26；`finish_reason` 写入 `gen_params`；游客订单类问题不调模型并返回登录动作；转人工 AI 记录中跨店回答整条替换（REQ-022 规则 5）。
+15. **上传文件去除隐私信息**（V1.13，NFR-021，REQ-008-AC7～AC12）：按 architecture.md 13.25「测试要求」分层覆盖；断言以「改写后的文件只含白名单内容」为准，不能只断言植入的某几个标签消失；像素与音视频数据须逐值 / 逐字节比较。
 
 ### 8.4 测试数据
 - 每个测试自行构造数据（`support/` 下的测试数据工厂 / builder），测试之间不共享状态、不依赖执行顺序；集成测试每个测试类使用独立的数据或在测试后清理。
@@ -418,6 +420,7 @@ throw BizException.invalidField("reason", "REQUIRED", "请选择售后原因"); 
 - [ ] 手机号与地址按端与场景在服务端脱敏（NFR-008）
 - [ ] 上传文件按魔数识别类型并限制大小 / 尺寸；私有文件只能经鉴权接口下载
 - [ ] 上传的图片与视频只在子进程中解析（architecture.md ADR-016，V1.12）：`javax.imageio`、`com.twelvemonkeys`、`net.coobird.thumbnailator`、`org.mp4parser` 只允许 `com.inkstone.system.media` 包使用（**ArchUnit**）；该包不依赖 Spring、mapper 与 integration；启动子进程的代码在 `system.service`，只引用入口类的类名，主进程的其他代码不得调用该包（测试除外）
+- [ ] **用户上传的内容只能经 `FileUploadService` 保存，且只保存子进程改写后的 `sanitized`**（V1.13，NFR-021，architecture.md ADR-017）：任何分支都不得把上传的原始文件写入 `StoragePort`；改写按白名单复制，不得改成「查找并删除」，白名单增加一项须先改 api/system.md 4.5；被去除的内容（位置、设备等）不写日志
 - [ ] 写操作只接受 JSON（或 multipart 上传）并校验 `Origin`（CSRF）
 - [ ] 支付通知验签通过才处理；金额与支付单比对后才入账
 - [ ] 导购：外部文本只进数据块；没有写操作能力；不输出系统提示；订单数据只按登录买家查询

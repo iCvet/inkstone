@@ -45,7 +45,7 @@
 <script>
 var DOCS = {
   user: ['砚台文化电商平台用户协议', '用户协议', ['一、协议的范围', '二、账号注册与使用', '三、商品交易规则（含孤品不支持七天无理由退货的说明）', '四、AI 导购服务说明（内容由 AI 生成，仅供参考）', '五、责任与免责', '六、协议的变更与终止']],
-  privacy: ['砚台文化电商平台隐私政策', '隐私政策', ['一、我们收集哪些信息（手机号、收货地址、订单与客服记录、导购对话）', '二、信息的使用与共享（向商家提供收货信息用于发货；商家只能看到脱敏手机号）', '三、信息的存储期限（导购记录 90 天、客服消息 180 天等）', '四、您的权利', '五、未成年人保护', '六、联系我们']],
+  privacy: ['砚台文化电商平台隐私政策', '隐私政策', ['一、我们收集哪些信息（手机号、收货地址、订单与客服记录、导购对话）', '二、信息的使用与共享（向商家提供收货信息用于发货；商家只能看到脱敏手机号）', '三、信息的存储期限（导购记录 90 天、客服消息 180 天等）', '四、您的权利', '五、未成年人保护', '六、联系我们'], '您上传的图片和视频，我们在保存前会自动去除其中的拍摄位置、拍摄时间、设备等信息，只保留显示方向和色彩。'],
   settle: ['砚台文化电商平台商家入驻协议', '商家入驻协议', ['一、入驻条件与资质', '二、商品与文化档案的真实性承诺', '三、佣金与结算（演示期仅记账，不发生真实打款）', '四、售后与客服服务要求', '五、平台监管（违规下架、店铺冻结）', '六、协议的终止']]
 };
 var cur = 'user';
@@ -53,7 +53,7 @@ function pick(k) {
   cur = DOCS[k] ? k : 'user'; var d = DOCS[cur];
   ['user', 'privacy', 'settle'].forEach(function (x) { document.getElementById('t-' + x).classList.toggle('on', x === cur); });
   document.getElementById('d-title').textContent = d[0]; document.getElementById('bc').textContent = d[1];
-  document.getElementById('d-body').innerHTML = d[2].map(function (h) { return '<h2>' + Proto.esc(h) + '</h2><p class="placeholder">（占位内容）本条款正文由平台运营提供。</p>'; }).join('');
+  document.getElementById('d-body').innerHTML = (d[3] ? '<p class="policy-lead">' + Proto.esc(d[3]) + '</p>' : '') + d[2].map(function (h) { return '<h2>' + Proto.esc(h) + '</h2><p class="placeholder">（占位内容）本条款正文由平台运营提供。</p>'; }).join('');
   document.title = 'PG-054 ' + d[1];
 }
 Proto.init({

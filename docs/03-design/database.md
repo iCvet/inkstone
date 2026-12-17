@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.9 |
+| 版本 | V1.10 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
-| 依据 | PRD V1.4（含 CHG-001～CHG-004）、交互说明 V1.1、概要设计 architecture.md V0.4、接口设计 api.md V0.3、用户 2026-11-25 选型决策、用户 2026-11-26 决策、技术评审记录 reviews/design-review-v0.4.md、设计澄清 PRE-10、设计澄清（CR-T-007）、设计澄清（CR-T-008、CR-T-007 遗留）、设计澄清（T-009 开发）、设计澄清（T-011 开发）、设计澄清（T-010 开发） |
-| 更新日期 | 2026-12-16 |
+| 依据 | PRD V1.5（含 CHG-001～CHG-005）、交互说明 V1.1、概要设计 architecture.md V0.4、接口设计 api.md V0.3、用户 2026-11-25 选型决策、用户 2026-11-26 决策、技术评审记录 reviews/design-review-v0.4.md、设计澄清 PRE-10、设计澄清（CR-T-007）、设计澄清（CR-T-008、CR-T-007 遗留）、设计澄清（T-009 开发）、设计澄清（T-011 开发）、设计澄清（T-010 开发） |
+| 更新日期 | 2026-12-17 |
 
 > 本文分两部分编写。**第一部分（V0.1～V0.2）**定下：数据库与命名规范、公共字段与类型约定、概念模型、全量表清单、统一枚举与状态字典（含事件类型）、业务编号规则。**第二部分（V0.3，数据库包）**补充第 4 节物理表结构与索引、5.17 操作日志动作、第 7～9 节，并同步编写 `schema.sql`（建表）与 `seed.sql`（种子）；第二部分没有改动第一部分定下的表名、枚举编码和编号格式，需要调整框架的事项另行提出。
 
@@ -29,6 +29,7 @@
 | V1.7 | 2026-12-09 | 设计澄清（T-009 开发；**不改表结构、索引、CHECK 与种子数据**，schema.sql / seed.sql 不变）：(1) 8.1「测试环境重置」改为清空**全部 51 张表（含禁删表与 `sys_region`）**、只保留 `flyway_schema_history`，`sys_region` 随 base 种子恢复（原写「除 `sys_region` 外」，与 api/system.md API-397 第 2 步矛盾，按实现与接口统一）；原 ①～⑥ 编号清单删去，步骤与各步承接任务以 api/system.md V1.7 API-397 为唯一来源，写明密码哈希重写由 T-012、知识片段补建由 T-048、可见快照由 T-049 经 `TestDataResetListener` 实现；并要求 T-013 的完整行政区划种子用多行 `INSERT`；(2) 4.47 登记 API-398 越界时同步放宽 `min_value` / `max_value`（仅测试库）；5.16 登记 P-07 不可单独覆盖、P-10～P-18 编码不实现字典接口的理由；(3) 4.48 `operator_name` 写明展示名快照的取回规则（「申请人」按动作判定，不按名称文字），不加列；(4) 5.17 写明「每个动作只属于一个对象类型」，`target_type` 由动作决定；(5) 补充（CR-T-009 第 1 轮）：4.48 写明快照最长 39 字、`Operator` 构造按 ≤ 50 码点校验、写入只经工厂（ArchUnit）；8.1 写明重置前校验库名 `inkstone_test` | 架构师 | 设计澄清（T-009 开发） |
 | V1.8 | 2026-12-15 | 设计澄清（T-011 开发；**不改表结构、索引、CHECK 与种子数据**，schema.sql / seed.sql 不变）：4.5 写明 `code_hash` 的计算输入与密钥口径（architecture.md V1.12 6.5）；校验查询改为「该手机号 + 用途最近一次发送的一条，取出后再判断已用与过期」，原写「最近一条未使用、未过期」会使新码用掉后更早的旧码重新可用 | 架构师 | 设计澄清（T-011 开发） |
 | V1.9 | 2026-12-16 | 设计澄清（T-010 开发）（**不改表结构、索引、CHECK 与种子数据**，schema.sql / seed.sql 不变）：4.49 缩略图文件名后缀由 `.webp` 改为 `.jpg`（用户 2026-12-16 确认），`thumb_key` 仍只存前缀；`width` / `height` 写明按显示方向（EXIF 方向、视频旋转之后） | 架构师 | 设计澄清（T-010 开发） |
+| V1.10 | 2026-12-17 | CHG-005 联动（已批准，PRD V1.5 NFR-021；**不改表结构、CHECK 与种子数据**，schema.sql / seed.sql 不变，无迁移）：4.49 `size_bytes`、`sha256`、`width` / `height` 说明改为保存后的文件（去除隐私信息之后，png 按 eXIf 方向），补存量与 NFR-021 的口径；第 7 节补 NFR-021 落点 | 架构师 | CHG-005 |
 
 ---
 
@@ -1615,7 +1616,7 @@ erDiagram
 约束与备注：CHECK `ck_sys_operation_log_operator_type`、`ck_sys_operation_log_target_type`、`ck_sys_operation_log_operator`（非 `SYSTEM` 时 `operator_id` 非空）。`action` 不加 CHECK：动作清单在接口分册陆续定稿，以 5.17 为登记处，一致性核对后如需可追加 CHECK。与业务操作同一事务写入；禁止物理删除（1.3）。
 
 ### 4.49 `sys_file`（文件 · system）
-说明：上传文件的元数据；公开 / 私有分目录（ADR-011）。
+说明：上传文件的元数据；公开 / 私有分目录（ADR-011）。保存的文件已去除隐私信息（NFR-021，api/system.md 4.5）；本表不记录被去除的拍摄时间、位置、设备等内容，也不另存原始文件（V1.10）。
 
 | 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
 |---|---|---|---|---|---|
@@ -1623,11 +1624,11 @@ erDiagram
 | visibility | VARCHAR(32) | 否 | — | | 5.15 |
 | purpose | VARCHAR(32) | 否 | — | | 5.15 |
 | mime_type | VARCHAR(64) | 否 | — | | 按文件头魔数识别的类型 |
-| size_bytes | BIGINT | 否 | — | | 字节数 |
-| width | INT | 是 | NULL | | 图片 / 视频宽（像素，按显示方向，V1.9） |
-| height | INT | 是 | NULL | | 图片 / 视频高（像素，按显示方向，V1.9） |
+| size_bytes | BIGINT | 否 | — | | 字节数，**保存后的文件**（去除隐私信息之后，V1.10） |
+| width | INT | 是 | NULL | | 图片 / 视频宽（像素，按显示方向，V1.9；png 按图像数据之前的 eXIf 方向，V1.10） |
+| height | INT | 是 | NULL | | 图片 / 视频高（同上） |
 | duration_sec | INT | 是 | NULL | | 视频时长（秒） |
-| sha256 | CHAR(64) | 否 | — | | 内容摘要（完整性校验） |
+| sha256 | CHAR(64) | 否 | — | | 内容摘要（完整性校验），**保存后的文件**；与用户手中的原文件不同，不能用于与原文件比对（V1.10） |
 | thumb_key | VARCHAR(255) | 是 | NULL | | 缩略图键前缀：400px / 800px 两张按 `{thumb_key}_400.jpg`、`{thumb_key}_800.jpg` 存放（JPEG，用户 2026-12-16 确认；api/system.md V1.8 4.4）；视频为 NULL |
 | uploader_type | VARCHAR(32) | 否 | — | | `BUYER` / `MERCHANT` / `OPS` |
 | uploader_id | BIGINT | 否 | — | | 上传者账号 ID（不建索引，4.0 第 7 条例外 a：只用于取文件后比对归属） |
@@ -1641,6 +1642,8 @@ erDiagram
 | idx_sys_file_referenced_at_created_at | referenced_at, created_at | 普通 | 每日清理：`referenced_at IS NULL AND created_at < now − 24 小时`（api.md 1.10） |
 
 约束与备注：CHECK `ck_sys_file_visibility`、`ck_sys_file_purpose`、`ck_sys_file_uploader_type`、`ck_sys_file_size`（`> 0`）、`ck_sys_file_visibility_by_purpose`（6 种私有用途必须 `PRIVATE`，其余 `PUBLIC`，与 5.15 一致）。业务对象保存时在同一事务把所引用文件的 `referenced_at` 置为当时（只置一次，不回退）：被引用过的文件不再清理，订单快照中的主图因此始终可用。可见性可由用途推出，单独落列的理由是它决定存储目录与下载路径，CHECK 保证两者一致。
+
+**存量**（V1.10，CHG-005）：不做迁移与清洗。演示图片（`public/demo/`）经扫描不含元数据。开发 / 测试环境若手工上传过真实照片：测试重置（API-397）只清表、不删磁盘文件，须手动清空存储目录中 `public/demo/` 以外的内容。
 
 ### 4.50 `sys_region`（行政区划 · system）
 说明：中国大陆省 / 地 / 县三级（GB/T 2260 六位代码），种子数据；进程内缓存。
@@ -2170,7 +2173,7 @@ architecture.md 3.5 的每个扫描任务都有「状态 + 截止列」复合索
 | REQ-045 桌面通知 | `sys_outbox_event`（`order.pay_reminder` 等）、`trd_order`（`is_pay_reminded`） | `msg_notice`（兜底查看） |
 | REQ-046 支付沙箱 | `pay_payment`、`pay_notify`、`pay_refund`、`pay_return_back` | `pay_payment`（补查扫描） |
 
-非功能需求的主要落点：NFR-004 → `prd_product` 条件更新、`ck_prd_sku_stock`；NFR-007 → 8 类数据的归属列（`buyer_id` / `shop_id` / 会话归属）均在索引前缀；NFR-009 → `gd_message`、`gd_message_source`；NFR-014 → 禁删表（1.3）与 `sys_operation_log`（关键操作动作编码见 5.17，含 PRD V1.3 补列的解除违规 `PRODUCT_VIOLATION_LIFT`、解除冻结 `SHOP_UNFREEZE`，CHG-003）；NFR-015 → `DECIMAL(12,2)` 与金额 CHECK；NFR-017 → `utf8mb4`；NFR-018 → 截止列 + 4.52 扫描索引；NFR-020 → `gd_llm_call`。
+非功能需求的主要落点：NFR-004 → `prd_product` 条件更新、`ck_prd_sku_stock`；NFR-007 → 8 类数据的归属列（`buyer_id` / `shop_id` / 会话归属）均在索引前缀；NFR-009 → `gd_message`、`gd_message_source`；NFR-014 → 禁删表（1.3）与 `sys_operation_log`（关键操作动作编码见 5.17，含 PRD V1.3 补列的解除违规 `PRODUCT_VIOLATION_LIFT`、解除冻结 `SHOP_UNFREEZE`，CHG-003）；NFR-015 → `DECIMAL(12,2)` 与金额 CHECK；NFR-017 → `utf8mb4`；NFR-018 → 截止列 + 4.52 扫描索引；NFR-020 → `gd_llm_call`；NFR-021 → `sys_file` 只保存去除隐私信息后的文件（4.49，V1.10）。
 
 ## 8. 初始化数据
 种子 SQL 汇总在 `docs/03-design/seed.sql`（评审与验证用），T-001 时按下表拆到 `backend/src/main/resources/db/seed/` 下。
