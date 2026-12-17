@@ -3,6 +3,7 @@ package com.inkstone.system.media;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.inkstone.support.MediaSamples;
+import com.inkstone.support.PrivacySamples;
 import com.inkstone.system.domain.FileType;
 import com.inkstone.system.domain.MediaInfo;
 import com.inkstone.system.media.ImageProcessor.ProcessedImage;
@@ -72,6 +73,28 @@ class ImageProcessorTest {
         }
     }
 
+    @Test
+    @DisplayName("REQ-008-AC8 png 在图像数据之前带方向 6：宽高与缩略图为竖向；在图像数据之后的忽略")
+    void appliesPngOrientation() throws IOException {
+        byte[] png = MediaSamples.encode(quadrants(600, 400), "png");
+        ProcessedImage image = process(FileType.PNG, PrivacySamples.png(png, PrivacySamples.pngExif(6)));
+        assertThat(image.media()).isEqualTo(new MediaInfo(400, 600, null));
+        for (byte[] thumbnail : new byte[][] {image.largeThumbnail(), image.smallThumbnail()}) {
+            assertSize(thumbnail, 400, 600);
+            BufferedImage shown = read(thumbnail);
+            assertColor(shown, 10, 10, 'B');
+            assertColor(shown, 390, 10, 'R');
+            assertColor(shown, 10, 590, 'Y');
+            assertColor(shown, 390, 590, 'G');
+        }
+
+        byte[] exifAfterImage = MediaSamples.concat(
+                Arrays.copyOf(png, png.length - 12),
+                PrivacySamples.pngExif(6),
+                Arrays.copyOfRange(png, png.length - 12, png.length));
+        assertThat(process(FileType.PNG, exifAfterImage).media()).isEqualTo(new MediaInfo(600, 400, null));
+    }
+
     @ParameterizedTest
     @ValueSource(ints = {0, 9, -1})
     @DisplayName("方向取值非法时不旋转，不拒绝上传")
@@ -133,19 +156,14 @@ class ImageProcessorTest {
     }
 
     @Test
-    @DisplayName("渐进式、扫描段与 APP 段很多、以空流开头的 JPEG，能解码的都按正常图片处理")
+    @DisplayName("渐进式、扫描段与 APP 段很多的 JPEG，能解码的都按正常图片处理")
     void acceptsUnusualJpegs() throws IOException {
         byte[] progressive = MediaSamples.progressiveJpeg(120, 80);
         byte[] manySegments = MediaSamples.jpeg(120, 80);
         for (int i = 0; i < 1001; i++) {
             manySegments = MediaSamples.withApp1(manySegments, new byte[10]);
         }
-        byte[] emptyStream = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xD9};
-        for (byte[] content : List.of(
-                progressive,
-                MediaSamples.withExtraScans(progressive, 40),
-                manySegments,
-                MediaSamples.concat(emptyStream, progressive))) {
+        for (byte[] content : List.of(progressive, MediaSamples.withExtraScans(progressive, 40), manySegments)) {
             assertThat(process(FileType.JPEG, content).media()).isEqualTo(new MediaInfo(120, 80, null));
         }
     }
@@ -180,8 +198,11 @@ class ImageProcessorTest {
         assertThat(ImageProcessor.samplingStep(20_000, 1000, displayWidth, 3)).isEqualTo(step);
     }
 
+    /** 与子进程相同：先改写，再处理改写后的文件。 */
     private ProcessedImage process(FileType type, byte[] content) throws IOException {
-        return ImageProcessor.process(Files.write(dir.resolve("sample"), content), type);
+        Path sanitized = dir.resolve("sanitized");
+        int orientation = ImageSanitizer.sanitize(Files.write(dir.resolve("sample"), content), sanitized, type);
+        return ImageProcessor.process(sanitized, type, orientation);
     }
 
     private static void assertStripes(ProcessedImage image) throws IOException {

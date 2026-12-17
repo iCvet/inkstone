@@ -2,6 +2,7 @@ package com.inkstone.system.media;
 
 import com.inkstone.system.domain.FileType;
 import com.inkstone.system.domain.MediaFiles;
+import com.inkstone.system.domain.MediaInfo;
 import com.inkstone.system.domain.MediaResult;
 import com.inkstone.system.media.ImageProcessor.ProcessedImage;
 import java.io.IOException;
@@ -12,8 +13,8 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 
 /**
- * 上传处理子进程的入口：处理一个工作目录中的上传内容，写回结果与缩略图后退出（architecture.md ADR-016）。时限、堆上限与退出码的含义由启动它的
- * {@code system.service.MediaProcess} 决定。
+ * 上传处理子进程的入口：处理一个工作目录中的上传内容，写回要保存的文件、缩略图与结果后退出（architecture.md ADR-016、ADR-017）。时限、堆上限与
+ * 退出码的含义由启动它的 {@code system.service.MediaProcess} 决定。
  */
 public final class MediaWorker {
 
@@ -52,19 +53,29 @@ public final class MediaWorker {
         FileType type = detectType(files.content());
         MediaResult result;
         try {
-            if (type == FileType.MP4) {
-                result = MediaResult.ok(Mp4Inspector.inspect(files.content()));
-            } else {
-                ProcessedImage image = ImageProcessor.process(files.content(), type);
-                Files.write(files.largeThumbnail(), image.largeThumbnail());
-                Files.write(files.smallThumbnail(), image.smallThumbnail());
-                result = MediaResult.ok(image.media());
-            }
+            result = MediaResult.ok(type == FileType.MP4 ? processVideo(files) : processImage(files, type));
         } catch (MediaRejectedException e) {
             e.printStackTrace(System.out);
             result = e.result();
         }
         Files.writeString(files.result(), result.toLine());
+    }
+
+    /** 先改写，再用改写后的文件解码：同一次解码顺带证明改写结果可用（ADR-017）。 */
+    private static MediaInfo processImage(MediaFiles files, FileType type) throws IOException {
+        int orientation = ImageSanitizer.sanitize(files.content(), files.sanitizing(), type);
+        ProcessedImage image = ImageProcessor.process(files.sanitizing(), type, orientation);
+        Files.write(files.largeThumbnail(), image.largeThumbnail());
+        Files.write(files.smallThumbnail(), image.smallThumbnail());
+        Files.move(files.sanitizing(), files.sanitized());
+        return image.media();
+    }
+
+    /** 视频目前原样保存，去除隐私信息由 T-135 实现。 */
+    private static MediaInfo processVideo(MediaFiles files) throws IOException {
+        MediaInfo media = Mp4Inspector.inspect(files.content());
+        Files.move(files.content(), files.sanitized());
+        return media;
     }
 
     private static FileType detectType(Path content) throws IOException {

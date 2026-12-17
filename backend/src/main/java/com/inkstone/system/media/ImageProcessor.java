@@ -42,11 +42,13 @@ final class ImageProcessor {
     private ImageProcessor() {}
 
     /**
+     * @param file 改写后的图片，见 {@link ImageSanitizer}；除方向外不含元数据
+     * @param orientation {@code file} 中的方向，1～8
      * @throws MediaRejectedException 无法解码、不接受的种类或尺寸过大
      * @throws IOException 缩略图生成失败
      */
-    static ProcessedImage process(Path file, FileType type) throws IOException {
-        Header header = readHeader(file, type);
+    static ProcessedImage process(Path file, FileType type, int orientation) throws IOException {
+        Header header = readHeader(file, type, orientation);
         BufferedImage decoded = withReader(file, type, reader -> {
             ImageReadParam param = reader.getDefaultReadParam();
             param.setSourceSubsampling(header.step(), header.step(), 0, 0);
@@ -80,17 +82,14 @@ final class ImageProcessor {
         }
     }
 
-    private static Header readHeader(Path file, FileType type) {
+    private static Header readHeader(Path file, FileType type, int orientation) {
         return withReader(file, type, reader -> {
-            // png / webp 不处理方向
-            JpegHeader jpeg = type == FileType.JPEG ? JpegHeader.read(file) : null;
             int width = reader.getWidth(0);
             int height = reader.getHeight(0);
-            int orientation = jpeg == null ? 1 : jpeg.orientation();
-            int displayWidth = JpegHeader.isTransposed(orientation) ? height : width;
-            int displayHeight = JpegHeader.isTransposed(orientation) ? width : height;
+            int displayWidth = ExifOrientation.isTransposed(orientation) ? height : width;
+            int displayHeight = ExifOrientation.isTransposed(orientation) ? width : height;
             requireWithinLimits(displayWidth, displayHeight, type);
-            if (jpeg != null && jpeg.components() == 4) {
+            if (type == FileType.JPEG && JpegHeader.components(file) == 4) {
                 // CMYK / YCCK：JDK 能解码，但转为 RGB 后明显偏色
                 throw new IOException("four-channel jpeg");
             }
@@ -153,7 +152,7 @@ final class ImageProcessor {
 
     /**
      * 扩展格式（VP8X）的画布尺寸与内层有损帧的尺寸各写一份，解码器按后者分配内存：二者不一致时，很小的画布可以夹带一个超大的帧。规范要求静态
-     * 图片的两者相等，这里据此检查；动图不接受。
+     * 图片的两者相等，这里据此检查。
      */
     private static void requireConsistentWebp(Path file, int width, int height) throws IOException {
         try (ImageInputStream in = new WebpInputStream(file)) {
@@ -165,9 +164,6 @@ final class ImageProcessor {
                 long length = in.readUnsignedInt();
                 long start = in.getStreamPosition();
                 String chunk = new String(fourCc, StandardCharsets.ISO_8859_1);
-                if (chunk.equals("ANIM") || chunk.equals("ANMF")) {
-                    throw new IOException("animated webp");
-                }
                 if (chunk.equals("VP8 ")) {
                     // 帧头：3 字节帧标记 + 3 字节起始码，然后是各 14 位的宽、高
                     in.seek(start + 6);
@@ -191,7 +187,7 @@ final class ImageProcessor {
      */
     record ProcessedImage(MediaInfo media, byte[] largeThumbnail, byte[] smallThumbnail) {}
 
-    /** 按显示方向的宽高、EXIF 方向与取样步长。 */
+    /** 按显示方向的宽高、方向与取样步长。 */
     private record Header(int displayWidth, int displayHeight, int orientation, int step) {}
 
     @FunctionalInterface

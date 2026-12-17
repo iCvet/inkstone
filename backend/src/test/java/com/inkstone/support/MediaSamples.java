@@ -124,10 +124,11 @@ public final class MediaSamples {
         return concat(
                 new byte[] {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'},
                 pngChunk("IHDR", ihdr),
-                pngChunk("IDAT", new byte[0]));
+                pngChunk("IDAT", new byte[0]),
+                pngChunk("IEND", new byte[0]));
     }
 
-    private static byte[] pngChunk(String type, byte[] data) {
+    public static byte[] pngChunk(String type, byte[] data) {
         CRC32 crc = new CRC32();
         crc.update(ascii(type));
         crc.update(data);
@@ -229,12 +230,12 @@ public final class MediaSamples {
         return out.toByteArray();
     }
 
-    private static byte[] riff(byte[] chunks) {
+    public static byte[] riff(byte[] chunks) {
         return concat(ascii("RIFF"), littleEndian(chunks.length + 4), ascii("WEBP"), chunks);
     }
 
-    private static byte[] chunk(String fourCc, byte[] data) {
-        return concat(ascii(fourCc), littleEndian(data.length), data);
+    public static byte[] chunk(String fourCc, byte[] data) {
+        return concat(ascii(fourCc), littleEndian(data.length), data, new byte[data.length % 2]);
     }
 
     private static byte[] littleEndian(int value) {
@@ -244,7 +245,7 @@ public final class MediaSamples {
                 .array();
     }
 
-    private static byte[] ascii(String text) {
+    public static byte[] ascii(String text) {
         return text.getBytes(StandardCharsets.US_ASCII);
     }
 

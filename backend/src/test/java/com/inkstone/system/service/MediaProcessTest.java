@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -11,13 +12,18 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.inkstone.common.error.BizException;
 import com.inkstone.common.error.ErrorCode;
+import com.inkstone.support.ImageParts;
+import com.inkstone.support.ImagePixels;
 import com.inkstone.support.MediaSamples;
 import com.inkstone.support.Poll;
+import com.inkstone.support.PrivacySamples;
 import com.inkstone.system.domain.FileType;
 import com.inkstone.system.domain.MediaFiles;
 import com.inkstone.system.domain.MediaInfo;
 import com.inkstone.system.media.MediaWorker;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -26,6 +32,8 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.stream.Stream;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -33,6 +41,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 
@@ -68,15 +78,35 @@ class MediaProcessTest {
     }
 
     @Test
-    @DisplayName("真实的图片与视频：返回宽高与时长，图片的两张缩略图在工作目录中")
-    void processesRealContent() throws IOException {
-        MediaProcess process = new MediaProcess();
-        assertThat(run(process, FileType.PNG, MediaSamples.png(1000, 500))).isEqualTo(new MediaInfo(1000, 500, null));
-        assertThat(files.largeThumbnail()).isNotEmptyFile();
-        assertThat(files.smallThumbnail()).isNotEmptyFile();
+    @DisplayName("真实的视频：返回宽高与时长，要保存的文件在工作目录中")
+    void processesRealVideo() throws IOException {
+        byte[] video = MediaSamples.mp4(640, 360, 61_000);
+        assertThat(run(new MediaProcess(), FileType.MP4, video)).isEqualTo(new MediaInfo(640, 360, 61));
+        assertThat(files.sanitized()).hasBinaryContent(video);
+        assertThat(logs.list).isEmpty();
+    }
 
-        assertThat(run(process, FileType.MP4, MediaSamples.mp4(640, 360, 61_000)))
-                .isEqualTo(new MediaInfo(640, 360, 61));
+    static Stream<Arguments> plantedImages() {
+        byte[] jpeg = MediaSamples.jpeg(60, 40);
+        byte[] png = MediaSamples.png(60, 40);
+        return Stream.of(
+                Arguments.of(FileType.JPEG, PrivacySamples.jpeg(jpeg, 6, ByteOrder.BIG_ENDIAN), 40, 60),
+                Arguments.of(FileType.PNG, PrivacySamples.png(png, PrivacySamples.pngExif(6)), 40, 60),
+                Arguments.of(FileType.WEBP, PrivacySamples.webp(PrivacySamples.lossyWebp(), 24, 16), 24, 16));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("plantedImages")
+    @DisplayName("NFR-021 真实的图片：要保存的文件只剩白名单内容，像素不变；宽高与两张缩略图按显示方向（方向 6 为竖向）")
+    void sanitizesImage(FileType type, byte[] upload, int width, int height) throws IOException {
+        assertThat(run(new MediaProcess(), type, upload)).isEqualTo(new MediaInfo(width, height, null));
+        byte[] sanitized = Files.readAllBytes(files.sanitized());
+        ImageParts.assertOnlyWhitelisted(sanitized);
+        ImagePixels.assertSame(sanitized, upload);
+        for (Path thumbnail : List.of(files.largeThumbnail(), files.smallThumbnail())) {
+            BufferedImage image = ImageIO.read(thumbnail.toFile());
+            assertThat(List.of(image.getWidth(), image.getHeight())).containsExactly(width, height);
+        }
         assertThat(logs.list).isEmpty();
     }
 
@@ -93,6 +123,7 @@ class MediaProcessTest {
                     assertThat(e.getData())
                             .isEqualTo(Map.of("suggested_side_px", 8200, "width", 12_000, "height", 9_000));
                 });
+        assertThat(files.sanitized()).doesNotExist();
         assertThat(logs.list).extracting(ILoggingEvent::getLevel).containsOnly(Level.DEBUG);
     }
 
@@ -110,7 +141,7 @@ class MediaProcessTest {
     @Test
     @DisplayName("环境变量已清空（其中有密钥），临时目录为工作目录，堆不超过 512MB")
     void isolatesProcess() throws IOException {
-        assertThat(runStub("require-isolation", "thumbnails", "result OK 8 8 0 0"))
+        assertThat(runStub("require-isolation", "thumbnails", "sanitized", "result OK 8 8 0 0"))
                 .isEqualTo(new MediaInfo(8, 8, null));
     }
 
@@ -186,6 +217,52 @@ class MediaProcessTest {
     void rejectsOversizedResult() {
         assertStubError(ErrorCode.FILE_UPLOAD_FAILED, "thumbnails", "result OK 8 8 0 0" + " ".repeat(100));
         assertLogged(Level.ERROR, "no valid result, " + SUBJECT);
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "print missing",
+                "sanitizing",
+                "sanitized-text ",
+                "sanitized-text <html>not an image</html>",
+                // 格式与上传的不同
+                "sanitized-text ÿØÿàxxxxxxxxxxxx",
+                "sanitized-copy 65",
+                "sanitized-directory"
+            })
+    @DisplayName("ADR-017 改写后的文件缺失、为空、过长、格式不符或不是普通文件 → 26501，记 ERROR")
+    void rejectsInvalidSanitizedFile(String command) {
+        assertStubError(ErrorCode.FILE_UPLOAD_FAILED, "thumbnails", command, "result OK 8 8 0 0");
+        assertLogged(Level.ERROR, "no valid sanitized file, " + SUBJECT);
+    }
+
+    @Test
+    @DisplayName("ADR-017 改写后的文件是符号链接 → 26501")
+    void rejectsSanitizedLink() throws IOException {
+        Path probe = dir.resolve("probe");
+        try {
+            Files.createSymbolicLink(probe, files.content());
+            Files.delete(probe);
+        } catch (IOException e) {
+            assumeTrue(false, "no privilege to create symbolic links: " + e);
+        }
+        assertStubError(ErrorCode.FILE_UPLOAD_FAILED, "thumbnails", "sanitized-link", "result OK 8 8 0 0");
+        assertLogged(Level.ERROR, "no valid sanitized file, " + SUBJECT);
+    }
+
+    @Test
+    @DisplayName("api/system.md 4.5 图片改写后最多比上传的多 64 字节；视频的长度必须与上传的相等")
+    void limitsSanitizedLength() throws IOException {
+        assertThat(runStub("thumbnails", "sanitized-copy 64", "result OK 8 8 0 0"))
+                .isEqualTo(new MediaInfo(8, 8, null));
+
+        assertThat(run(stub(), FileType.MP4, WorkerStub.content(FileType.MP4, "sanitized-copy 0", "result OK 8 8 1 0")))
+                .isEqualTo(new MediaInfo(8, 8, 1));
+        for (String command : List.of("sanitized-copy -1", "sanitized-copy 1")) {
+            byte[] content = WorkerStub.content(FileType.MP4, command, "result OK 8 8 1 0");
+            assertError(stub(), FileType.MP4, content, ErrorCode.FILE_UPLOAD_FAILED);
+        }
     }
 
     @Test

@@ -9,9 +9,19 @@ import java.nio.file.Path;
  */
 public record MediaFiles(Path dir) {
 
-    /** 上传内容，由主进程写入。 */
+    /** 上传内容，由主进程写入；可能含拍摄位置等隐私信息，不得保存到存储（ADR-017）。 */
     public Path content() {
         return dir.resolve("content");
+    }
+
+    /** 正在改写、尚未确认可用的图片，由子进程写入。 */
+    public Path sanitizing() {
+        return dir.resolve("sanitizing");
+    }
+
+    /** 要保存的文件。全部处理成功后才由子进程改名得到，所以它存在就表示可用。 */
+    public Path sanitized() {
+        return dir.resolve("sanitized");
     }
 
     /** 处理结果 {@link MediaResult}，由子进程最后写入。 */

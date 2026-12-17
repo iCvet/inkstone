@@ -32,10 +32,14 @@ import com.inkstone.support.Poll;
 import com.inkstone.system.domain.StoredFile;
 import com.inkstone.system.mapper.StoredFileMapper;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -51,6 +55,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.mock.web.MockMultipartFile;
@@ -194,6 +199,61 @@ class FileUploadServiceTest {
         verify(storage, never()).put(anyString(), any());
         assertThat(tempFiles()).isEqualTo(tempFilesBefore);
         assertThat(queue.isIdle()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "sanitizing\nhang",
+                "thumbnails\nsanitized\nhang",
+                "thumbnails\nsanitized\nresult OK 8 8 0 0\nhang"
+            })
+    @DisplayName("NFR-021 改写到一半、已改名、已写结果后挂起，到时限都是 26008，不写存储，不留临时文件")
+    void timeoutDuringSanitizingLeavesNothing(String commands) throws IOException {
+        FileUploadService stubbed = service(stubProcess(Duration.ofSeconds(3)));
+        assertThat(uploadError(stubbed, WorkerStub.content(commands))).isEqualTo(ErrorCode.FILE_CORRUPTED);
+        verify(storage, never()).put(anyString(), any());
+        verify(mapper, never()).insert(any(StoredFile.class));
+        assertThat(tempFiles()).isEqualTo(tempFilesBefore);
+    }
+
+    @Test
+    @DisplayName("NFR-021 没有改写后的文件 → 26501，不退回保存上传的原始文件")
+    void neverStoresOriginal() throws IOException {
+        FileUploadService stubbed = service(stubProcess(Duration.ofSeconds(30)));
+        assertThat(uploadError(stubbed, WorkerStub.content("thumbnails", "result OK 8 8 0 0")))
+                .isEqualTo(ErrorCode.FILE_UPLOAD_FAILED);
+        verify(storage, never()).put(anyString(), any());
+        verify(mapper, never()).insert(any(StoredFile.class));
+        assertThat(tempFiles()).isEqualTo(tempFilesBefore);
+    }
+
+    @Test
+    @DisplayName("NFR-021 保存的是改写后的文件，大小与 SHA-256 取自它而不是上传的内容")
+    void storesSanitizedFile() throws Exception {
+        Map<String, byte[]> stored = new HashMap<>();
+        doAnswer(call -> stored.put(
+                        call.getArgument(0), call.<InputStream>getArgument(1).readAllBytes()))
+                .when(storage)
+                .put(anyString(), any());
+        when(mapper.insert(any(StoredFile.class))).thenAnswer(call -> {
+            call.<StoredFile>getArgument(0).setId(1L);
+            return 1;
+        });
+        byte[] upload = WorkerStub.content("thumbnails", "sanitized", "result OK 8 8 0 0");
+        service(stubProcess(Duration.ofSeconds(30))).upload(MERCHANT, "REFERENCE_IMAGE", file(upload));
+
+        ArgumentCaptor<StoredFile> inserted = ArgumentCaptor.captor();
+        verify(mapper).insert(inserted.capture());
+        StoredFile file = inserted.getValue();
+        assertThat(stored).hasSize(3);
+        assertThat(stored.get(file.getStorageKey()))
+                .isEqualTo(WorkerStub.SANITIZED)
+                .isNotEqualTo(upload);
+        assertThat(file.getSizeBytes()).isEqualTo(WorkerStub.SANITIZED.length);
+        byte[] sha256 = MessageDigest.getInstance("SHA-256").digest(WorkerStub.SANITIZED);
+        assertThat(file.getSha256()).isEqualTo(HexFormat.of().formatHex(sha256));
+        assertThat(tempFiles()).isEqualTo(tempFilesBefore);
     }
 
     @Test

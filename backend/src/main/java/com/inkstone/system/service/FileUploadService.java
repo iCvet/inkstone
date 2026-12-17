@@ -42,10 +42,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * API-393 上传文件。校验顺序：用途白名单 → 账号限流与同时处理数 → 大小 → 魔数识别格式 → 排队 → 在子进程中检查像素上限、解码读取宽高 / 时长 →
- * 尺寸 / 时长 → 写存储 → 插入 {@code sys_file}。
+ * API-393 上传文件。校验顺序：用途白名单 → 账号限流与同时处理数 → 大小 → 魔数识别格式 → 排队 → 在子进程中去除隐私信息、检查像素上限、解码读取
+ * 宽高 / 时长 → 尺寸 / 时长 → 写存储 → 插入 {@code sys_file}。
  *
  * <p>格式只取自文件内容，存储名由服务端随机生成；请求中的文件名与 {@code Content-Type} 一律不使用、不保存。任何一步失败都不留下文件。
+ *
+ * <p>只保存子进程去除隐私信息后的文件，任何情况下都不保存上传的原始文件（NFR-021，api/system.md 4.5）；大小上限按上传的文件判断。
  */
 @Service
 public class FileUploadService {
@@ -215,15 +217,15 @@ public class FileUploadService {
         return file;
     }
 
-    /** 写入原图与缩略图并插入记录；任何一步失败都删除已写入的全部文件。 */
+    /** 写入去除隐私信息后的文件与缩略图并插入记录；任何一步失败都删除已写入的全部文件。 */
     private void save(StoredFile file, MediaFiles files) throws IOException {
         List<String> writtenKeys = new ArrayList<>();
         try {
             MessageDigest sha256 = sha256();
-            try (InputStream in = new DigestInputStream(Files.newInputStream(files.content()), sha256)) {
+            try (InputStream in = new DigestInputStream(Files.newInputStream(files.sanitized()), sha256)) {
                 put(file.getStorageKey(), in, writtenKeys);
             }
-            file.setSizeBytes(Files.size(files.content()));
+            file.setSizeBytes(Files.size(files.sanitized()));
             file.setSha256(HexFormat.of().formatHex(sha256.digest()));
             // 视频没有缩略图
             if (file.getThumbKey() != null) {
