@@ -14,7 +14,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 测试数据重置期间拒绝其他请求（API-397，tasks.md T-009 DoD；只在 test profile 注册）：{@link TestDataResetGate} 标记重置进行中时，
  * {@code /api/} 下的请求返回 HTTP 503 + 50301（统一响应结构）；未在重置时，非测试辅助请求计入在途计数（重置第 1 步等待其归零）。
- * 路径按 {@link TestSupportPaths} 的规范化路径段判定。重置请求本身在标记之前已通过本过滤器。
+ * 路径按 {@link RequestPaths} 的规范化路径段判定。重置请求本身在标记之前已通过本过滤器。
  */
 public class TestDataResetGateFilter extends OncePerRequestFilter {
 
@@ -30,7 +30,7 @@ public class TestDataResetGateFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        List<String> segments = TestSupportPaths.segments(request);
+        List<String> segments = RequestPaths.segments(request);
         return segments.isEmpty() || !"api".equals(segments.get(0));
     }
 

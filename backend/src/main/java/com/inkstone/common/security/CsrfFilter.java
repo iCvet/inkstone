@@ -2,7 +2,7 @@ package com.inkstone.common.security;
 
 import com.inkstone.common.error.ErrorCode;
 import com.inkstone.common.web.ApiResponses;
-import com.inkstone.common.web.TestSupportPaths;
+import com.inkstone.common.web.RequestPaths;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -29,7 +29,7 @@ import tools.jackson.databind.json.JsonMapper;
  *       不带。
  * </ol>
  *
- * <p>端按 {@link TestSupportPaths#segments} 的规范化路径段判定（coding-standards 7.1），{@code callbacks}（验签）与
+ * <p>端按 {@link RequestPaths#segments} 的规范化路径段判定（coding-standards 7.1），{@code callbacks}（验签）与
  * {@code test-support}（令牌）不在校验范围。
  */
 public class CsrfFilter extends OncePerRequestFilter {
@@ -59,7 +59,7 @@ public class CsrfFilter extends OncePerRequestFilter {
         if (!WRITE_METHODS.contains(request.getMethod())) {
             return true;
         }
-        List<String> segments = TestSupportPaths.segments(request);
+        List<String> segments = RequestPaths.segments(request);
         return segments.size() <= API_PREFIX.size()
                 || !segments.subList(0, API_PREFIX.size()).equals(API_PREFIX)
                 || !clients.contains(segments.get(API_PREFIX.size()));
