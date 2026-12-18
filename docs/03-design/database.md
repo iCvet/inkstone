@@ -3,7 +3,7 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.11 |
+| 版本 | V1.12 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
 | 依据 | PRD V1.5（含 CHG-001～CHG-005）、交互说明 V1.1、概要设计 architecture.md V0.4、接口设计 api.md V0.3、用户 2026-11-25 选型决策、用户 2026-11-26 决策、技术评审记录 reviews/design-review-v0.4.md、设计澄清 PRE-10、设计澄清（CR-T-007）、设计澄清（CR-T-008、CR-T-007 遗留）、设计澄清（T-009 开发）、设计澄清（T-011 开发）、设计澄清（T-010 开发）、设计澄清（T-012 开发） |
@@ -31,6 +31,7 @@
 | V1.9 | 2026-12-16 | 设计澄清（T-010 开发）（**不改表结构、索引、CHECK 与种子数据**，schema.sql / seed.sql 不变）：4.49 缩略图文件名后缀由 `.webp` 改为 `.jpg`（用户 2026-12-16 确认），`thumb_key` 仍只存前缀；`width` / `height` 写明按显示方向（EXIF 方向、视频旋转之后） | 架构师 | 设计澄清（T-010 开发） |
 | V1.10 | 2026-12-17 | CHG-005 联动（已批准，PRD V1.5 NFR-021；**不改表结构、CHECK 与种子数据**，schema.sql / seed.sql 不变，无迁移）：4.49 `size_bytes`、`sha256`、`width` / `height` 说明改为保存后的文件（去除隐私信息之后，png 按 eXIf 方向），补存量与 NFR-021 的口径；第 7 节补 NFR-021 落点 | 架构师 | CHG-005 |
 | V1.11 | 2026-12-18 | 设计澄清（T-012 开发）（**不改表结构、索引、排序规则、CHECK 与种子数据**，schema.sql / seed.sql 不变，无迁移）：4.3 写明运营账号名在应用层精确比对；4.6 写明 `login_key` 按不区分大小写与重音的唯一键共用计数，为期望行为（architecture.md V1.22 13.26） | 架构师 | 设计澄清（T-012 开发） |
+| V1.12 | 2026-12-18 | 设计澄清（T-014 开发）（**不改表结构、索引、CHECK 与种子数据**，schema.sql / seed.sql 不变，无迁移）：(1) 5.17 PRODUCT 组补商家动作 `PRODUCT_CREATE`、`PRODUCT_LIST`、`PRODUCT_DELIST`、`PRODUCT_DELETE`、`PRODUCT_PRICE_UPDATE` 及前后值口径，写明运营监管页只展示违规下架 / 解除违规两类；(2) 4.15 写明孤品草稿未填价格时没有 SKU、非草稿孤品恰有 1 条；T-014 返工后补（不再升号）：`PRODUCT_PRICE_UPDATE` 含义列改为「改价（非草稿商品…）」，动作名称为括号前的「改价」 | 架构师 | 设计澄清（T-014 开发） |
 
 ---
 
@@ -726,6 +727,7 @@ erDiagram
 - 扣减：`UPDATE prd_sku SET stock = stock - ? WHERE id = ? AND stock >= ?`；回补：`stock = stock + ?`。
 - `spec_value1_id` / `spec_value2_id` 只随商品读取，不单独建索引（4.0 第 7 条例外 b）。
 - SKU 可以物理删除（被待支付 / 待发货 / 已发货订单引用时禁止，REQ-009 规则 6）；`trd_order_item.sku_id` 是历史引用，订单展示一律用快照。
+- **孤品的 SKU**（V1.12，设计澄清（T-014 开发））：价格存于孤品唯一的 SKU，`price` 非空，因此**草稿未填价格时没有 SKU**，首次填价格时插入（`stock = 1`），草稿清空价格时删除（草稿从未上架，不会被订单引用）；非草稿孤品（上架必须有价格）**始终恰有 1 条**，已下架 / 违规下架保存时不允许清空价格（api/product.md V1.2 1 节），下游（catalog、trade 锁定）可按此假设读取。
 
 ### 4.16 `cul_archive`（文化档案头 · culture）
 说明：每商品一条（标准品各 SKU 共用）；用两个指针表达「最多 1 个生效版本 + 1 个修订版本」（1.5 第 4 条）。
@@ -2020,6 +2022,11 @@ architecture.md 3.5 的每个扫描任务都有「状态 + 截止列」复合索
 | | `RETURN_BACK_RETRY` | 运营重新发起退回 | 运营 |
 | PRODUCT | `PRODUCT_VIOLATION_OFF` | 违规下架（原因） | 运营 |
 | | `PRODUCT_VIOLATION_LIFT` | 解除违规（前后值含回到的状态；NFR-014 关键操作「解除违规」，CHG-003） | 运营 |
+| | `PRODUCT_CREATE` | 新建商品（API-072；后值 `{"status": "DRAFT"}`）（V1.12） | 商家 |
+| | `PRODUCT_LIST` | 上架（API-075；前后值为状态，如 `DRAFT` → `ON_SALE`）（V1.12） | 商家 |
+| | `PRODUCT_DELIST` | 下架（API-076；`ON_SALE` → `OFF_SHELF`）（V1.12） | 商家 |
+| | `PRODUCT_DELETE` | 删除（API-077；前值为删除前状态，后值 `DELETED`）（V1.12） | 商家 |
+| | `PRODUCT_PRICE_UPDATE` | 改价（非草稿商品，API-073，价格实际变化时；孤品前后值 `{"price": "6800.00"}`；标准品（S2）为变化的 SKU 列表 `{"skus": [{"sku_id", "price"}]}`）（V1.12） | 商家 |
 | SHOP | `SHOP_FREEZE` | 冻结（原因） | 运营 |
 | | `SHOP_UNFREEZE` | 解除冻结（NFR-014 关键操作「解除冻结」，CHG-003） | 运营 |
 | | `SHOP_PROFILE_UPDATE` | 修改店铺信息（Logo、简介、匠人故事、客服时间说明；前后值） | 商家 |
@@ -2054,6 +2061,7 @@ architecture.md 3.5 的每个扫描任务都有「状态 + 截止列」复合索
 | PARAM | `PARAM_UPDATE` | 修改参数（前后值） | 运营 |
 | GUIDE_FEEDBACK | `GUIDE_FEEDBACK_AUDIT` | 抽检标记处理结果 | 运营 |
 
+- PRODUCT 组商家动作（V1.12，设计澄清（T-014 开发））：只记状态变化与非草稿改价——状态变化便于核对「下架 / 下单谁先完成」、退货转下架后谁重新上架，价格是交易条件（REQ-008-AC4）；其他字段编辑、仅改描述、草稿改价不记（没有留痕要求，避免大字段前后值）。由买家下单 / 支付 / 取消引起的锁定、释放、售出不在此记，由订单日志体现。运营监管的商品详情（api/supervise.md `operation_records`）只取 `PRODUCT_VIOLATION_OFF` / `PRODUCT_VIOLATION_LIFT` 两类。
 - 2026-11-26 一致性核对：各分册已对齐本表编码——发货用 `SHIPMENT_CREATE`（不用 `ORDER_SHIP`）、自动确认收货用 `ORDER_CONFIRM` + 操作人系统、验货不通过用 `AFTERSALE_INSPECTION_REJECT`、超时关闭用 `AFTERSALE_CLOSE`、修订稿发布用 `ENTRY_REVISION_PUBLISH`。接口中的操作记录统一为 `OperationRecord`（api/system.md 4.3）。
 
 ### 5.18 派生状态（不落库）

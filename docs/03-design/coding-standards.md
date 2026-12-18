@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.13 |
+| 版本 | V1.14 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
-| 依据 | CHG-005 联动：PRD V1.5、api/system.md V1.13 4.5、architecture.md V1.19 ADR-017；设计澄清（T-009 开发 / CR-T-009 第 1 轮意见 4、问题 1）：代码评审记录 docs/05-dev/reviews/CR-T-009.md、api.md V1.10 2.2、api/system.md V1.7 第 1 节、database.md V1.7 4.48；设计澄清（CR-T-008 遗留、CR-T-132 遗留）：代码评审记录 docs/05-dev/reviews/CR-T-008.md 第 2 轮问题 10、CR-T-132.md 第 1 轮建议 1～3、api.md V1.9、architecture.md V1.10；设计澄清（CR-T-008、CR-T-007 遗留）：代码评审记录 docs/05-dev/reviews/CR-T-008.md 第 1 轮、CR-T-007.md 第 2 轮与补充复核、architecture.md V1.9、database.md V1.6；设计澄清（CR-T-007）：代码评审记录 docs/05-dev/reviews/CR-T-007.md 第 1 轮、architecture.md V1.8、database.md V1.5；设计澄清（CR-T-006）：代码评审记录 docs/05-dev/reviews/CR-T-006.md、api.md V1.8、architecture.md V1.7；设计澄清（T-005 开发）：api.md V1.7、architecture.md V1.6；设计澄清（CR-T-004 建议 14）；设计澄清（CR-T-004）：代码评审记录 docs/05-dev/reviews/CR-T-004.md 第 1 轮、api.md V1.6；设计澄清（T-004 开发）：architecture.md V1.5；设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）：architecture.md V1.4、api.md V1.4；CHG-004 联动：PRD V1.4、architecture.md V1.3、api/guide.md V1.2、api/trade.md V1.1；原依据：概要设计 architecture.md V0.5、数据库设计 database.md V0.5、接口设计 api.md V0.4、技术评审记录 reviews/design-review-v0.4.md、变更单 CHG-002 第 4.1 节、用户 2026-11-25 选型决策 |
-| 更新日期 | 2026-12-17 |
+| 依据 | 设计澄清（T-014 开发）与代码评审 CR-T-014 第 1 轮问题 3：api.md 1.5 / V1.15 1.9、api/product.md V1.2、architecture.md V1.23 13.27；CHG-005 联动：PRD V1.5、api/system.md V1.13 4.5、architecture.md V1.19 ADR-017；设计澄清（T-009 开发 / CR-T-009 第 1 轮意见 4、问题 1）：代码评审记录 docs/05-dev/reviews/CR-T-009.md、api.md V1.10 2.2、api/system.md V1.7 第 1 节、database.md V1.7 4.48；设计澄清（CR-T-008 遗留、CR-T-132 遗留）：代码评审记录 docs/05-dev/reviews/CR-T-008.md 第 2 轮问题 10、CR-T-132.md 第 1 轮建议 1～3、api.md V1.9、architecture.md V1.10；设计澄清（CR-T-008、CR-T-007 遗留）：代码评审记录 docs/05-dev/reviews/CR-T-008.md 第 1 轮、CR-T-007.md 第 2 轮与补充复核、architecture.md V1.9、database.md V1.6；设计澄清（CR-T-007）：代码评审记录 docs/05-dev/reviews/CR-T-007.md 第 1 轮、architecture.md V1.8、database.md V1.5；设计澄清（CR-T-006）：代码评审记录 docs/05-dev/reviews/CR-T-006.md、api.md V1.8、architecture.md V1.7；设计澄清（T-005 开发）：api.md V1.7、architecture.md V1.6；设计澄清（CR-T-004 建议 14）；设计澄清（CR-T-004）：代码评审记录 docs/05-dev/reviews/CR-T-004.md 第 1 轮、api.md V1.6；设计澄清（T-004 开发）：architecture.md V1.5；设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）：architecture.md V1.4、api.md V1.4；CHG-004 联动：PRD V1.4、architecture.md V1.3、api/guide.md V1.2、api/trade.md V1.1；原依据：概要设计 architecture.md V0.5、数据库设计 database.md V0.5、接口设计 api.md V0.4、技术评审记录 reviews/design-review-v0.4.md、变更单 CHG-002 第 4.1 节、用户 2026-11-25 选型决策 |
+| 更新日期 | 2026-12-18 |
 
 ## 修订记录
 | 版本 | 日期 | 修订内容 | 修订人 | 关联变更 |
@@ -30,6 +30,7 @@
 | V1.11 | 2026-12-09 | 设计澄清（T-009 开发 / CR-T-009 第 1 轮）：(1) 7.1 新增「操作日志」行：操作人只经 `Operator` 工厂、写入只经 `OperationLogWriter`，ArchUnit 限制 `OperationLog.setOperatorName` 只由 `OperationLogService` 调用；(2) 7.1 新增「按路径工作的过滤器」行：不得用原始 `getRequestURI()` 做前缀判断，测试辅助路径用 `common/web` 唯一判定工具（api/system.md V1.7 第 1 节），含 `;` / `%` 的路径已由最早的过滤器拒绝（api.md V1.10 2.2）；(3) 测试工具表 ArchUnit 行同步 | 架构师 | 设计澄清（T-009 开发）、CR-T-009 |
 | V1.12 | 2026-12-16 | 设计澄清（CR-T-010 第 2 轮）：第 11 节上传文件一条补充——图片与视频解析库只能在 `com.inkstone.system.media` 包（子进程内运行）中使用，由 ArchUnit 检查（architecture.md ADR-016） | 架构师 | 设计澄清（CR-T-010 第 2 轮） |
 | V1.13 | 2026-12-17 | CHG-005 联动（已批准，PRD V1.5 NFR-021）：第 11 节新增「上传内容只保存去除隐私信息后的文件」；8.3 新增第 15 条必测场景 | 架构师 | CHG-005 |
+| V1.14 | 2026-12-18 | 设计澄清（T-014 开发）：(1) 5-9 分页改为「`PageQuery` + 同条件计数 + `clampTo` + `LIMIT / OFFSET`」，不使用 MyBatis-Plus 分页插件（其越界处理回到第 1 页，与 api.md 1.5「返回最后一页」不符，且需另加 jsqlparser 依赖）；(2) 6-2 枚举白名单允许请求体字段直接声明为 Java 枚举（满足 4 个前提），写明不在白名单内的子集（如列表状态不含 `DELETED`）仍用 `String` + 显式转换；**同日按代码评审 CR-T-014 第 1 轮问题 3 补充（不再升号）**：(3) 新增 6-15「商家端店铺拦截器」——`@RequiresShop` / `ShopAccess` / 端口 `MerchantShopResolver`，拦截器顺序常量增 `MERCHANT_SHOP = 150`，service 不再自行查询当前商家店铺；6-8 拦截器顺序同步；**T-014 返工后补登（不再升号）**：(4) 6-15 `ShopAccess` 增加 `shopName`（操作日志商家展示名）；(5) 6-8 (b) 沿父类链展开，可达字段类型为接口 / 抽象类判违规（CR-T-014 问题 7） | 架构师 | 设计澄清（T-014 开发）、CR-T-014 |
 
 ---
 
@@ -222,7 +223,7 @@ throw BizException.invalidField("reason", "REQUIRED", "请选择售后原因"); 
 6. **事务后副作用**：需要可靠完成的副作用（站内消息、桌面通知事件、退款执行、向量生成）一律在**业务事务内**调用 `EventPublisher.publish(...)` 写事务外发表，由投递器经 RabbitMQ 送达消费者（7.3）；禁止在事务提交后直接调用 RabbitMQ 或外部服务来完成这类副作用。只要求「尽力而为」的易失通知（WebSocket 推送、知识库刷新广播）用 `@TransactionalEventListener(phase = AFTER_COMMIT)` 经 Redis Pub/Sub 发出。退款与向量另有扫描补偿任务兜底（architecture.md 3.5）。
 7. **监听端口在事务内同步调用**：如订单完成时生成结算记录、退款成功时冲减结算，与主操作同一事务。
 8. **禁止循环内查询**：批量场景用 `IN` 一次查询再在内存组装；列表接口检查 N+1。
-9. **分页**：统一用 MyBatis-Plus 分页插件；`page_size` 上限 50；大表列表必须命中索引（评审时说明用到的索引）。
+9. **分页**（V1.14 改，设计澄清（T-014 开发））：统一用公共 `PageQuery`，**不使用 MyBatis-Plus 分页插件**（插件越界时回到第 1 页，api.md 1.5 要求返回最后一页，本来就要先计数；且需另加 jsqlparser 依赖）。写法：① 与列表**同一筛选条件**计数（同一个 `Wrapper` 构造方法或 mapper XML 中同一个 `<sql>` 片段，不复制条件）；② `total = 0` 直接返回空页；③ `page = query.clampTo(total)`；④ 列表查询带确定的排序（末位加 `id` 保证稳定）与 `LIMIT #{pageSize} OFFSET #{offset}`；⑤ 用 `common/web/PageResult` 返回实际 `page`。计数与列表不在同一快照，并发增删导致的轻微不一致可以接受。`page_size` 上限 50；大表列表必须命中索引（评审时说明用到的索引）。
 10. **扫描任务查询**（TL-A02；V1.9 键集续批，CR-T-008 问题 6）：① 无锁取到期 ID，**按「截止列, id」升序、键集续批**（第一批不带续批条件；之后每批从上一批末行之后取，不论上一批是否有落库）：
    ```sql
    SELECT id, xxx_deadline AS sort_at
@@ -253,6 +254,7 @@ throw BizException.invalidField("reason", "REQUIRED", "请选择售后原因"); 
    - 例 1（REQ-029，CHG-002 要点 2-3）：买家取消订单时，取消原因校验必须在加锁、向支付通道确认、关闭支付单、释放库存之前完成；原因无效返回 18001。
    - 例 2（REQ-034，CHG-002 要点 1-3）：售后原因校验排在凭证、金额、件数校验之前；原因不在可选范围时「先按订单状态分支」：待发货 → 21002，已发货 / 已完成的孤品 → 21001。
 2. **枚举白名单**（R1）：枚举入参用 `String` 接收后由 `XxxEnum.fromCode()` 严格转换（未知值抛参数错误），或在 service 用明确的允许集合校验（如买家取消原因只允许 `BUYER_NOT_WANTED` / `BUYER_WRONG_INFO` / `BUYER_OTHER`）；不要依赖 Jackson 对未知值的默认行为。
+   - **请求体与查询参数直接声明为 Java 枚举**（V1.14，设计澄清（T-014 开发））：允许，前提是 ① 常量名与 database.md 第 5 节编码完全一致，接口可接受的值恰好是该枚举的全部常量；② 不加 `@JsonCreator` 宽松转换、`@JsonEnumDefaultValue`，全局不开启 `READ_UNKNOWN_ENUM_VALUES_AS_NULL` / `ACCEPT_CASE_INSENSITIVE_ENUMS`，保持 `application.yml` 的 `fail-on-numbers-for-enums: true`；③ 未知值、小写、数字由 `GlobalExceptionHandler` 转为 40001 `INVALID_ENUM`（带 JSON 路径）；④ 首个使用的模块（product，T-014）带一条接口测试覆盖未知值、小写与数字三种输入。可接受值只是枚举子集时（如 API-070 `status` 不接受 `DELETED`）不满足 ①，仍用 `String` + 显式白名单转换（`DictEnums.find` + 允许集合）。
 3. **页面与服务端同一份规则**：可选项、可用按钮由服务端计算后返回（如售后可选类型与原因由 domain 中的同一个纯函数计算，提交校验也调用它，CHG-002 要点 1-2），前端只渲染。
 4. **归属**：查询带 `buyer_id` / `shop_id` 条件，查不到抛本模块 `MM404`；不要先查出来再比较归属（避免时序差异泄露存在性）。
 5. **统一响应**：controller 返回业务对象，由统一响应包装器包成 `{code, message, data, request_id, server_time}`；不在 controller 手工拼。
@@ -264,8 +266,8 @@ throw BizException.invalidField("reason", "REQUIRED", "请选择售后原因"); 
      1. 查询金额**只能**以 `@RequestParam("snake_case 名") @MoneyInput BigDecimal xxx` 接收（显式写 `@RequestParam` 与参数名）；**不支持** `@ModelAttribute` 查询对象中的金额字段，也不支持省略 `@RequestParam`。查询参数多的接口（如 API-043 搜索）可以用查询对象接收其他参数，金额参数仍单独用 `@RequestParam`。
      2. 带 `@MoneyInput` 字段的类（`..dto..` 中以 `Request` 结尾的类及其嵌套类）只能作为 `@RequestBody` 参数。
      3. **请求体子结构**（V1.5，CR-T-004 建议 14）：请求体中的对象与对象数组（如提交订单的商品行、标准品的 SKU 列表）**优先写成请求类的嵌套 record**（`CreateOrderRequest.Item`）；需要被多个请求复用时写成本模块 `dto` 下的顶层 record，类名以 `Input` 结尾（`SkuInput`）。请求体**不复用响应结构**（`*Brief`、`*Info`、`FileRef` 等）。金额不得作为容器元素出现（不写 `List<BigDecimal>`、`Map<…, BigDecimal>`、`BigDecimal[]`，`@MoneyInput` 不作用于容器元素），需要时包成带 `@MoneyInput` 字段的子结构。
-   - **拦截器顺序**（api.md 1.9「认证与端 → 参数格式」）：`common/web` 定义顺序常量 `InterceptorOrders`：`AUTH = 100`（common/security 的鉴权拦截器，T-011 注册）、`MONEY_INPUT_QUERY = 200`（本拦截器）；注册时必须 `.order(...)` 使用常量。未登录请求带非法金额查询参数 → **40101**（不是 40001）。servlet 过滤器（`RequestIdFilter`、通用 IP 限流、`Origin` 校验）天然早于所有拦截器，不受此常量约束。请求体金额在参数解析阶段校验，晚于全部拦截器，无需额外处理。
-   - **ArchUnit 规则**（`InkstoneArchitectureRules`）：(a) 名称以 `Amount` / `Price` 结尾的字段只能是 `BigDecimal`（原规则）；(b)（V1.5 改为可达性规则）以 `..dto..` 中类名以 `Request` 或 `Input` 结尾的类为起点，沿字段类型**递归**展开（含嵌套类、`List` / `Set` / `Map` 值等泛型实参、数组元素，只展开 `com.inkstone..` 下的类型，枚举与 `java.*` 类型为终点），所有可达类型中的 `BigDecimal` 字段必须带 `@MoneyInput`，且可达类型中不得有元素类型为 `BigDecimal` 的容器或数组字段；违规信息写出完整可达路径（如 `CreateSkuRequest.skus[] → SkuInput.price`）；(c) controller 方法中带 `@MoneyInput` 的参数必须同时带 `@RequestParam`，类型为 `BigDecimal` 的参数必须带 `@MoneyInput`；(d) controller 方法参数的类型若声明了 `@MoneyInput` 字段、或按 (b) 的方式可达带 `@MoneyInput` 字段的类型，该参数必须带 `@RequestBody`；`@RequestBody` 参数的类型必须以 `Request` 结尾（使其成为 (b) 的起点，不能绕开）。每条规则有违规 / 合规夹具自检；(b) 的夹具至少覆盖：顶层 `Input` 子结构漏标、`List<子结构>` 中漏标、两层嵌套漏标、`List<BigDecimal>`、子结构互相引用（递归须去重不死循环）。**规则 (b)、(d) 的 V1.5 改造由 T-014 完成**（首个带金额请求体的后端任务；在该任务出现第一个带金额的请求类之前合入）；T-014 之前的任务不新增带金额的请求类。
+   - **拦截器顺序**（api.md 1.9「认证与端 → 参数格式」）：`common/web` 定义顺序常量 `InterceptorOrders`：`AUTH = 100`（common/security 的鉴权拦截器，T-011 注册）、`MERCHANT_SHOP = 150`（商家端店铺拦截器，6-15，T-014 注册）、`MONEY_INPUT_QUERY = 200`（本拦截器）；注册时必须 `.order(...)` 使用常量。未登录请求带非法金额查询参数 → **40101**（不是 40001）。servlet 过滤器（`RequestIdFilter`、通用 IP 限流、`Origin` 校验）天然早于所有拦截器，不受此常量约束。请求体金额在参数解析阶段校验，晚于全部拦截器，无需额外处理。
+   - **ArchUnit 规则**（`InkstoneArchitectureRules`）：(a) 名称以 `Amount` / `Price` 结尾的字段只能是 `BigDecimal`（原规则）；(b)（V1.5 改为可达性规则）以 `..dto..` 中类名以 `Request` 或 `Input` 结尾的类为起点，沿字段类型**递归**展开（含嵌套类、`List` / `Set` / `Map` 值等泛型实参、数组元素，只展开 `com.inkstone..` 下的类型，枚举与 `java.*` 类型为终点），所有可达类型中的 `BigDecimal` 字段必须带 `@MoneyInput`，且可达类型中不得有元素类型为 `BigDecimal` 的容器或数组字段；违规信息写出完整可达路径（如 `CreateSkuRequest.skus[] → SkuInput.price`）。**展开范围补充**（V1.14，设计澄清（T-014 开发）、CR-T-014 问题 7）：每个可达类型的字段沿**父类链**一并展开（不只 `getDeclaredFields()`）；可达字段（含泛型实参、数组元素）的类型若为 `com.inkstone..` 下的**接口或抽象类**，直接判违规——多态子结构的实现类无法沿字段到达，金额约束会被绕开，请求体不用多态（需要时按 6-8 第 3 条写成具体的嵌套 record 或 `XxxInput`）；夹具补「父类带未标注金额字段」与「字段类型为接口 / 抽象类」两种违规；(c) controller 方法中带 `@MoneyInput` 的参数必须同时带 `@RequestParam`，类型为 `BigDecimal` 的参数必须带 `@MoneyInput`；(d) controller 方法参数的类型若声明了 `@MoneyInput` 字段、或按 (b) 的方式可达带 `@MoneyInput` 字段的类型，该参数必须带 `@RequestBody`；`@RequestBody` 参数的类型必须以 `Request` 结尾（使其成为 (b) 的起点，不能绕开）。每条规则有违规 / 合规夹具自检；(b) 的夹具至少覆盖：顶层 `Input` 子结构漏标、`List<子结构>` 中漏标、两层嵌套漏标、`List<BigDecimal>`、子结构互相引用（递归须去重不死循环）。**规则 (b)、(d) 的 V1.5 改造由 T-014 完成**（首个带金额请求体的后端任务；在该任务出现第一个带金额的请求类之前合入）；T-014 之前的任务不新增带金额的请求类。
    - **出参小数位**（api.md 1.7）：`BigDecimal` 在本项目只表示**金额与比例**，全局 Jackson 输出为 2 位小数字符串。例外字段在字段上标注 `@DecimalScale(n)`（`common/money`，全局序列化器按属性读取，输出 n 位小数字符串）；例外清单登记在 api.md 1.7，目前只有 `cost_amount`（`gd_llm_call.cost_amount` DECIMAL(12,6) 及 API 中由其汇总的费用，`@DecimalScale(6)`）。默认 2 位的字段遇到**舍入会改变数值**的值（如 `16.666`）时：按 HALF_UP 输出 2 位、**记 ERROR**（含字段名与类名，不中断响应）——这说明计算处漏了 `setScale`，按缺陷修复；`6800.0000` 这类只有末尾 0 的值不记日志。非金额小数（模型温度、相似度得分等）用 `double`，不用 `BigDecimal`。
 9. **时间**：出参 `OffsetDateTime`（+08:00）；截止判定统一调用 `common/time` 的 `Deadlines.isExpired(deadline, now)`（`now >= deadline` 即到期，`now` 取自截断到秒的 `Clock`）。截止时刻之后的人工操作按已到期返回对应码（如 19410「支付时间已到」、21013 / 21014、18409），自动处理以扫描器为准。
 10. **脱敏**：响应字段用脱敏注解（如 `@Masked(PHONE)`）并由组装层按端与订单状态决定是否脱敏（api.md 1.13）；禁止在前端做脱敏。
@@ -277,6 +279,12 @@ throw BizException.invalidField("reason", "REQUIRED", "请选择售后原因"); 
     - 其余字段不加 `NON_NULL`，为空时输出 `null`（api.md 1.4「可空字段返回 null，不省略」）。
     - 这类 record 标注 `@ViewShaped`（`common/web`），**只经本类的静态工厂构造**（`of(OrderView view, …)`、`forBuyer(...)`、`withLogo(...)` 等）；工厂参数用普通可空类型，由工厂决定 `null` / `Optional`。ArchUnit 规则：业务模块 `..dto..` 中带 `@JsonInclude(NON_NULL)` 组件的类必须标注 `@ViewShaped`（`common/web` 的 `ApiResponse.errors`、`CursorPage` 等框架结构不属此类）；`@ViewShaped` 类的构造器只能由本类（及其嵌套类）调用；`Optional` 类型的 record 组件 / 字段只允许出现在 `@ViewShaped` 类中且必须带 `@JsonInclude(NON_NULL)`。每个视图至少一条序列化测试断言字段集合。
 14. **请求 DTO 字段类型**（V1.4，CR-T-004 建议 12）：请求 DTO（含查询对象）的数值与布尔字段一律用包装类型（`Integer`、`Long`、`Boolean`），必填加 `@NotNull`；不用基本类型（Jackson 3 对基本类型的 `null` 报类型错误，会得到 40001 `INVALID` 而非 `REQUIRED`）。
+15. **商家端店铺拦截器**（V1.14，设计澄清（T-014 开发）、CR-T-014 问题 3；api.md V1.15 1.9 第 1 步）：
+   - **用法**：需要店铺的商家端接口（商品、档案、订单、售后、客服、结算、店铺信息等，入驻申请与申请人可用的上传用途除外）在控制器类或方法上标注 `@RequiresShop`（读，申请人 40302）或 `@RequiresShop(writable = true)`（写，另加冻结 40303；方法注解覆盖类注解），并以参数 `ShopAccess shop` 接收当前店铺（`shopId`、`shopName`、`frozen`），传给 service。
+   - **组成**（均在 `common/security`，与 `SessionResolver` 同一「下层定义、上层实现」模式，architecture.md 3.2）：注解 `RequiresShop`；结果 `ShopAccess`（record：`shopId`、`shopName`、`frozen`；`shopName` 供操作日志商家展示名 `Operator.merchant(...)` 使用，避免 service 为此再查店铺，T-014 返工补登）；只读端口 `MerchantShopResolver.findByMerchant(long accountId): Optional<ShopAccess>`，由 shop 实现（`shop/service`，查 `shop` 表一行）；拦截器 `MerchantShopInterceptor`，以 `InterceptorOrders.MERCHANT_SHOP = 150` 注册（认证 100 之后、查询金额 200 之前），只处理带注解的处理器方法，结果放入请求属性；`ShopAccess` 参数解析器取不到请求属性时抛 `IllegalStateException`（漏标注解在测试中即暴露）。
+   - **判定**：会话账号须为商家（鉴权已按端前缀保证，否则视为程序错误）；没有 `shop` 行 → 40302（与 API-021 `role` 同一口径，database.md 4.2）；`writable` 且 `FROZEN` → 40303。拦截器读店铺不在业务事务内；与运营冻结并发时以拦截器读到的状态为准（店铺不在全局加锁顺序中）。
+   - **禁止**：service / controller 再自行查询「当前商家的店铺」来判定 40302 / 40303（product 的 `MerchantShopGate` 由此取消）；业务事务内在加锁读之前读店铺。
+   - **必测**（首个使用的 T-014 负责拦截器本身）：未登录 → 40101（先于 40302）；申请人 + 格式错误的请求体 → 40302；冻结店铺 + 格式错误的请求体 → 40303；冻结店铺读接口 → 200；未标注的接口不受影响；漏标注解时参数解析器报错。后续模块只测本模块接口的 40302 / 40303 各一例。
 
 ---
 

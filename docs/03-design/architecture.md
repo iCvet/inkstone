@@ -3,7 +3,7 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.22 |
+| 版本 | V1.23 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师 |
 | 依据 | PRD V1.5（含 CHG-001～CHG-005）、交互说明 V1.1（ux-spec.md 总册）、需求访谈记录、变更单 CHG-002 第 4 节、用户 2026-11-25 选型决策、用户 2026-11-26 对 Q-10～Q-13 的决策、P3 第二部分各包（database.md、api/ 15 个分册）与用户 2026-11-26 决策、技术评审记录 reviews/design-review-v0.4.md 与用户 2026-11-27 决策、设计澄清 PRE-10（test-cases.md 9.2 B 类、tasks.md R-11）、设计澄清（CR-T-001 / CR-T-002 / CR-T-003、RISK-07）、设计澄清（T-004 开发）、设计澄清（T-005 开发）、设计澄清（CR-T-006）、设计澄清（CR-T-007）、设计澄清（CR-T-008）、设计澄清（CR-T-007 遗留）、设计澄清（CR-T-008 遗留、CR-T-132 遗留）、设计澄清（T-009 开发）、设计澄清（T-011 开发）、设计澄清（CR-T-011 第 2 轮）、设计澄清（T-010 开发）、设计澄清（CR-T-010 第 1、2 轮）、设计澄清（CR-T-134）、设计澄清（CR-T-135） |
@@ -42,6 +42,7 @@
 | V1.20 | 2026-12-17 | 设计澄清（CR-T-134 建议 1～3）（**模块、表、接口、错误码、改写规则与部署均不变，实现不需修改**）：(1) 13.25 第 4 项（`FF 01`～`FF BF` 视为数据照抄）的理由更正：原写「解码器跳过并继续，删去会改变像素」与实测不符——JDK 与 Chrome / Edge 遇到它即停止读取当前扫描段，其后字节不影响像素；改为「合规编码器不写出，去除也堵不住夹带」；(2) 13.25 新增「设计澄清（CR-T-134）：刻意夹带与收紧评估」，登记实测数据，评审建议的三项收紧均不采纳；(3) ADR-017 后果补「刻意构造的夹带不在目标内」。同步：api/system.md V1.14 | 架构师 | 设计澄清（CR-T-134） |
 | V1.21 | 2026-12-17 | 设计澄清（CR-T-135 建议 2～4、后续事项 3）（**模块、表、接口、错误码、改写规则与部署均不变，实现不需修改**）：13.25 新增「设计澄清（CR-T-135）」——`ftyp` 品牌评估（推荐登记为已知限制，改写方案与工作量仅供项目经理决定）、`stbl` 子盒重复遍历的性能余量、上线前复核第 2 项补真实手机视频可能被拒的 3 种写法。同步：api/system.md V1.15 | 架构师 | 设计澄清（CR-T-135） |
 | V1.22 | 2026-12-18 | 设计澄清（T-012 开发）（**模块划分、依赖方向、表结构、接口数量、错误码与部署配置不变**）：(1) 3.2「只读端口」补登 `account.MerchantShopReader`（由 shop 实现，提供当前商家身份所需店铺字段；店铺状态以字符串编码透传，account 不据此判定）；(2) 6.1 补 BCrypt 72 字节上限的口径（设置密码按 UTF-8 ≤ 72 字节校验、登录时超限按不匹配）；(3) 新增 13.26 登记 4 项结论（店铺只读端口、API-021 `application` 分期、运营账号名精确匹配与共用失败计数、密码字节上限）。同步：api/account.md V1.3、api/shop.md V1.1、database.md V1.11；schema.sql 不变 | 架构师 | 设计澄清（T-012 开发） |
+| V1.23 | 2026-12-18 | 设计澄清（T-014 开发）（**模块划分、依赖方向、表结构、接口数量、错误码与部署配置不变**）：新增 13.27 登记 7 个设计问题与 6 项实现偏离的结论（商品操作日志动作、`top_notice` 全状态文案、已锁定下架的禁用原因、`actions` 口径与冻结规则、申请人判定、开发拟定文案、尺寸缺失合并；判定次序、已下架保存的必备字段、孤品草稿 SKU、手工分页、枚举接收、标准品分期）；**同日按代码评审 CR-T-014 第 1 轮补充裁定（不再升号）**：偏离 A 改为由商家端店铺拦截器先于请求体解析判定 40302 / 40303，3.2 补登只读端口 `common.MerchantShopResolver`（由 shop 实现）；偏离 F 标准品改为 40401；**T-014 返工后补登**：`ShopAccess` 带店铺名、金额规则 (b) 展开范围、`PRODUCT_PRICE_UPDATE` 名称改为「改价」。同步：api/product.md V1.2、database.md V1.12、coding-standards.md V1.14、api.md V1.15；schema.sql / seed.sql 不变 | 架构师 | 设计澄清（T-014 开发） |
 
 ---
 
@@ -284,6 +285,7 @@ guide → cs → supervise → settlement → aftersale → fulfillment → paym
   - **完成订单的唯一入口**（CHG-004 项 14）：「已发货 → 已完成」只经 trade 的 `TradeOrderService.completeReceipt(orderId, method)`（一个条件更新 + 同步 `OrderLifecycleListener.onCompleted` + 按完成方式发布事件与写日志）；买家确认收货（API-202，含截止后按「系统自动确认」完成）在 trade 内调用，fulfillment 的自动确认扫描只取到期 ID 后**向下调用**该方法（符合依赖方向，不需要新端口）。
   - `trade.OrderLifecycleListener` 的方法为 `onCompleted`（settlement 生成结算记录）、`onClosed`（settlement 结算记录转已取消）；`aftersale.AftersaleLifecycleListener` 的方法统一为 `onLeftActive(orderId)`（最后一个进行中售后结束 → settlement 重新判断可结算）与 `onRefundSucceeded(orderId, aftersaleId, refundAmount)`（settlement 冲减），实现方只有 settlement（TL-A03）。
   - `common.SessionResolver`：鉴权拦截器（common/security）按令牌摘要查会话，由 account 实现（先查 Redis 会话缓存，未命中查 `acc_session`），common 不依赖 account（TL-A13）。
+  - `common.MerchantShopResolver`（V1.23，CR-T-014 问题 3）：商家端店铺拦截器（common/security，`@RequiresShop`）按商家账号查店铺 ID、店铺名（操作日志商家展示名）与是否冻结，由 shop 实现，common 不依赖 shop；按单个账号查询（只服务当前请求）。判定 40302 / 40303 的唯一位置，业务模块不再各写一份（coding-standards.md 6-15）。
 - **只读端口**（下层定义、上层实现，**只读、不改状态**，可在事务内或事务外调用；按 ID **批量**提供数据，避免列表 N+1）：
   - `trade.OrderViewContributor`：订单详情 / 列表的上层区块（支付信息与异常款项退回 → payment；发货与物流 → fulfillment；售后记录与售后入口 → aftersale；结算摘要 → settlement；api/trade.md 1.2.3）；
   - `fulfillment.ShipmentGuard`：发货前判断「有进行中的仅退款售后」，由 aftersale 实现（REQ-031 规则 4）；
@@ -1738,3 +1740,31 @@ flowchart LR
 | 2. API-021 `application` 分期 | **可接受**。1A 没有申请账号注册入口（API-320 属 T-095，S3），`acc_merchant` 中没有店铺的账号在 S3 之前只可能来自手工数据；`role` 按是否有店铺区分与 database.md 4.2「身份由是否存在 `shop` 行判定」一致。T-095 起由 `MerchantShopReader` 扩展提供申请摘要；**即使 T-095 之后，`role=APPLICANT` 时 `application` 仍可能为 `null`**（注册后尚未首次保存申请，API-322 才创建记录；API-320 响应即如此），前端按「尚未填写申请」处理 | api/account.md V1.3 API-021；tasks.md T-095（转技术负责人） |
 | 3. 运营账号名比对与失败计数 | **精确匹配是要求**：去首尾空白后按原样、区分大小写与重音与 `acc_ops.username` 比对；库表排序规则 `utf8mb4_0900_ai_ci` 下 SQL 能查到 `ADMIN` / `ádmin`，应用层必须再做逐字符比对，不一致按「账号不存在」记失败、返回 10009。**共用失败计数可接受且是期望行为**：`uk_acc_login_guard_account_type_login_key` 同样不区分大小写与重音，`ADMIN`、`admin`、`ádmin` 落在同一行计数与锁定——这样攻击者不能靠变换大小写绕过 5 次锁定；代价是输错大小写也会计入真实账号的失败次数，与「输错密码」的锁定效果相同，属已接受的按标识锁定特性（P-11）。`login_key` 保存首次失败时的原样写法，不影响判定。不改排序规则、不改表 | api/account.md V1.3 API-022；database.md V1.11 4.3、4.6 |
 | 4. BCrypt 72 字节上限 | **设置时拦截、登录时按不匹配**。设置密码的接口在现有规则外加「UTF-8 ≤ 72 字节」，超出返回 40001 `PASSWORD_RULE`（文案不变，不新增错误码与字段码）：API-005、API-009 → **T-061**；API-320 → **T-095**；种子 bootstrap 密码超出即启动失败（T-012 已实现）。登录接口（API-003 → T-061；API-019、API-022 → T-012）的长度上限不变，收到超过 72 字节的密码不调用 BCrypt，直接按不匹配记失败返回 10007 / 10009——已保存的密码都不超过 72 字节，按不匹配是正确结果。8–20 位的规则下只有含较多 4 字节字符（表情符号、生僻字扩展区）才会超出，属边界情况，不涉及需求变化 | 6.1；api/account.md V1.3 第 1 节、API-005、API-009；api/shop.md V1.1 API-320；tasks.md T-061、T-095（转技术负责人） |
+
+### 13.27 设计澄清登记（2026-12-18，T-014 开发）
+设计问题：
+
+| 事项 | 结论 | 开发是否补改 | 落实 |
+|---|---|---|---|
+| 1. 商品操作日志 | **需要，只记 5 个动作**：`PRODUCT_CREATE`、`PRODUCT_LIST`、`PRODUCT_DELIST`、`PRODUCT_DELETE`（前后值为状态）与非草稿商品价格实际变化时的 `PRODUCT_PRICE_UPDATE`（前后值为价格）；业务事务内经 `OperationLogWriter` 写入，操作人为商家。其他字段编辑、仅改描述、草稿改价不记——NFR-014 未把商品编辑列为关键操作，只记状态变化与交易条件，避免描述等大字段进前后值。买家引起的锁定 / 释放 / 售出不在此记 | 是（`OperationAction` 增 5 个常量，API-072 / 073 / 075 / 076 / 077 写日志，测试断言） | database.md V1.12 5.17；api/product.md V1.2 1 节 |
+| 2. `top_notice` | **按 PG-111 补全全部状态**：已售出、已下架（孤品产生过订单时加「请确认实物在手后再重新上架。」）补上；违规下架改为固定文字「可以修改内容并保存；违规下架的商品需平台解除后才能上架」，原因行由前端按 5.7.4 用 `violation_reason` / `violation_at` 组装（与列表一致）；草稿为 `null`；已锁定、在售沿用现有文案 | 是（`ProductViews.topNotice`） | api/product.md V1.2 API-071 |
+| 3. 已锁定时下架的禁用原因 | **确认开发做法**：`disabled_reasons.delist` 用 REQ-008-AC3 / PG-110 的「商品已被拍下，无法修改」（AC3 原文）；12003「商品已被拍下，无法下架」只用于下架与下单并发（REQ-008 异常表）。两处文案都来自需求，不统一 | 否 | api/product.md V1.2 4.2 |
+| 4. `actions` 口径 | **`can_edit` 口径确认**（含「编辑描述」入口，`is_description_only` 区分）。**冻结时需调整**：① 只为该状态下存在的操作给原因（「—」的操作不给键，否则草稿会出现置灰的「下架」按钮，破坏「按钮可见 = `can_x` 或有原因」）；② 有业务原因的优先用业务原因（PG-110 示例：冻结期间已下架商品「删除」仍显示曾产生订单）；③ 增加 `edit` 键「店铺已冻结」（冻结时 `can_edit = false`，前端需要悬停原因，merchant.md 0.2） | 是（`ProductViews.actions` 冻结分支） | api/product.md V1.2 4.2 |
+| 5. 40302 判定 | **确认**：商家账号没有 `shop` 行即申请人（database.md 4.2；与 API-021 `role` 同一口径，13.26 第 2 项）。驳回后的申请人同样没有店铺 | 否 | api/product.md V1.2 1 节 |
+| 6. 开发拟定文案 | **全部确认并登记**：「实物图不能重复」（`INVALID`）、「实物图最多 15 张」（`LENGTH`）、「该类目不能选择此石种」（`INVALID_ENUM`）、「商品描述文字最多 5000 字」（`LENGTH`，按码点）。均为 40001 字段错误，前端只回显 `message`。S2 标准品的图片上限文案由 T-063 视需要改为「商品图最多 15 张」 | 否 | api/product.md V1.2 4.1 |
+| 7. 尺寸缺失 | **改为只列 1 条**：长宽高任一缺失时 `problems` 中只有一条「请填写尺寸」，`field` 为第一个缺失的维度（长、宽、高顺序）。PRD 字段表与 PG-111 把「尺寸」作为一个字段，错误汇总「以下 N 项需要修改」按表单项计数，列 3 条相同文案会重复 | 是（`ProductFormRules.listingProblems` 合并；已下架保存的必备字段同样适用） | api/product.md V1.2 4.1 |
+
+实现偏离：
+
+| 偏离 | 结论 | 开发是否补改 | 落实 |
+|---|---|---|---|
+| A. 冻结判定与框架层格式错误的次序 | **初稿「可接受」作废，改为拦截器**（CR-T-014 问题 3 补充裁定）。理由：① T-014 是第一个冻结受限的业务接口，T-016、T-018 及之后约十个商家端模块会照搬，应本轮定型；② api.md 1.9 第 1 步本来就是「认证与端（拦截器）」，店铺身份属于「端」的判定；③ 40302 / 40303 收敛到一处，不再各模块各写一份；④ 店铺读移出业务事务，正好配合 CR-T-014 问题 1（事务内第一次读应为加锁读）。落点：`common/security` 的 `@RequiresShop`、`ShopAccess`、端口 `MerchantShopResolver`（shop 实现）、`MerchantShopInterceptor`（`InterceptorOrders.MERCHANT_SHOP = 150`）与参数解析器；product 删除 `MerchantShopGate`，控制器标注注解并把 `ShopAccess` 传给 service | 是（约 0.3 人天：公共拦截器 / 端口 / 解析器与 shop 实现 0.15，product 改造 0.05，coding-standards 6-15 必测 0.1） | coding-standards.md V1.14 6-15；api.md V1.15 1.9；api/product.md V1.2 1 节；本文 3.2 |
+| B. 已下架 / 违规下架清空必备字段返回 12001 | **可接受，属设计遗漏**，按开发做法登记：类目、名称、长宽高、孤品承诺与价格不能清空，12001 只列这几项；其他上架必填在重新上架时检查 | 否 | api/product.md V1.2 1 节、API-073 |
+| C. 孤品草稿未填价格不建 SKU | **可接受，登记**。非草稿孤品恰有 1 条 SKU（上架必有价格，B 保证不能清空），草稿 SKU 不会被订单引用，删除安全 | 否 | database.md V1.12 4.15；api/product.md V1.2 4.1 |
+| D. 手工分页 | **可接受，改规范**。MyBatis-Plus 分页插件越界时回到第 1 页，api.md 1.5 要求返回最后一页，本来就要先计数；手工写法透明且不加依赖。coding-standards 5-9 改为统一写法（同条件计数 → `clampTo` → `LIMIT / OFFSET`，条件不复制） | 否（核对计数与列表共用同一条件构造） | coding-standards.md V1.14 5-9 |
+| E. 枚举接收方式 | **可接受，改规范**。直接声明 Java 枚举在常量名 = 编码、全局严格配置不放宽时等价于白名单；列表 `status` 为枚举子集，用 `String` + 白名单正确 | 是（若还没有：补一条接口测试，覆盖未知值、小写、数字 → 40001 `INVALID_ENUM`） | coding-standards.md V1.14 6-2 |
+| F. 标准品分期 | **可接受，返回码改为 40401**（CR-T-014 问题 6 补充裁定）：1A 标准品写入属于 api.md 2.1「功能未开放」，API-072（`product_type = STANDARD`）与 API-073（该商品为标准品）都返回 40401，无 `data`、无字段错误——API-073 请求体没有 `product_type`，字段级 40001 指向不存在的字段不成立，两个接口也应同一口径。判定位置：API-072 在店铺判定后、格式检查前；API-073 在归属 12404 之后、加锁前。读接口只读回填，上下架 / 删除按状态表；T-063 去掉 | 是（两处改抛 40401，测试同步） | api/product.md V1.2 1 节、API-072 / 073 错误码 |
+
+代码评审 CR-T-014 第 1 轮与本节初稿意见不同的另两项维持原结论：**操作日志**——评审依据「NFR-014 不含、5.17 无编码」，本节已在 5.17 补登编码，留痕范围按第 1 项（只记状态变化与非草稿改价），tasks.md 中的「操作日志」保留；**尺寸缺失**——评审倾向 3 条、前端按文案去重，维持只列 1 条：PRD 与 PG-111 中「尺寸」是一个字段，前端去重依赖文案相同是隐含约定，`field` 已指向第一个缺失的输入框，其余空框前端可自行标红。
+
+T-014 返工后补登（2026-12-18）：① `ShopAccess` 增加 `shopName`，**接受**——操作日志商家展示名为店铺名（database.md 4.48），由拦截器同一次查询带出，符合 6-15「service 不自查店铺」；店铺名与冻结状态同为请求开始时的值，改名与写请求并发时日志用旧名可以接受（展示名本就是快照）。② 金额规则 (b) 沿父类链展开并拒绝接口 / 抽象类字段，**接受并登记**（coding-standards.md 6-8 (b)），是对 CR-T-014 问题 7 两个选项的合并，更严但不影响现有请求类（均为 record）。③ `PRODUCT_PRICE_UPDATE` 的名称改为「**改价**」，与同组「上架」「下架」「删除」同样简短；「非草稿」是记录条件，不是动作名称，database.md 5.17 含义列已改为「改价（非草稿商品…）」，括号前文字即名称——**开发需把 `OperationAction.PRODUCT_PRICE_UPDATE` 的中文名改为「改价」**（若有解析 5.17 的守卫测试，随文档自动对齐）。
