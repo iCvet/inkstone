@@ -480,7 +480,7 @@ class FileApiIT extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("未登录 → 40101；商家、运营端在 T-012 接入会话前同样拒绝")
+    @DisplayName("三端未登录 → 40101")
     void requiresLogin() throws Exception {
         for (String client : List.of("buyer", "merchant", "ops")) {
             String base = "/api/v1/" + client + "/files";
@@ -583,14 +583,25 @@ class FileApiIT extends IntegrationTestBase {
         return new MockMultipartFile("file", "photo.jpg", "image/jpeg", content);
     }
 
+    /** 以该账号的真实会话发起请求：三端各用本端会话 Cookie，经各端会话拦截器认证（T-012 起商家 / 运营端同样接入）。 */
     private <B extends AbstractMockHttpServletRequestBuilder<B>> B authenticated(B request, CurrentUser user) {
-        if (user.accountType() != OperatorType.BUYER) {
-            return request.requestAttr(CurrentUser.class.getName(), user);
-        }
+        boolean isBuyer = user.accountType() == OperatorType.BUYER;
         String token = sessionService
-                .open(OperatorType.BUYER, user.accountId(), LoginMethod.SMS, false, Duration.ofHours(24))
+                .open(
+                        user.accountType(),
+                        user.accountId(),
+                        isBuyer ? LoginMethod.SMS : LoginMethod.PASSWORD,
+                        false,
+                        Duration.ofHours(24),
+                        isBuyer ? null : Duration.ofHours(2))
                 .token();
-        return request.cookie(new Cookie("INK_B_SID", token));
+        String cookie = switch (user.accountType()) {
+            case BUYER -> "INK_B_SID";
+            case MERCHANT -> "INK_M_SID";
+            case OPS -> "INK_O_SID";
+            case SYSTEM -> throw new IllegalArgumentException("SYSTEM has no session");
+        };
+        return request.cookie(new Cookie(cookie, token));
     }
 
     private static String path(CurrentUser user) {

@@ -18,5 +18,9 @@
 # private/ 为私有文件（只经 API-394 鉴权下载）
 # INKSTONE_FILE_ROOT: ./data/files
 
+# 种子账号初始密码（database.md 8.1）：启动时只写入尚未设置密码的种子运营 / 商家账号，已有密码不覆盖；无缺省；去掉注释并填写后才能登录后台
+# INKSTONE_BOOTSTRAP_OPS_PASSWORD: <运营种子账号初始密码>
+# INKSTONE_BOOTSTRAP_MERCHANT_PASSWORD: <商家种子账号初始密码>
+
 # 阿里云百炼 API Key（AI 导购，T-046 起使用）
 INKSTONE_LLM_API_KEY: <百炼 API Key>

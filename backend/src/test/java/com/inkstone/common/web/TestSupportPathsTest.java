@@ -7,6 +7,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 
+/** 测试辅助路径的唯一判定（api/system.md 第 1 节），路径段规范化见 {@link RequestPathsTest}。 */
 class TestSupportPathsTest {
 
     private static MockHttpServletRequest request(String contextPath, String uri) {

@@ -9,7 +9,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.inkstone.common.audit.OperatorType;
 import com.inkstone.common.money.MoneyInput;
 import com.inkstone.common.web.ApiResponses;
 import com.inkstone.common.web.RequestContext;
@@ -18,7 +17,9 @@ import com.inkstone.support.MutableClock;
 import jakarta.servlet.http.Cookie;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
@@ -33,7 +34,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 真实的 {@link SecurityConfig} 装配：买家端会话拦截器、{@code CurrentUser} 参数与游客键（architecture.md 6.1、api.md 1.3）。 */
+/** 真实的 {@link SecurityConfig} 装配：三端会话拦截器、{@code CurrentUser} 参数与游客键（architecture.md 6.1、api.md 1.3）。 */
 @WebMvcTest(controllers = SessionAuthWebMvcTest.SampleController.class)
 @TestPropertySource(properties = "inkstone.security.allowed-origins=http://localhost:5173")
 @Import({
@@ -47,6 +48,8 @@ class SessionAuthWebMvcTest {
 
     private static final String SECURED = "/api/v1/buyer/sample/secured";
     private static final String GUEST = "/api/v1/buyer/sample/guest";
+    private static final String MERCHANT_SECURED = "/api/v1/merchant/sample/secured";
+    private static final String OPS_SECURED = "/api/v1/ops/sample/secured";
 
     @Autowired
     private MockMvc mockMvc;
@@ -140,6 +143,44 @@ class SessionAuthWebMvcTest {
                 .andExpect(header().doesNotExist("Set-Cookie"));
     }
 
+    @Test
+    @DisplayName("REQ-002 规则 2 三端分 Cookie、分路径前缀：本端 Cookie 才认；他端 Cookie（即使令牌有效）→ 40101")
+    void clientsUseOwnCookie() throws Exception {
+        mockMvc.perform(get(MERCHANT_SECURED).cookie(new Cookie("INK_M_SID", "active")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.seen").value("MERCHANT-7"));
+        mockMvc.perform(get(OPS_SECURED).cookie(new Cookie("INK_O_SID", "active")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.seen").value("OPS-7"));
+        for (Cookie other : new Cookie[] {session("active"), new Cookie("INK_O_SID", "active")}) {
+            mockMvc.perform(get(MERCHANT_SECURED).cookie(other))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value(40101));
+        }
+        mockMvc.perform(get(OPS_SECURED).cookie(new Cookie("INK_M_SID", "active")))
+                .andExpect(jsonPath("$.code").value(40101));
+        mockMvc.perform(get(MERCHANT_SECURED).cookie(new Cookie("INK_M_SID", "expired")))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(40102));
+        mockMvc.perform(get(MERCHANT_SECURED)).andExpect(cookie().doesNotExist("INK_GUEST"));
+    }
+
+    @Test
+    @DisplayName("REQ-002-AC3 商家 / 运营端带 X-Background-Request: 1 不刷新活跃时刻，其他值照常刷新；买家端一律刷新")
+    void backgroundRequestsDoNotRefreshOnAdminClients() throws Exception {
+        Config.REFRESHES.clear();
+        mockMvc.perform(
+                get(MERCHANT_SECURED).cookie(new Cookie("INK_M_SID", "active")).header("X-Background-Request", "1"));
+        mockMvc.perform(
+                get(OPS_SECURED).cookie(new Cookie("INK_O_SID", "active")).header("X-Background-Request", "1"));
+        mockMvc.perform(
+                get(MERCHANT_SECURED).cookie(new Cookie("INK_M_SID", "active")).header("X-Background-Request", "0"));
+        mockMvc.perform(get(MERCHANT_SECURED).cookie(new Cookie("INK_M_SID", "active")));
+        mockMvc.perform(get(SECURED).cookie(session("active")).header("X-Background-Request", "1"));
+        assertThat(Config.REFRESHES)
+                .containsExactly("MERCHANT:false", "OPS:false", "MERCHANT:true", "MERCHANT:true", "BUYER:true");
+    }
+
     private static Cookie session(String token) {
         return new Cookie("INK_B_SID", token);
     }
@@ -150,7 +191,7 @@ class SessionAuthWebMvcTest {
         /** 字符串返回值不经统一响应包装，用对象返回。 */
         record Sample(String seen) {}
 
-        @GetMapping(SECURED)
+        @GetMapping({SECURED, MERCHANT_SECURED, OPS_SECURED})
         Sample secured(CurrentUser user) {
             return new Sample(user.accountType() + "-" + user.accountId());
         }
@@ -191,13 +232,14 @@ class SessionAuthWebMvcTest {
             return MutableClock.at("2026-11-21T14:35:12");
         }
 
-        /** 会话查询替身：只认识买家端的 active、expired 两个令牌。 */
+        /** 各次查询的「账号类型:是否刷新活跃时刻」。 */
+        static final List<String> REFRESHES = new CopyOnWriteArrayList<>();
+
+        /** 会话查询替身：各端都认识 active、expired 两个令牌（端之间的隔离由各端只读本端 Cookie 保证）。 */
         @Bean
         SessionResolver sessionResolver() {
-            return (accountType, digest) -> {
-                if (accountType != OperatorType.BUYER) {
-                    throw new AssertionError("unexpected account type " + accountType);
-                }
+            return (accountType, digest, refreshActivity) -> {
+                REFRESHES.add(accountType + ":" + refreshActivity);
                 if (digest.equals(SecureTokens.digest("active"))) {
                     return new SessionLookup.Active(new CurrentUser(accountType, 7, digest));
                 }

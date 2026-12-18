@@ -77,7 +77,8 @@ public class BuyerAuthService {
                     buyer.getId(),
                     LoginMethod.SMS,
                     isRemember,
-                    isRemember ? REMEMBERED_SESSION_VALIDITY : SESSION_VALIDITY);
+                    isRemember ? REMEMBERED_SESSION_VALIDITY : SESSION_VALIDITY,
+                    null);
             return new CredentialCheck.Passed<>(new BuyerLogin(buyer, existing == null, session));
         });
         log.info("buyer logged in: buyerId={}, isNewBuyer={}", login.buyer().getId(), login.isNewBuyer());

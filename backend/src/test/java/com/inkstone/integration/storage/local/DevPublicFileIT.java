@@ -128,7 +128,7 @@ class DevPublicFileIT extends IntegrationTestBase {
         assertThat(upload(content, "none").body()).contains("\"code\":40101");
 
         String token = sessionService
-                .open(OperatorType.BUYER, 920_001, LoginMethod.SMS, false, Duration.ofHours(1))
+                .open(OperatorType.BUYER, 920_001, LoginMethod.SMS, false, Duration.ofHours(1), null)
                 .token();
         HttpResponse<String> tooLarge = upload(content, token);
         assertThat(tooLarge.statusCode()).isEqualTo(413);

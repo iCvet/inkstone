@@ -94,6 +94,10 @@ public abstract class IntegrationTestBase {
             registry.add("spring.datasource.username", MYSQL::getUsername);
             registry.add("spring.datasource.password", MYSQL::getPassword);
         }
+        // 缓存的各测试上下文在整个 Failsafe 运行期间同时存活、共用一个 MySQL（max_connections 缺省 151）：连接池按需增长，空闲 10 秒后
+        // 收缩到 1 个连接，上下文增多时不会耗尽数据库连接
+        registry.add("spring.datasource.hikari.minimum-idle", () -> 1);
+        registry.add("spring.datasource.hikari.idle-timeout", () -> 10_000);
         registry.add("INKSTONE_PUBLIC_BASE_URL", () -> PUBLIC_BASE_URL);
         registry.add("INKSTONE_FILE_ROOT", FILE_ROOT::toString);
         registry.add("spring.data.redis.host", REDIS::getHost);

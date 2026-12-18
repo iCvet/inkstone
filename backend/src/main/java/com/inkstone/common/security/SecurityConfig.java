@@ -18,8 +18,8 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 会话与 CSRF 的装配：写操作 CSRF 过滤器（{@link WebFilterConfig} 各过滤器之后、全部拦截器之前）与各端的会话拦截器。目前只有买家端，
- * 商家 / 运营端由 T-012 在此登记。
+ * 会话与 CSRF 的装配：写操作 CSRF 过滤器（{@link WebFilterConfig} 各过滤器之后、全部拦截器之前，覆盖买家 / 商家 / 运营三端）与各端的会话
+ * 拦截器（三端分 Cookie、分路径前缀，REQ-002 规则 2）。买家端另有游客键拦截器；商家 / 运营端按空闲计时。
  */
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(SecurityProperties.class)
@@ -28,12 +28,17 @@ public class SecurityConfig {
     static final int CSRF_ORDER = WebFilterConfig.TEST_DATA_RESET_GATE_ORDER + 10;
 
     private static final String BUYER_PATHS = "/api/v1/buyer/**";
+    private static final String MERCHANT_PATHS = "/api/v1/merchant/**";
+    private static final String OPS_PATHS = "/api/v1/ops/**";
+
+    /** 校验 {@code Origin} 的端（路径第三段，api.md 1.3「CSRF」）。 */
+    static final Set<String> CSRF_CLIENTS = Set.of("buyer", "merchant", "ops");
 
     @Bean
     public FilterRegistrationBean<CsrfFilter> csrfFilter(
             SecurityProperties properties, ApiResponses apiResponses, JsonMapper jsonMapper) {
         FilterRegistrationBean<CsrfFilter> registration = new FilterRegistrationBean<>(
-                new CsrfFilter(Set.of("buyer"), properties.canonicalAllowedOrigins(), apiResponses, jsonMapper));
+                new CsrfFilter(CSRF_CLIENTS, properties.canonicalAllowedOrigins(), apiResponses, jsonMapper));
         registration.setOrder(CSRF_ORDER);
         return registration;
     }
@@ -47,8 +52,16 @@ public class SecurityConfig {
                         .addPathPatterns(BUYER_PATHS)
                         .order(InterceptorOrders.AUTH);
                 registry.addInterceptor(new SessionAuthInterceptor(
-                                OperatorType.BUYER, SecureCookie.BUYER_SESSION, sessionResolver))
+                                OperatorType.BUYER, SecureCookie.BUYER_SESSION, sessionResolver, false))
                         .addPathPatterns(BUYER_PATHS)
+                        .order(InterceptorOrders.AUTH);
+                registry.addInterceptor(new SessionAuthInterceptor(
+                                OperatorType.MERCHANT, SecureCookie.MERCHANT_SESSION, sessionResolver, true))
+                        .addPathPatterns(MERCHANT_PATHS)
+                        .order(InterceptorOrders.AUTH);
+                registry.addInterceptor(new SessionAuthInterceptor(
+                                OperatorType.OPS, SecureCookie.OPS_SESSION, sessionResolver, true))
+                        .addPathPatterns(OPS_PATHS)
                         .order(InterceptorOrders.AUTH);
             }
 

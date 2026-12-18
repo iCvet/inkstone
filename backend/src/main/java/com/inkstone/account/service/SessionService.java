@@ -61,13 +61,24 @@ public class SessionService implements SessionResolver {
      * 登录成功后新建会话：每次都生成新令牌，不沿用请求带来的令牌（防会话固定）；账号的其他会话不受影响。
      *
      * @param validity 绝对有效期
-     * @throws IllegalArgumentException {@code accountType} 不是可登录的账号类型（{@code SYSTEM}）
+     * @param idleTimeout 无操作超时（整分钟，database.md 4.4 {@code idle_timeout_minutes}）：后台为 2 小时；{@code null} 表示不按空闲失效
+     *     （买家）
+     * @throws IllegalArgumentException {@code accountType} 不是可登录的账号类型（{@code SYSTEM}），或 {@code idleTimeout} 不是正的整分钟
      */
     @Transactional(rollbackFor = Exception.class)
     public OpenedSession open(
-            OperatorType accountType, long accountId, LoginMethod loginMethod, boolean isRemember, Duration validity) {
+            OperatorType accountType,
+            long accountId,
+            LoginMethod loginMethod,
+            boolean isRemember,
+            Duration validity,
+            Duration idleTimeout) {
         if (!accountType.isAccountType()) {
             throw new IllegalArgumentException("not a login account type: " + accountType);
+        }
+        if (idleTimeout != null
+                && (idleTimeout.toMinutes() < 1 || !idleTimeout.equals(Duration.ofMinutes(idleTimeout.toMinutes())))) {
+            throw new IllegalArgumentException("idle timeout must be a positive number of minutes: " + idleTimeout);
         }
         String token = SecureTokens.generate();
         LocalDateTime now = LocalDateTime.now(clock);
@@ -78,6 +89,7 @@ public class SessionService implements SessionResolver {
         session.setLoginMethod(loginMethod);
         session.setIsRemember(isRemember);
         session.setIsDesktop(false);
+        session.setIdleTimeoutMinutes(idleTimeout == null ? null : Math.toIntExact(idleTimeout.toMinutes()));
         session.setLastActiveAt(now);
         session.setExpiresAt(now.plus(validity));
         session.setCreatedAt(now);
@@ -87,7 +99,7 @@ public class SessionService implements SessionResolver {
     }
 
     @Override
-    public SessionLookup resolve(OperatorType accountType, String tokenDigest) {
+    public SessionLookup resolve(OperatorType accountType, String tokenDigest, boolean refreshActivity) {
         // 在查库之前取时刻：缓存条目的可用期从此刻算起，写入 Redis 再晚也不延长
         LocalDateTime now = LocalDateTime.now(clock);
         Optional<Session> cached = readCache(tokenDigest, now);
@@ -98,7 +110,7 @@ public class SessionService implements SessionResolver {
         if (session.isExpired(now)) {
             return new SessionLookup.Expired();
         }
-        if (Deadlines.isExpired(session.getLastActiveAt().plus(TOUCH_INTERVAL), now)) {
+        if (refreshActivity && Deadlines.isExpired(session.getLastActiveAt().plus(TOUCH_INTERVAL), now)) {
             if (!touch(session, now)) {
                 // 会话行已被退出登录删除，命中的是残留缓存
                 forget(tokenDigest);
