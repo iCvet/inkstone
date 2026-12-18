@@ -20,6 +20,12 @@ public record SecureCookie(String name, String path) {
     /** 买家会话令牌。 */
     public static final SecureCookie BUYER_SESSION = new SecureCookie("INK_B_SID", "/api/v1/buyer");
 
+    /** 商家（含入驻申请人）会话令牌。 */
+    public static final SecureCookie MERCHANT_SESSION = new SecureCookie("INK_M_SID", "/api/v1/merchant");
+
+    /** 运营会话令牌。 */
+    public static final SecureCookie OPS_SESSION = new SecureCookie("INK_O_SID", "/api/v1/ops");
+
     /** 游客键：只用于游客导购会话归属与限流（api/account.md 第 1 节）。 */
     public static final SecureCookie GUEST_KEY = new SecureCookie("INK_GUEST", "/api/v1/buyer");
 

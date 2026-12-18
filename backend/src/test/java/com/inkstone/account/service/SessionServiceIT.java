@@ -59,11 +59,23 @@ class SessionServiceIT extends IntegrationTestBase {
 
     private OpenedSession openBuyerSession() {
         CLOCK.setTo(START);
-        return sessionService.open(OperatorType.BUYER, 7, LoginMethod.SMS, false, ONE_DAY);
+        return sessionService.open(OperatorType.BUYER, 7, LoginMethod.SMS, false, ONE_DAY, null);
     }
 
     private SessionLookup resolve(String digest) {
-        return sessionService.resolve(OperatorType.BUYER, digest);
+        return sessionService.resolve(OperatorType.BUYER, digest, true);
+    }
+
+    /** 商家后台会话：空闲 2 小时、绝对 24 小时；返回令牌摘要。 */
+    private String openMerchantSession() {
+        CLOCK.setTo(START);
+        return SecureTokens.digest(sessionService
+                .open(OperatorType.MERCHANT, 7, LoginMethod.PASSWORD, false, ONE_DAY, Duration.ofHours(2))
+                .token());
+    }
+
+    private SessionLookup resolveMerchant(String digest, boolean refreshActivity) {
+        return sessionService.resolve(OperatorType.MERCHANT, digest, refreshActivity);
     }
 
     @Test
@@ -82,7 +94,8 @@ class SessionServiceIT extends IntegrationTestBase {
     @Test
     @DisplayName("T-011 DoD OperatorType.SYSTEM 不得作为会话账号类型")
     void rejectsSystemAccountType() {
-        assertThatThrownBy(() -> sessionService.open(OperatorType.SYSTEM, 1, LoginMethod.PASSWORD, false, ONE_DAY))
+        assertThatThrownBy(
+                        () -> sessionService.open(OperatorType.SYSTEM, 1, LoginMethod.PASSWORD, false, ONE_DAY, null))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -93,8 +106,9 @@ class SessionServiceIT extends IntegrationTestBase {
     @DisplayName("会话只在本账号类型的端有效：其他端按不存在处理")
     void accountTypeIsolation(OperatorType type) {
         CLOCK.setTo(START);
-        String digest = SecureTokens.digest(
-                sessionService.open(type, 7, LoginMethod.SMS, false, ONE_DAY).token());
+        String digest = SecureTokens.digest(sessionService
+                .open(type, 7, LoginMethod.SMS, false, ONE_DAY, null)
+                .token());
         // 查两遍：第一遍未命中缓存、第二遍命中
         for (int i = 0; i < 2; i++) {
             for (OperatorType client :
@@ -102,7 +116,7 @@ class SessionServiceIT extends IntegrationTestBase {
                 SessionLookup expected = client == type
                         ? new SessionLookup.Active(new CurrentUser(type, 7, digest))
                         : new SessionLookup.NotFound();
-                assertThat(sessionService.resolve(client, digest)).isEqualTo(expected);
+                assertThat(sessionService.resolve(client, digest, true)).isEqualTo(expected);
             }
         }
     }
@@ -131,6 +145,61 @@ class SessionServiceIT extends IntegrationTestBase {
         CLOCK.advance(Duration.ofSeconds(59));
         resolve(digest);
         assertThat(sessionService.find(digest).orElseThrow().getLastActiveAt()).isEqualTo(T0.plusSeconds(60));
+    }
+
+    @Test
+    @DisplayName("REQ-002 规则 5 后台会话：落库无操作超时 120 分钟；2 小时内有主动请求即续期，满 2 小时无操作起过期（命中缓存时也一样）")
+    void idleTimeoutWithActivity() {
+        String digest = openMerchantSession();
+        assertThat(sessionService.find(digest).orElseThrow().getIdleTimeoutMinutes())
+                .isEqualTo(120);
+        CLOCK.setTo("2026-11-21T15:35:00");
+        assertThat(resolveMerchant(digest, true)).isInstanceOf(SessionLookup.Active.class);
+        assertThat(sessionService.find(digest).orElseThrow().getLastActiveAt()).isEqualTo(T0.plusHours(1));
+
+        CLOCK.setTo("2026-11-21T17:34:59");
+        assertThat(resolveMerchant(digest, false)).isInstanceOf(SessionLookup.Active.class);
+        assertThat(cache.get(digest)).isPresent();
+        CLOCK.setTo("2026-11-21T17:35:00");
+        assertThat(resolveMerchant(digest, false)).isInstanceOf(SessionLookup.Expired.class);
+        assertThat(resolveMerchant(digest, true)).isInstanceOf(SessionLookup.Expired.class);
+    }
+
+    @Test
+    @DisplayName("REQ-002-AC3 后台请求（不刷新活跃时刻）不续期：期间只有后台请求，登录满 2 小时即过期")
+    void backgroundRequestsDoNotExtendIdle() {
+        String digest = openMerchantSession();
+        for (int minutes = 1; minutes < 120; minutes += 7) {
+            CLOCK.setTo(START);
+            CLOCK.advance(Duration.ofMinutes(minutes));
+            assertThat(resolveMerchant(digest, false)).isInstanceOf(SessionLookup.Active.class);
+        }
+        assertThat(sessionService.find(digest).orElseThrow().getLastActiveAt()).isEqualTo(T0);
+        CLOCK.setTo("2026-11-21T16:35:00");
+        assertThat(resolveMerchant(digest, false)).isInstanceOf(SessionLookup.Expired.class);
+    }
+
+    @Test
+    @DisplayName("后台会话绝对时长 24 小时：一直有操作也在登录 24 小时起过期")
+    void idleSessionStillExpiresAtDeadline() {
+        String digest = openMerchantSession();
+        for (int hours = 1; hours < 24; hours++) {
+            CLOCK.setTo(START);
+            CLOCK.advance(Duration.ofHours(hours));
+            assertThat(resolveMerchant(digest, true)).isInstanceOf(SessionLookup.Active.class);
+        }
+        CLOCK.setTo("2026-11-22T14:35:00");
+        assertThat(resolveMerchant(digest, true)).isInstanceOf(SessionLookup.Expired.class);
+    }
+
+    @Test
+    @DisplayName("无操作超时只接受正的整分钟")
+    void rejectsInvalidIdleTimeout() {
+        for (Duration idle : new Duration[] {Duration.ZERO, Duration.ofSeconds(90), Duration.ofMinutes(-1)}) {
+            assertThatThrownBy(
+                            () -> sessionService.open(OperatorType.OPS, 1, LoginMethod.PASSWORD, false, ONE_DAY, idle))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
     }
 
     @Test
@@ -174,13 +243,13 @@ class SessionServiceIT extends IntegrationTestBase {
         FakeCache fake = new FakeCache();
         SessionService service = serviceWith(fake);
         String digest = SecureTokens.digest(openBuyerSession().token());
-        assertThat(service.resolve(OperatorType.BUYER, digest)).isInstanceOf(SessionLookup.Active.class);
+        assertThat(service.resolve(OperatorType.BUYER, digest, true)).isInstanceOf(SessionLookup.Active.class);
 
         fake.isEvictLost = true;
         service.close(digest);
         assertThat(fake.entries).hasSize(1);
         for (int i = 0; i < 2; i++) {
-            assertThat(service.resolve(OperatorType.BUYER, digest)).isInstanceOf(SessionLookup.NotFound.class);
+            assertThat(service.resolve(OperatorType.BUYER, digest, true)).isInstanceOf(SessionLookup.NotFound.class);
         }
     }
 
@@ -192,10 +261,10 @@ class SessionServiceIT extends IntegrationTestBase {
         String digest = SecureTokens.digest(openBuyerSession().token());
 
         fake.beforeNextPut = () -> service.close(digest);
-        service.resolve(OperatorType.BUYER, digest);
+        service.resolve(OperatorType.BUYER, digest, true);
         assertThat(sessionService.find(digest)).isEmpty();
         assertThat(fake.entries).hasSize(1);
-        assertThat(service.resolve(OperatorType.BUYER, digest)).isInstanceOf(SessionLookup.NotFound.class);
+        assertThat(service.resolve(OperatorType.BUYER, digest, true)).isInstanceOf(SessionLookup.NotFound.class);
     }
 
     @Test
@@ -205,18 +274,18 @@ class SessionServiceIT extends IntegrationTestBase {
         SessionService service = serviceWith(fake);
         String digest = SecureTokens.digest(openBuyerSession().token());
         CLOCK.advance(Duration.ofSeconds(30));
-        service.resolve(OperatorType.BUYER, digest);
+        service.resolve(OperatorType.BUYER, digest, true);
         Map<String, String> beforeTouch = Map.copyOf(fake.entries);
         CLOCK.advance(Duration.ofSeconds(30));
-        service.resolve(OperatorType.BUYER, digest);
+        service.resolve(OperatorType.BUYER, digest, true);
         Map<String, String> afterTouch = Map.copyOf(fake.entries);
         assertThat(afterTouch).isNotEqualTo(beforeTouch);
 
         mapper.deleteById(sessionService.find(digest).orElseThrow().getId());
         fake.entries.putAll(beforeTouch);
-        assertThat(service.resolve(OperatorType.BUYER, digest)).isInstanceOf(SessionLookup.NotFound.class);
+        assertThat(service.resolve(OperatorType.BUYER, digest, true)).isInstanceOf(SessionLookup.NotFound.class);
         fake.entries.putAll(afterTouch);
-        assertThat(service.resolve(OperatorType.BUYER, digest)).isInstanceOf(SessionLookup.NotFound.class);
+        assertThat(service.resolve(OperatorType.BUYER, digest, true)).isInstanceOf(SessionLookup.NotFound.class);
     }
 
     @Test
@@ -225,13 +294,13 @@ class SessionServiceIT extends IntegrationTestBase {
         FakeCache fake = new FakeCache();
         SessionService service = serviceWith(fake);
         String digest = SecureTokens.digest(openBuyerSession().token());
-        service.resolve(OperatorType.BUYER, digest);
+        service.resolve(OperatorType.BUYER, digest, true);
         mapper.deleteById(sessionService.find(digest).orElseThrow().getId());
 
         CLOCK.advance(Duration.ofSeconds(59));
-        assertThat(service.resolve(OperatorType.BUYER, digest)).isInstanceOf(SessionLookup.Active.class);
+        assertThat(service.resolve(OperatorType.BUYER, digest, true)).isInstanceOf(SessionLookup.Active.class);
         CLOCK.advance(Duration.ofSeconds(1));
-        assertThat(service.resolve(OperatorType.BUYER, digest)).isInstanceOf(SessionLookup.NotFound.class);
+        assertThat(service.resolve(OperatorType.BUYER, digest, true)).isInstanceOf(SessionLookup.NotFound.class);
     }
 
     private SessionService serviceWith(KeyValueCache fake) {
