@@ -15,6 +15,8 @@ import com.inkstone.common.error.ErrorCode;
 import com.inkstone.support.ImageParts;
 import com.inkstone.support.ImagePixels;
 import com.inkstone.support.MediaSamples;
+import com.inkstone.support.Mp4Builder;
+import com.inkstone.support.Mp4Parts;
 import com.inkstone.support.Poll;
 import com.inkstone.support.PrivacySamples;
 import com.inkstone.system.domain.FileType;
@@ -23,10 +25,12 @@ import com.inkstone.system.domain.MediaInfo;
 import com.inkstone.system.media.MediaWorker;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.io.RandomAccessFile;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -78,12 +82,69 @@ class MediaProcessTest {
     }
 
     @Test
-    @DisplayName("真实的视频：返回宽高与时长，要保存的文件在工作目录中")
+    @DisplayName("REQ-008-AC12 真实的视频：要保存的文件长度与上传相同、只剩白名单，音视频样本不变；返回按旋转的宽高与时长")
     void processesRealVideo() throws IOException {
-        byte[] video = MediaSamples.mp4(640, 360, 61_000);
-        assertThat(run(new MediaProcess(), FileType.MP4, video)).isEqualTo(new MediaInfo(640, 360, 61));
-        assertThat(files.sanitized()).hasBinaryContent(video);
+        byte[] video = Mp4Builder.v3().build();
+        assertThat(run(new MediaProcess(), FileType.MP4, video)).isEqualTo(new MediaInfo(360, 640, 3));
+        byte[] saved = Files.readAllBytes(files.sanitized());
+        assertThat(saved).hasSameSizeAs(video);
+        Mp4Parts.assertSanitized(saved);
+        Mp4Parts.assertSameMedia(saved, video);
         assertThat(logs.list).isEmpty();
+    }
+
+    @Test
+    @DisplayName("T-135 DoD 100MB 的视频在 20 秒与 512MB 内处理完：音视频样本不变，元数据轨样本与无主数据清零")
+    void processesLargeVideo() throws IOException {
+        Path original = dir.resolve("original.mp4");
+        Mp4Builder.Layout layout = Mp4Builder.large(100L * 1024 * 1024 - 4096).writeTo(original);
+        Files.copy(original, files.content());
+
+        long start = System.nanoTime();
+        assertThat(new MediaProcess().run(files, FileType.MP4, SUBJECT)).isEqualTo(new MediaInfo(1920, 1080, 170));
+        Duration elapsed = Duration.ofNanos(System.nanoTime() - start);
+
+        assertThat(elapsed).isLessThan(Duration.ofSeconds(20));
+        assertThat(Files.size(files.sanitized())).isEqualTo(Files.size(original));
+        try (RandomAccessFile before = new RandomAccessFile(original.toFile(), "r");
+                RandomAccessFile after = new RandomAccessFile(files.sanitized().toFile(), "r")) {
+            for (long[] range : layout.mediaSamples()) {
+                assertThat(read(after, range)).isEqualTo(read(before, range));
+            }
+            for (long[] range : layout.planted()) {
+                assertThat(read(after, range)).containsOnly(0);
+            }
+        }
+        assertThat(logs.list).isEmpty();
+    }
+
+    @Test
+    @DisplayName("T-135 DoD 约 100MB、1600 万个块的采样表（最坏情形）在 20 秒与 512MB 内处理完，块之间的字节清零")
+    void processesHugeSampleTable() throws IOException {
+        int chunks = 16_000_000;
+        Mp4Builder.manyChunks(files.content(), chunks);
+        long size = Files.size(files.content());
+
+        long start = System.nanoTime();
+        assertThat(new MediaProcess().run(files, FileType.MP4, SUBJECT)).isEqualTo(new MediaInfo(64, 64, 1));
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(20));
+
+        try (RandomAccessFile saved = new RandomAccessFile(files.sanitized().toFile(), "r")) {
+            assertThat(saved.length()).isEqualTo(size);
+            byte[] data = read(saved, new long[] {size - 2L * chunks, size});
+            for (int i = 0; i < data.length; i++) {
+                if (data[i] != (i % 2 == 0 ? (byte) 0x55 : 0)) {
+                    throw new AssertionError("mdat byte " + i + " = " + data[i]);
+                }
+            }
+        }
+    }
+
+    private static byte[] read(RandomAccessFile file, long[] range) throws IOException {
+        byte[] data = new byte[Math.toIntExact(range[1] - range[0])];
+        file.seek(range[0]);
+        file.readFully(data);
+        return data;
     }
 
     static Stream<Arguments> plantedImages() {
@@ -116,6 +177,8 @@ class MediaProcessTest {
         MediaProcess process = new MediaProcess();
         assertError(process, FileType.PNG, MediaSamples.pngHeaderOnly(100, 100), ErrorCode.FILE_CORRUPTED);
         assertError(process, FileType.MP4, MediaSamples.mp4("isom", "soun", 0, 0, 60_000), ErrorCode.FILE_CORRUPTED);
+        byte[] video = Mp4Builder.v3().build();
+        assertError(process, FileType.MP4, Arrays.copyOf(video, video.length * 9 / 10), ErrorCode.FILE_CORRUPTED);
         assertThatExceptionOfType(BizException.class)
                 .isThrownBy(() -> run(process, FileType.PNG, MediaSamples.pngHeaderOnly(12_000, 9_000)))
                 .satisfies(e -> {

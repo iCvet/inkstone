@@ -71,8 +71,9 @@ public final class MediaWorker {
         return image.media();
     }
 
-    /** 视频目前原样保存，去除隐私信息由 T-135 实现。 */
+    /** 视频在上传内容上原地改写（长度不变），再从改写后的文件读宽高与时长（api/system.md 4.5 第 2 条）。 */
     private static MediaInfo processVideo(MediaFiles files) throws IOException {
+        Mp4Sanitizer.sanitize(files.content());
         MediaInfo media = Mp4Inspector.inspect(files.content());
         Files.move(files.content(), files.sanitized());
         return media;

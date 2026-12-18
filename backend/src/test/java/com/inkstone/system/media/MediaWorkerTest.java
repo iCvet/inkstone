@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIOException;
 
 import com.inkstone.support.MediaSamples;
+import com.inkstone.support.Mp4Builder;
+import com.inkstone.support.Mp4Parts;
 import com.inkstone.support.Poll;
 import com.inkstone.support.PrivacySamples;
 import com.inkstone.system.domain.FileType;
@@ -46,11 +48,15 @@ class MediaWorkerTest {
     }
 
     @Test
-    @DisplayName("视频：写出结果与要保存的文件，没有缩略图")
+    @DisplayName("REQ-008-AC12 视频：在上传内容上原地改写后改名为要保存的文件，长度不变、只剩白名单；宽高按旋转后的显示方向；没有缩略图")
     void processesVideo() throws IOException {
-        byte[] video = MediaSamples.mp4(640, 360, 61_000);
-        assertThat(process(video)).isEqualTo("OK 640 360 61 0");
-        assertThat(files.sanitized()).hasBinaryContent(video);
+        byte[] video = Mp4Builder.v3().build();
+        assertThat(process(video)).isEqualTo("OK 360 640 3 0");
+        byte[] saved = Files.readAllBytes(files.sanitized());
+        assertThat(saved).hasSameSizeAs(video);
+        Mp4Parts.assertSanitized(saved);
+        Mp4Parts.assertSameMedia(saved, video);
+        assertThat(files.content()).doesNotExist();
         assertThat(files.largeThumbnail()).doesNotExist();
         assertThat(files.smallThumbnail()).doesNotExist();
     }
@@ -63,6 +69,8 @@ class MediaWorkerTest {
         assertThat(process(oversized)).isEqualTo("TOO_LARGE 12000 9000 0 8200");
         assertThat(process(Arrays.copyOf(oversized, oversized.length - 1))).isEqualTo("CORRUPTED 0 0 0 0");
         assertThat(process(MediaSamples.mp4("isom", "soun", 0, 0, 60_000))).isEqualTo("CORRUPTED 0 0 0 0");
+        byte[] video = Mp4Builder.v1().build();
+        assertThat(process(Arrays.copyOf(video, video.length - 1))).isEqualTo("CORRUPTED 0 0 0 0");
         assertThat(files.sanitized()).doesNotExist();
         assertThat(files.largeThumbnail()).doesNotExist();
         assertThat(files.smallThumbnail()).doesNotExist();

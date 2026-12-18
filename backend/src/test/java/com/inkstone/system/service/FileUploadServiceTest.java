@@ -27,6 +27,8 @@ import com.inkstone.common.security.CurrentUser;
 import com.inkstone.integration.ExternalServiceException;
 import com.inkstone.integration.storage.StoragePort;
 import com.inkstone.support.MediaSamples;
+import com.inkstone.support.Mp4Builder;
+import com.inkstone.support.Mp4Parts;
 import com.inkstone.support.MutableClock;
 import com.inkstone.support.Poll;
 import com.inkstone.system.domain.StoredFile;
@@ -38,6 +40,7 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
@@ -214,6 +217,49 @@ class FileUploadServiceTest {
         assertThat(uploadError(stubbed, WorkerStub.content(commands))).isEqualTo(ErrorCode.FILE_CORRUPTED);
         verify(storage, never()).put(anyString(), any());
         verify(mapper, never()).insert(any(StoredFile.class));
+        assertThat(tempFiles()).isEqualTo(tempFilesBefore);
+    }
+
+    @Test
+    @DisplayName("REQ-008-AC12 ⑥ 结构损坏的 mp4 → 26008，不写存储、不插入记录、不留临时文件")
+    void rejectsCorruptedVideo() throws IOException {
+        byte[] video = Mp4Builder.v3().build();
+        assertThat(uploadError("PRODUCT_VIDEO", Arrays.copyOf(video, video.length - 10))
+                        .getErrorCode())
+                .isEqualTo(ErrorCode.FILE_CORRUPTED);
+        verify(storage, never()).put(anyString(), any());
+        verify(mapper, never()).insert(any(StoredFile.class));
+        assertThat(tempFiles()).isEqualTo(tempFilesBefore);
+    }
+
+    @Test
+    @DisplayName("REQ-008-AC12 视频保存的是原地改写后的文件：长度与上传相同、只剩白名单，大小与 SHA-256 取自它；不留临时文件")
+    void storesSanitizedVideo() throws Exception {
+        Map<String, byte[]> stored = new HashMap<>();
+        doAnswer(call -> stored.put(
+                        call.getArgument(0), call.<InputStream>getArgument(1).readAllBytes()))
+                .when(storage)
+                .put(anyString(), any());
+        when(mapper.insert(any(StoredFile.class))).thenAnswer(call -> {
+            call.<StoredFile>getArgument(0).setId(1L);
+            return 1;
+        });
+        byte[] upload = Mp4Builder.v3().build();
+        service.upload(MERCHANT, "PRODUCT_VIDEO", file(upload));
+
+        ArgumentCaptor<StoredFile> inserted = ArgumentCaptor.captor();
+        verify(mapper).insert(inserted.capture());
+        StoredFile file = inserted.getValue();
+        byte[] saved = stored.get(file.getStorageKey());
+        assertThat(stored).hasSize(1);
+        assertThat(saved).hasSameSizeAs(upload).isNotEqualTo(upload);
+        Mp4Parts.assertSanitized(saved);
+        Mp4Parts.assertSameMedia(saved, upload);
+        assertThat(file.getSizeBytes()).isEqualTo(upload.length);
+        assertThat(file.getSha256())
+                .isEqualTo(HexFormat.of()
+                        .formatHex(MessageDigest.getInstance("SHA-256").digest(saved)));
+        assertThat(file.getDurationSec()).isEqualTo(3);
         assertThat(tempFiles()).isEqualTo(tempFilesBefore);
     }
 
