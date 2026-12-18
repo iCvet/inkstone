@@ -70,6 +70,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.util.FileSystemUtils;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -233,8 +234,9 @@ class FileApiIT extends IntegrationTestBase {
     void leavesNothingWhenStorageFails() throws Exception {
         CLOCK.setTo("2031-05-01T10:00:00");
         byte[] image = PrivacySamples.jpeg(MediaSamples.jpeg(900, 900), 6, ByteOrder.BIG_ENDIAN);
-        // 当月目录的位置被一个普通文件占用，因此写不进去
+        // 当月目录的位置被一个普通文件占用，因此写不进去。存储目录在多次运行之间保留，先清掉上次留下的
         Path month = FILE_ROOT.resolve("public/2031/05");
+        FileSystemUtils.deleteRecursively(month);
         Files.createDirectories(month.getParent());
         Files.createFile(month);
         try {
@@ -244,8 +246,12 @@ class FileApiIT extends IntegrationTestBase {
         } finally {
             Files.delete(month);
         }
-        long id = fileId(upload(MERCHANT, "PRODUCT_IMAGE", image));
-        ImageParts.assertOnlyWhitelisted(downloadVariant(MERCHANT, id, FileVariant.ORIGINAL));
+        try {
+            long id = fileId(upload(MERCHANT, "PRODUCT_IMAGE", image));
+            ImageParts.assertOnlyWhitelisted(downloadVariant(MERCHANT, id, FileVariant.ORIGINAL));
+        } finally {
+            FileSystemUtils.deleteRecursively(month);
+        }
     }
 
     @Test
