@@ -24,6 +24,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.ApplicationContextAware;
+import org.springframework.context.ApplicationListener;
+import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.stereotype.Component;
 
 /**
@@ -31,7 +35,7 @@ import org.springframework.stereotype.Component;
  * 内容，它的输出一律检查后才使用。
  */
 @Component
-class MediaProcess {
+class MediaProcess implements ApplicationListener<ContextClosedEvent>, ApplicationContextAware {
 
     private static final Logger log = LoggerFactory.getLogger(MediaProcess.class);
 
@@ -57,6 +61,7 @@ class MediaProcess {
 
     private final Set<Process> running = new HashSet<>();
     private boolean isStopped;
+    private ApplicationContext applicationContext;
 
     MediaProcess() {
         this(
@@ -127,6 +132,22 @@ class MediaProcess {
             case EXIT_KILLED -> throw exceeded("killed by the system, container out of memory", subject);
             default -> throw failed("exit code " + process.exitValue(), files, subject);
         };
+    }
+
+    @Override
+    public void setApplicationContext(ApplicationContext applicationContext) {
+        this.applicationContext = applicationContext;
+    }
+
+    /**
+     * 停止应用时立即结束子进程（CR-T-010 问题 16）：关闭事件先于 Web 服务器的优雅停机发布，处理中与排队中的上传随即以 26501 结束，优雅停机不必等到
+     * 处理时限；{@code @PreDestroy} 要等 Web 服务器处理完在途请求之后才执行，来不及。子上下文的关闭事件也会传到这里，只响应本上下文的关闭。
+     */
+    @Override
+    public void onApplicationEvent(ContextClosedEvent event) {
+        if (event.getApplicationContext() == applicationContext) {
+            stop();
+        }
     }
 
     /** 结束运行中的子进程，此后不再启动新的。 */

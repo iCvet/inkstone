@@ -36,6 +36,7 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.AfterEach;
@@ -49,6 +50,8 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.SmartLifecycle;
+import org.springframework.context.support.GenericApplicationContext;
 
 /** 上传处理子进程的各种结局（api/system.md 4.4「子进程的结局」表），全部启动真实的子进程。 */
 @Timeout(60)
@@ -369,6 +372,79 @@ class MediaProcessTest {
         Files.delete(files.output());
         assertError(process, FileType.PNG, WorkerStub.content("print ready"), ErrorCode.FILE_UPLOAD_FAILED);
         assertThat(files.output()).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("停止应用：上下文关闭事件先于 Web 服务器优雅停机结束子进程，在途上传随即 26501，不等处理时限（CR-T-010 问题 16）")
+    void endsProcessBeforeGracefulShutdown() throws Exception {
+        MediaProcess process = stub();
+        Files.write(files.content(), WorkerStub.content("print ready", "hang"));
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<ErrorCode> upload = executor.submit(() -> assertThatExceptionOfType(BizException.class)
+                    .isThrownBy(() -> process.run(files, FileType.PNG, SUBJECT))
+                    .actual()
+                    .getErrorCode());
+            awaitReady();
+            GracefulShutdown webServer = new GracefulShutdown(upload);
+
+            try (GenericApplicationContext context = new GenericApplicationContext()) {
+                context.registerBean(MediaProcess.class, () -> process);
+                context.registerBean(GracefulShutdown.class, () -> webServer);
+                context.refresh();
+            }
+
+            assertThat(webServer.inFlightResult).isEqualTo(ErrorCode.FILE_UPLOAD_FAILED);
+        }
+        assertNoChildProcess();
+    }
+
+    @Test
+    @DisplayName("停止应用：子上下文关闭不结束本上下文的子进程")
+    void ignoresChildContextClosing() throws Exception {
+        MediaProcess process = stub();
+        try (GenericApplicationContext parent = new GenericApplicationContext()) {
+            parent.registerBean(MediaProcess.class, () -> process);
+            parent.refresh();
+            try (GenericApplicationContext child = new GenericApplicationContext(parent)) {
+                child.refresh();
+            }
+
+            assertThat(run(process, FileType.PNG, WorkerStub.content("thumbnails", "sanitized", "result OK 8 8 0 0")))
+                    .isEqualTo(new MediaInfo(8, 8, null));
+        }
+    }
+
+    /** 代替 Web 服务器的优雅停机：停止时等在途请求结束，最多等 10 秒（短于子进程的处理时限）。 */
+    private static final class GracefulShutdown implements SmartLifecycle {
+
+        private final Future<ErrorCode> inFlight;
+        private volatile boolean isRunning;
+        private volatile ErrorCode inFlightResult;
+
+        GracefulShutdown(Future<ErrorCode> inFlight) {
+            this.inFlight = inFlight;
+        }
+
+        @Override
+        public void start() {
+            isRunning = true;
+        }
+
+        @Override
+        public void stop() {
+            try {
+                inFlightResult = inFlight.get(10, TimeUnit.SECONDS);
+            } catch (Exception e) {
+                throw new IllegalStateException("in-flight upload did not end before graceful shutdown timed out", e);
+            } finally {
+                isRunning = false;
+            }
+        }
+
+        @Override
+        public boolean isRunning() {
+            return isRunning;
+        }
     }
 
     @Test
