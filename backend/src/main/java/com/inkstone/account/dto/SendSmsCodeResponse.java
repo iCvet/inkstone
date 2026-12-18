@@ -1,10 +1,10 @@
-package com.inkstone.account.dto.buyer;
+package com.inkstone.account.dto;
 
 import com.inkstone.common.mask.Masks;
 import java.time.OffsetDateTime;
 
 /**
- * API-001 响应。
+ * 获取短信验证码的响应（API-001 / 018）。
  *
  * @param resendAfterSeconds 距可再次获取的秒数
  * @param expiresAt 本验证码过期时刻
