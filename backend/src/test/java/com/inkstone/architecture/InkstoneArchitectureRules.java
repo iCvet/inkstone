@@ -24,11 +24,21 @@ import com.tngtech.archunit.lang.CompositeArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import java.lang.reflect.Field;
+import java.lang.reflect.GenericArrayType;
+import java.lang.reflect.Modifier;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
+import java.lang.reflect.WildcardType;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.BiConsumer;
 import org.springframework.amqp.core.AmqpTemplate;
 import org.springframework.data.redis.core.RedisOperations;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -176,20 +186,32 @@ final class InkstoneArchitectureRules {
     }
 
     /**
-     * 6-8 规则 (b)：请求 DTO（{@code ..dto..} 中以 Request 结尾的类及其嵌套类）的 BigDecimal 字段必须标注 @MoneyInput，只接受 JSON 字符串。
+     * 6-8 规则 (b)（V1.5 可达性规则）：以 {@code ..dto..} 中类名以 {@code Request} 或 {@code Input} 结尾的类为起点，沿字段类型递归展开（嵌套类、
+     * 泛型实参、数组元素；只展开 {@code com.inkstone} 下的非枚举类型，按类型去重），可达类型中的 {@code BigDecimal} 字段必须带 @MoneyInput，
+     * 且不得有元素类型为 {@code BigDecimal} 的容器或数组字段。违规信息写出完整可达路径。
      */
     static ArchRule requestMoneyFieldsUseMoneyInput(String root) {
-        return fields().that()
-                .areDeclaredInClassesThat()
+        return classes()
+                .that()
                 .resideInAPackage(root + ".*.dto..")
-                .and()
-                .areDeclaredInClassesThat(REQUEST_OR_NESTED_IN_REQUEST)
-                .and()
-                .haveRawType(BigDecimal.class)
-                .should()
-                .beAnnotatedWith(MoneyInput.class)
+                .and(REQUEST_BODY_START)
+                .should(new ArchCondition<JavaClass>("可达的 BigDecimal 字段带 @MoneyInput，且金额不作容器或数组元素") {
+                    @Override
+                    public void check(JavaClass start, ConditionEvents events) {
+                        forEachReachableField(List.of(start.reflect()), (field, path) -> {
+                            if (field.getType() == BigDecimal.class && !field.isAnnotationPresent(MoneyInput.class)) {
+                                events.add(SimpleConditionEvent.violated(start, path + " 是 BigDecimal，缺少 @MoneyInput"));
+                            }
+                            if (hasBigDecimalElement(field.getGenericType())) {
+                                events.add(SimpleConditionEvent.violated(
+                                        start, path + " 的元素类型为 BigDecimal，金额须包成带 @MoneyInput 字段的子结构"));
+                            }
+                            return false;
+                        });
+                    }
+                })
                 .allowEmptyShould(true)
-                .as("请求 DTO（含嵌套类）的 BigDecimal 金额字段必须标注 @MoneyInput（coding-standards 6-8 (b)、api.md 1.7）");
+                .as("请求体可达的 BigDecimal 金额字段必须标注 @MoneyInput，且不作容器或数组元素（coding-standards 6-8 (b)、api.md 1.7）");
     }
 
     /**
@@ -224,7 +246,10 @@ final class InkstoneArchitectureRules {
                 .as("查询金额只能用 @RequestParam(\"名\") @MoneyInput BigDecimal 接收（coding-standards 6-8 (c)）");
     }
 
-    /** 6-8 规则 (d)：controller 处理方法参数的类型（含其嵌套类）若声明了 @MoneyInput 字段，该参数必须带 @RequestBody。 */
+    /**
+     * 6-8 规则 (d)（V1.5 收紧）：controller 处理方法参数的类型声明了 @MoneyInput 字段、或按 (b) 的方式可达带 @MoneyInput 字段的类型时，该参数必须带
+     * {@code @RequestBody}；{@code @RequestBody} 参数的类型必须以 {@code Request} 结尾（使其成为 (b) 的起点，不能绕开）。
+     */
     static ArchRule moneyInputTypesOnlyAsRequestBody(String root) {
         return methods()
                 .that()
@@ -232,62 +257,160 @@ final class InkstoneArchitectureRules {
                 .resideInAPackage(root + "..")
                 .and()
                 .areMetaAnnotatedWith(RequestMapping.class)
-                .should(new ArchCondition<JavaMethod>("带 @MoneyInput 字段的参数类型只作 @RequestBody") {
-                    @Override
-                    public void check(JavaMethod method, ConditionEvents events) {
-                        for (JavaParameter parameter : method.getParameters()) {
-                            if (declaresMoneyInputField(parameter.getRawType())
-                                    && !parameter.isAnnotatedWith(RequestBody.class)) {
-                                events.add(SimpleConditionEvent.violated(
-                                        method,
-                                        method.getFullName() + " 的参数 "
-                                                + parameter.getRawType().getSimpleName()
-                                                + " 声明了 @MoneyInput 字段，必须作 @RequestBody"));
+                .should(
+                        new ArchCondition<JavaMethod>(
+                                "可达 @MoneyInput 字段的参数只作 @RequestBody，@RequestBody 参数类型以 Request 结尾") {
+                            @Override
+                            public void check(JavaMethod method, ConditionEvents events) {
+                                Type[] types = method.reflect().getGenericParameterTypes();
+                                for (JavaParameter parameter : method.getParameters()) {
+                                    String name = parameter.getRawType().getSimpleName();
+                                    if (parameter.isAnnotatedWith(RequestBody.class)) {
+                                        if (!name.endsWith("Request")) {
+                                            events.add(SimpleConditionEvent.violated(
+                                                    method,
+                                                    method.getFullName() + " 的 @RequestBody 参数类型 " + name
+                                                            + " 不以 Request 结尾"));
+                                        }
+                                        continue;
+                                    }
+                                    Optional<String> moneyPath = findMoneyInputField(types[parameter.getIndex()]);
+                                    moneyPath.ifPresent(path -> events.add(SimpleConditionEvent.violated(
+                                            method,
+                                            method.getFullName() + " 的参数 " + name + " 可达 @MoneyInput 字段（" + path
+                                                    + "），必须作 @RequestBody")));
+                                }
                             }
-                        }
-                    }
-                })
+                        })
                 .allowEmptyShould(true)
-                .as("带 @MoneyInput 字段的类只能作 @RequestBody（coding-standards 6-8 (d)，查询对象不支持金额）");
+                .as("可达 @MoneyInput 字段的类型只能作 @RequestBody，且 @RequestBody 参数类型以 Request 结尾（coding-standards 6-8 (d)）");
     }
 
-    /** 类型本身或其嵌套类声明了 @MoneyInput 字段（record 组件上的注解会传到字段）。 */
-    private static boolean declaresMoneyInputField(JavaClass type) {
-        return declaresMoneyInputField(type.reflect());
+    /** (b) 的起点：类名以 Request 或 Input 结尾。 */
+    private static final DescribedPredicate<JavaClass> REQUEST_BODY_START =
+            new DescribedPredicate<>("类名以 Request 或 Input 结尾") {
+                @Override
+                public boolean test(JavaClass javaClass) {
+                    String name = javaClass.getSimpleName();
+                    return name.endsWith("Request") || name.endsWith("Input");
+                }
+            };
+
+    /** 从 {@code type} 出发按 (b) 的方式展开，返回第一个带 @MoneyInput 的字段的路径。 */
+    private static Optional<String> findMoneyInputField(Type type) {
+        List<Class<?>> starts = new ArrayList<>();
+        expandableTypes(type, false, (target, isElement) -> starts.add(target));
+        String[] found = new String[1];
+        forEachReachableField(starts, (field, path) -> {
+            if (field.isAnnotationPresent(MoneyInput.class)) {
+                found[0] = path;
+                return true;
+            }
+            return false;
+        });
+        return Optional.ofNullable(found[0]);
     }
 
-    private static boolean declaresMoneyInputField(Class<?> type) {
-        if (type.isPrimitive() || type.isArray() || type.getName().startsWith("java.")) {
+    /** 访问一个可达字段；返回 {@code true} 时停止展开。 */
+    @FunctionalInterface
+    private interface ReachableFieldVisitor {
+        boolean visit(Field field, String path);
+    }
+
+    /**
+     * 从各起点沿实例字段的类型递归展开（嵌套类、泛型实参、数组元素；只展开 {@code com.inkstone} 下的非枚举类型），对每个可达类型的每个实例字段调用
+     * {@code visitor}，路径形如 {@code CreateSkuRequest.skus[] → SkuInput.price}。每个类型只展开一次，互相引用不会死循环。
+     */
+    private static void forEachReachableField(List<Class<?>> starts, ReachableFieldVisitor visitor) {
+        Set<Class<?>> visited = new HashSet<>();
+        for (Class<?> start : starts) {
+            if (visitReachable(start, "", visited, visitor)) {
+                return;
+            }
+        }
+    }
+
+    private static boolean visitReachable(
+            Class<?> type, String prefix, Set<Class<?>> visited, ReachableFieldVisitor visitor) {
+        if (!visited.add(type)) {
             return false;
         }
         for (Field field : type.getDeclaredFields()) {
-            if (field.isAnnotationPresent(MoneyInput.class)) {
+            if (Modifier.isStatic(field.getModifiers()) || field.isSynthetic()) {
+                continue;
+            }
+            String path = prefix + displayName(type) + "." + field.getName();
+            if (visitor.visit(field, path)) {
                 return true;
             }
-        }
-        for (Class<?> nested : type.getDeclaredClasses()) {
-            if (declaresMoneyInputField(nested)) {
-                return true;
+            List<Map.Entry<Class<?>, Boolean>> next = new ArrayList<>();
+            expandableTypes(
+                    field.getGenericType(), false, (target, isElement) -> next.add(Map.entry(target, isElement)));
+            for (Map.Entry<Class<?>, Boolean> target : next) {
+                String nextPrefix = path + (target.getValue() ? "[]" : "") + " → ";
+                if (visitReachable(target.getKey(), nextPrefix, visited, visitor)) {
+                    return true;
+                }
             }
         }
         return false;
     }
 
-    /** 以 Request 结尾的类，或嵌套在这样的类中（任意层）。 */
-    private static final DescribedPredicate<JavaClass> REQUEST_OR_NESTED_IN_REQUEST =
-            new DescribedPredicate<>("以 Request 结尾或嵌套在以 Request 结尾的类中") {
-                @Override
-                public boolean test(JavaClass javaClass) {
-                    Optional<JavaClass> current = Optional.of(javaClass);
-                    while (current.isPresent()) {
-                        if (current.get().getSimpleName().endsWith("Request")) {
-                            return true;
-                        }
-                        current = current.get().getEnclosingClass();
-                    }
-                    return false;
+    /** 列出 {@code type} 中要继续展开的类型；{@code isElement} 表示它是容器的泛型实参或数组元素。 */
+    private static void expandableTypes(Type type, boolean isElement, BiConsumer<Class<?>, Boolean> sink) {
+        switch (type) {
+            case Class<?> c when c.isArray() -> expandableTypes(c.getComponentType(), true, sink);
+            case Class<?> c -> {
+                if (!c.isPrimitive() && !c.isEnum() && c.getName().startsWith(EXPANDED_PACKAGE)) {
+                    sink.accept(c, isElement);
                 }
-            };
+            }
+            case ParameterizedType p -> {
+                expandableTypes(p.getRawType(), isElement, sink);
+                for (Type argument : p.getActualTypeArguments()) {
+                    expandableTypes(argument, true, sink);
+                }
+            }
+            case GenericArrayType g -> expandableTypes(g.getGenericComponentType(), true, sink);
+            case WildcardType w -> {
+                for (Type bound : w.getUpperBounds()) {
+                    expandableTypes(bound, isElement, sink);
+                }
+            }
+            default -> {
+                // 类型变量：请求 DTO 不使用泛型参数，不展开
+            }
+        }
+    }
+
+    /** 字段类型中是否有以 BigDecimal 为元素的容器（泛型实参）或数组，含多层嵌套。 */
+    private static boolean hasBigDecimalElement(Type type) {
+        return switch (type) {
+            case Class<?> c when c.isArray() -> isOrHasBigDecimal(c.getComponentType());
+            case ParameterizedType p ->
+                Arrays.stream(p.getActualTypeArguments()).anyMatch(InkstoneArchitectureRules::isOrHasBigDecimal);
+            case GenericArrayType g -> isOrHasBigDecimal(g.getGenericComponentType());
+            case WildcardType w ->
+                Arrays.stream(w.getUpperBounds()).anyMatch(InkstoneArchitectureRules::hasBigDecimalElement);
+            default -> false;
+        };
+    }
+
+    private static boolean isOrHasBigDecimal(Type type) {
+        if (type instanceof WildcardType w) {
+            return Arrays.stream(w.getUpperBounds()).anyMatch(InkstoneArchitectureRules::isOrHasBigDecimal);
+        }
+        return type == BigDecimal.class || hasBigDecimalElement(type);
+    }
+
+    /** 嵌套类带上外层类名，如 {@code CreateOrderRequest.Item}。 */
+    private static String displayName(Class<?> type) {
+        Class<?> enclosing = type.getEnclosingClass();
+        return enclosing == null ? type.getSimpleName() : displayName(enclosing) + "." + type.getSimpleName();
+    }
+
+    /** (b) 展开的范围：只展开本项目的类型，{@code java.*} 等为终点。 */
+    private static final String EXPANDED_PACKAGE = "com.inkstone.";
 
     /** 6-13 规则 1：业务模块 dto 中带 {@code @JsonInclude(NON_NULL)} 组件的类必须标注 @ViewShaped。 */
     static ArchRule nonNullDtosAreViewShaped(String root) {
