@@ -4,6 +4,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.inkstone.common.money.MoneyInput;
 import com.inkstone.common.web.ApiResponses;
 import com.inkstone.support.MutableClock;
 import java.math.BigDecimal;
@@ -55,7 +56,9 @@ class StrictJsonCoercionWebMvcTest {
                 "整数字段传布尔 | {\"count\": true} | count",
                 "整数字段传空串 | {\"count\": \"\"} | count",
                 "长整数字段传字符串 | {\"id\": \"7\"} | id",
-                "小数字段传字符串 | {\"ratio\": \"0.5\"} | ratio",
+                "小数字段传布尔 | {\"ratio\": true} | ratio",
+                "金额字段传数字 | {\"amount\": 12.5} | amount",
+                "金额字段传整数 | {\"amount\": 12} | amount",
                 "数组元素类型不符 | {\"names\": [\"a\", 2]} | names[1]"
             })
     @DisplayName("标量类型不符 → 40001，field 为 JSON 路径、code = INVALID")
@@ -80,16 +83,38 @@ class StrictJsonCoercionWebMvcTest {
                 .andExpect(jsonPath("$.data.count").value(3))
                 .andExpect(jsonPath("$.data.id").value(7))
                 .andExpect(jsonPath("$.data.ratio").value("1.00"));
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content("{\"amount\": \"12.50\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.amount").value("12.50"));
         mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content("{\"text\": null, \"count\": null}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.text").isEmpty())
                 .andExpect(jsonPath("$.data.count").isEmpty());
     }
 
+    @Test
+    @DisplayName("coding-standards 6-8 未标注 @MoneyInput 的 BigDecimal 接受字符串（本应用把 BigDecimal 写成字符串，须能读回）")
+    void bigDecimalAcceptsString() throws Exception {
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content("{\"ratio\": \"0.5\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.ratio").value("0.50"));
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content("{\"ratio\": \"abc\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("ratio"))
+                .andExpect(jsonPath("$.errors[0].code").value("INVALID"));
+    }
+
     @RestController
     static class SampleController {
 
-        record SampleRequest(String text, Boolean flag, Integer count, Long id, BigDecimal ratio, List<String> names) {}
+        record SampleRequest(
+                String text,
+                Boolean flag,
+                Integer count,
+                Long id,
+                BigDecimal ratio,
+                @MoneyInput BigDecimal amount,
+                List<String> names) {}
 
         @PostMapping(URL)
         SampleRequest strict(@RequestBody SampleRequest request) {
