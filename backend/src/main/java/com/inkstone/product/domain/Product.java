@@ -1,16 +1,19 @@
 package com.inkstone.product.domain;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.baomidou.mybatisplus.extension.handlers.Jackson3TypeHandler;
 import com.inkstone.common.dict.ProductCategory;
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
- * 商品（database.md 4.11 {@code prd_product}）：孤品与标准品共用；{@code description} 为描述块 JSON 数组（{@link DescriptionBlock}），
- * 由 service 读写。
+ * 商品（database.md 4.11 {@code prd_product}）：孤品与标准品共用；{@code description} 为描述块 JSON 数组，经类型处理器映射为
+ * {@link DescriptionBlock} 列表（coding-standards 5-12），空描述存 NULL。
  */
-@TableName("prd_product")
+@TableName(value = "prd_product", autoResultMap = true)
 public class Product {
 
     @TableId(type = IdType.AUTO)
@@ -32,7 +35,10 @@ public class Product {
     private Boolean isBoxIncluded;
     private DrainageType drainageType;
     private Boolean isDrainPipeIncluded;
-    private String description;
+
+    @TableField(typeHandler = Jackson3TypeHandler.class)
+    private List<DescriptionBlock> description;
+
     private Boolean isPhotoPledged;
     private LocalDateTime listedAt;
     private String violationReason;
@@ -177,11 +183,11 @@ public class Product {
         this.isDrainPipeIncluded = isDrainPipeIncluded;
     }
 
-    public String getDescription() {
+    public List<DescriptionBlock> getDescription() {
         return description;
     }
 
-    public void setDescription(String description) {
+    public void setDescription(List<DescriptionBlock> description) {
         this.description = description;
     }
 

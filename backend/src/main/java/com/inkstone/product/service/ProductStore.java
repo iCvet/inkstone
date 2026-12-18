@@ -28,17 +28,11 @@ class ProductStore {
     private final ProductMapper productMapper;
     private final ProductMediaMapper mediaMapper;
     private final SkuMapper skuMapper;
-    private final DescriptionCodec descriptionCodec;
 
-    ProductStore(
-            ProductMapper productMapper,
-            ProductMediaMapper mediaMapper,
-            SkuMapper skuMapper,
-            DescriptionCodec descriptionCodec) {
+    ProductStore(ProductMapper productMapper, ProductMediaMapper mediaMapper, SkuMapper skuMapper) {
         this.productMapper = productMapper;
         this.mediaMapper = mediaMapper;
         this.skuMapper = skuMapper;
-        this.descriptionCodec = descriptionCodec;
     }
 
     /** 本店未删除的商品，不加锁（归属校验，coding-standards 6-4）；查不到 → 12404。 */
@@ -107,7 +101,7 @@ class ProductStore {
                 images,
                 video,
                 attributes,
-                descriptionCodec.fromJson(product.getDescription()),
+                product.getDescription() == null ? List.of() : product.getDescription(),
                 Boolean.TRUE.equals(product.getIsPhotoPledged()),
                 skus.size() == 1 && isUnique(product) ? skus.getFirst().getPrice() : null);
     }

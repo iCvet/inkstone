@@ -190,6 +190,11 @@ class MerchantProductIT extends IntegrationTestBase {
                         FILE_KEY_PREFIX + "%"))
                 .as("引用的 6 个文件都已标记")
                 .isEqualTo(6);
+        assertThat(jsonMapper.readTree(jdbc.queryForObject(
+                        "SELECT description FROM prd_product WHERE id = ?", String.class, productId)))
+                .as("描述列与接口同形（snake_case、空字段不写出）")
+                .isEqualTo(jsonMapper.readTree("[{\"type\":\"TEXT\",\"text\":\"端溪麻子坑石，石质细腻。\"},"
+                        + "{\"type\":\"IMAGE\",\"file_id\":" + descriptionImage + "}]"));
 
         CLOCK.advance(Duration.ofMinutes(1));
         perform(post(PRODUCTS + "/" + productId + "/list"))
@@ -721,6 +726,16 @@ class MerchantProductIT extends IntegrationTestBase {
                                         .toList())))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].message").value("商品描述配图最多 20 张"));
+    }
+
+    @Test
+    @DisplayName("库中描述块的 type 不认识时读取报错（50000），不当作文字块静默展示")
+    void unknownStoredDescriptionTypeIsNotSwallowed() throws Exception {
+        long productId = insertProduct("DRAFT", false);
+        jdbc.update(
+                "UPDATE prd_product SET description = '[{\"type\":\"VIDEO\",\"text\":\"x\"}]' WHERE id = ?", productId);
+
+        expectCode(get(PRODUCTS + "/" + productId), 50000);
     }
 
     // ---- 列表 ----

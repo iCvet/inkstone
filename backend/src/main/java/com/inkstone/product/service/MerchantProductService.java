@@ -2,6 +2,7 @@ package com.inkstone.product.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.extension.handlers.Jackson3TypeHandler;
 import com.inkstone.common.error.BizException;
 import com.inkstone.common.error.ErrorCode;
 import com.inkstone.common.error.FieldErrorItem;
@@ -60,9 +61,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class MerchantProductService {
 
+    private static final String DESCRIPTION_MAPPING = "typeHandler=" + Jackson3TypeHandler.class.getName();
+
     private final ProductStore store;
     private final ProductViews views;
-    private final DescriptionCodec descriptionCodec;
     private final ProductMapper productMapper;
     private final ProductMediaMapper mediaMapper;
     private final SkuMapper skuMapper;
@@ -74,7 +76,6 @@ public class MerchantProductService {
     MerchantProductService(
             ProductStore store,
             ProductViews views,
-            DescriptionCodec descriptionCodec,
             ProductMapper productMapper,
             ProductMediaMapper mediaMapper,
             SkuMapper skuMapper,
@@ -84,7 +85,6 @@ public class MerchantProductService {
             Clock clock) {
         this.store = store;
         this.views = views;
-        this.descriptionCodec = descriptionCodec;
         this.productMapper = productMapper;
         this.mediaMapper = mediaMapper;
         this.skuMapper = skuMapper;
@@ -168,10 +168,7 @@ public class MerchantProductService {
         LocalDateTime now = LocalDateTime.now(clock);
         requireUpdated(
                 productMapper.update(
-                        null,
-                        sameStatus(product)
-                                .set(Product::getDescription, descriptionCodec.toJson(description))
-                                .set(Product::getUpdatedAt, now)),
+                        null, setDescription(sameStatus(product), description).set(Product::getUpdatedAt, now)),
                 product);
         return new ProductDescriptionResponse(
                 productId, views.descriptionViews(description, merchant), ProductViews.offset(now));
@@ -356,7 +353,7 @@ public class MerchantProductService {
         product.setIsBoxIncluded(attributes.isBoxIncluded());
         product.setDrainageType(attributes.drainageType());
         product.setIsDrainPipeIncluded(attributes.isDrainPipeIncluded());
-        product.setDescription(descriptionCodec.toJson(content.description()));
+        product.setDescription(content.description().isEmpty() ? null : content.description());
         product.setIsPhotoPledged(content.isPhotoPledged());
         product.setUpdatedAt(now);
     }
@@ -364,7 +361,7 @@ public class MerchantProductService {
     /** 整体更新：逐列赋值（含置空，实体更新会跳过 null 字段），条件为商品仍处于加锁时的状态。 */
     private LambdaUpdateWrapper<Product> contentUpdate(Product product, ProductContent content, LocalDateTime now) {
         ProductAttributes attributes = content.attributes();
-        return sameStatus(product)
+        return setDescription(sameStatus(product), content.description())
                 .set(Product::getCategory, content.category())
                 .set(Product::getName, content.name())
                 .set(Product::getStoneType, attributes.stoneType())
@@ -378,9 +375,16 @@ public class MerchantProductService {
                 .set(Product::getIsBoxIncluded, attributes.isBoxIncluded())
                 .set(Product::getDrainageType, attributes.drainageType())
                 .set(Product::getIsDrainPipeIncluded, attributes.isDrainPipeIncluded())
-                .set(Product::getDescription, descriptionCodec.toJson(content.description()))
                 .set(Product::getIsPhotoPledged, content.isPhotoPledged())
                 .set(Product::getUpdatedAt, now);
+    }
+
+    /** 描述列经实体上的同一类型处理器写入（条件更新不读实体注解，需显式指定）；空描述存 NULL。 */
+    private static LambdaUpdateWrapper<Product> setDescription(
+            LambdaUpdateWrapper<Product> update, List<DescriptionBlock> description) {
+        return description.isEmpty()
+                ? update.set(Product::getDescription, null)
+                : update.set(Product::getDescription, description, DESCRIPTION_MAPPING);
     }
 
     private void insertMedia(long productId, ProductContent content, LocalDateTime now) {
