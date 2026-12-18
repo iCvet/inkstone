@@ -3,11 +3,11 @@
 ## 文档信息
 | 项目 | 内容 |
 |---|---|
-| 版本 | V1.0 |
+| 版本 | V1.1 |
 | 状态 | 已评审 |
 | 负责角色 | 架构师（接口包 A1） |
 | 依据 | api.md V0.4（通用约定、G12 编号段 API-320～349、11xxx 段）、architecture.md V0.4（3.2 依赖方向、3.3 shop 模块、3.7 商家在线）、database.md V0.4（4.8～4.10 shop_application、shop、shop_return_address、5.2 枚举、5.15 文件用途、5.19 `application.reviewed`）、PRD V1.2（REQ-039、REQ-040、REQ-041、REQ-002 规则 3 / 4、REQ-042 规则 2、4.2.5、4.2.6）、交互说明 V1.1（merchant.md PG-102、PG-103、PG-150 / PG-150-L1、ops.md PG-220、PG-221 / PG-221-L1、ux-spec 5.7.8「退货地址」、6.7、6.17）、A3 交接（cs.md「请 A1 配合」：`cs_online_pref` 读写与客服时间说明） |
-| 更新日期 | 2026-11-28 |
+| 更新日期 | 2026-12-18 |
 
 ## 修订记录
 | 版本 | 日期 | 修订内容 | 修订人 | 关联变更 |
@@ -17,6 +17,7 @@
 | V0.3 | 2026-11-28 | 处理技术评审 design-review-v0.4：TL-B04（字段与列名同名：申请 `qualification_file_ids`（营业执照与身份证明合并为同名 JSON 列，结构见 4.1，待数据库确认）、`return_receiver_name` 等 9 个 `return_*`、`payee_name` / `payee_bank` / `payee_account`、`agreement_accepted_at`、`reject_reason` / `reviewed_at`；店铺 `story`、`cs_hours`）；TL-B15（主键 `application_id`、`return_address_id`，店铺对象用 ShopBrief，类型只用 JSON 类型名）；TL-B13（申请、退货地址按 ID 找不到继续用 40401，与总纲新口径核对）；TL-B19 核对（11409 / 11410 为 409，无改号）；API-332 补 11002（审核通过插入店铺时名称唯一兜底，database.md 4.8）；TL-B20（依据版本） | 架构师 | design-review-v0.4 |
 | V0.4 | 2026-11-28 | 框架定稿后的跟进（design-review-v0.4）：类型写法按 api.md V0.4 1.4 统一为 `object（结构名）` / `array（元素类型）`（TL-B15 跟进） | 架构师 | design-review-v0.4 |
 | V1.0 | 2026-11-28 | 技术评审通过（用户终审），状态改为「已评审」；评审记录 reviews/design-review-v0.4.md | 项目经理 | — |
+| V1.1 | 2026-12-18 | 设计澄清（T-012 开发）（**接口、字段、错误码不变**）：API-320 `password` 校验规则补「UTF-8 ≤ 72 字节」（超出 40001 `PASSWORD_RULE`，文案不变；architecture.md V1.22 13.26，由 T-095 实现） | 架构师 | 设计澄清（T-012 开发） |
 
 ---
 
@@ -108,7 +109,7 @@ API-325～API-329、API-334～API-339、API-347～API-349 预留。
   |---|---|---|---|---|---|
   | `phone` | body | string | 是 | `^1\d{10}$` | 手机号 |
   | `code` | body | string | 是 | `^\d{6}$` | 验证码 |
-  | `password` | body | string | 是 | 8–20 位，同时含字母和数字（40001 `PASSWORD_RULE`，C-Q5） | 密码；「确认密码」只在前端比对 |
+  | `password` | body | string | 是 | 8–20 位，同时含字母和数字，且 UTF-8 ≤ 72 字节（40001 `PASSWORD_RULE`，C-Q5；字节上限为 BCrypt 只取前 72 字节，文案不变，G01 第 1 节「密码字节上限」） | 密码；「确认密码」只在前端比对 |
 
 - **响应字段**：同 G01 API-021（`role=APPLICANT`，`application=null`）。
 - **校验顺序**：格式 → 锁定检查（`MERCHANT` + 手机号，10006）→ 手机号已在 `acc_merchant`（11001，不消费验证码）→ 验证码（10003 / 10004，计入失败次数）→ 写入。
