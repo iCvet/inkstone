@@ -138,6 +138,25 @@ class OpsAuthIT extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("architecture.md 13.26-3 大小写不同的账号名与原账号共用失败计数：ADMIN 失败 4 次后 admin 再失败 1 次即锁定")
+    void caseVariantsShareGuard() throws Exception {
+        for (int i = 0; i < 4; i++) {
+            assertThat(code(json(post(LOGIN), login("ADMIN", "wrong")))).isEqualTo(10009);
+        }
+        assertThat(rows("acc_login_guard")).isEqualTo(1);
+        assertThat(code(json(post(LOGIN), login(SeedAccounts.OPS_ADMIN, "wrong"))))
+                .isEqualTo(10006);
+    }
+
+    @Test
+    @DisplayName("architecture.md 13.26-4 密码在 32 个字内但超过 72 字节（25 个汉字）→ 按不匹配返回 10009，计 1 次失败")
+    void passwordOverBcryptLimit() throws Exception {
+        assertThat(code(json(post(LOGIN), login(SeedAccounts.OPS_ADMIN, "砚".repeat(25)))))
+                .isEqualTo(10009);
+        assertThat(failCount(SeedAccounts.OPS_ADMIN)).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("T-012 DoD 账号名超过 32 个字（按码点）→ 40001 LENGTH，不产生锁定记录；32 个字正常进入登录")
     void usernameTooLong() throws Exception {
         mockMvc.perform(json(post(LOGIN), login("a".repeat(33), "x")))
@@ -180,6 +199,33 @@ class OpsAuthIT extends IntegrationTestBase {
                 .getCookie("INK_M_SID");
         mockMvc.perform(get(ME).cookie(new Cookie("INK_O_SID", merchant.getValue())))
                 .andExpect(jsonPath("$.code").value(40101));
+    }
+
+    @Test
+    @DisplayName("REQ-002-AC3 运营端 2 小时无操作后访问 → 40102；期间只有后台请求（X-Background-Request: 1）不续期")
+    void idleTimeoutIgnoresBackgroundRequests() throws Exception {
+        Cookie session = loggedIn();
+        for (String time : List.of("2026-12-18T10:30:00", "2026-12-18T11:30:00", "2026-12-18T11:59:59")) {
+            CLOCK.setTo(time);
+            mockMvc.perform(get(ME).cookie(session).header("X-Background-Request", "1"))
+                    .andExpect(status().isOk());
+        }
+        CLOCK.setTo("2026-12-18T12:00:00");
+        mockMvc.perform(get(ME).cookie(session))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(40102));
+    }
+
+    @Test
+    @DisplayName("REQ-002 规则 5 运营端有主动操作即续期：最后一次操作起满 2 小时才过期")
+    void activityExtendsIdleTimeout() throws Exception {
+        Cookie session = loggedIn();
+        CLOCK.setTo("2026-12-18T11:30:00");
+        mockMvc.perform(get(ME).cookie(session)).andExpect(status().isOk());
+        CLOCK.setTo("2026-12-18T13:29:59");
+        mockMvc.perform(get(ME).cookie(session)).andExpect(status().isOk());
+        CLOCK.setTo("2026-12-18T15:30:00");
+        mockMvc.perform(get(ME).cookie(session)).andExpect(jsonPath("$.code").value(40102));
     }
 
     @Test
