@@ -24,6 +24,8 @@ import com.inkstone.support.ImageParts;
 import com.inkstone.support.ImagePixels;
 import com.inkstone.support.IntegrationTestBase;
 import com.inkstone.support.MediaSamples;
+import com.inkstone.support.Mp4Builder;
+import com.inkstone.support.Mp4Parts;
 import com.inkstone.support.MutableClock;
 import com.inkstone.support.PrivacySamples;
 import com.inkstone.system.domain.FilePurpose;
@@ -39,6 +41,7 @@ import com.inkstone.system.service.FileReferenceService;
 import jakarta.servlet.http.Cookie;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -274,6 +277,38 @@ class FileApiIT extends IntegrationTestBase {
         assertError(upload(MERCHANT, "PRODUCT_VIDEO", MediaSamples.mp4(1280, 720, 180_001)), 422, 26005)
                 .andExpect(jsonPath("$.data.max_minutes").value(3))
                 .andExpect(jsonPath("$.data.duration_sec").value(181));
+    }
+
+    @Test
+    @DisplayName("REQ-008-AC12 商品视频：保存的文件长度与上传相同、只剩白名单，音视频样本逐字节相同，旋转、时长与显示宽高不变")
+    void sanitizesVideo() throws Exception {
+        byte[] video = Mp4Builder.v3().build();
+        ResultActions uploaded = upload(MERCHANT, "PRODUCT_VIDEO", video)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.width").value(360))
+                .andExpect(jsonPath("$.data.height").value(640))
+                .andExpect(jsonPath("$.data.duration_sec").value(3))
+                .andExpect(jsonPath("$.data.size_bytes").value(video.length));
+
+        byte[] saved = downloadVariant(MERCHANT, fileId(uploaded), FileVariant.ORIGINAL);
+        assertThat(saved).hasSameSizeAs(video);
+        Mp4Parts.assertSanitized(saved);
+        Mp4Parts.assertSameMedia(saved, video);
+        assertThat(Mp4Parts.invariants(saved)).isEqualTo(Mp4Parts.invariants(video));
+    }
+
+    @Test
+    @DisplayName("REQ-008-AC12 ⑥ 结构损坏的 mp4 → 26008，没有文件与记录")
+    void rejectsCorruptedVideo() throws Exception {
+        CLOCK.setTo("2031-06-01T10:00:00");
+        Path month = FILE_ROOT.resolve("public/2031/06");
+        FileSystemUtils.deleteRecursively(month);
+        byte[] video = Mp4Builder.v3().build();
+        ByteBuffer.wrap(video).putInt(Mp4Parts.offsetOf(video, "mdat"), 0);
+
+        assertError(upload(MERCHANT, "PRODUCT_VIDEO", video), 422, 26008);
+        assertNoRecord(MERCHANT);
+        assertThat(month).doesNotExist();
     }
 
     @Test

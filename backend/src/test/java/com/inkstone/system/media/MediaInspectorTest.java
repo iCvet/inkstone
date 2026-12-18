@@ -205,10 +205,11 @@ class MediaInspectorTest {
 
     private MediaInfo inspect(FileType type, byte[] content) throws IOException {
         Path file = Files.write(dir.resolve("sample"), content);
+        // 与子进程相同：先改写，再处理改写后的文件
         if (type == FileType.MP4) {
+            Mp4Sanitizer.sanitize(file);
             return Mp4Inspector.inspect(file);
         }
-        // 与子进程相同：先改写，再处理改写后的文件
         Path sanitized = dir.resolve("sanitized");
         int orientation = ImageSanitizer.sanitize(file, sanitized, type);
         return ImageProcessor.process(sanitized, type, orientation).media();
