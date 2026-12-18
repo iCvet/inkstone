@@ -76,6 +76,9 @@ services:
       rabbitmq:
         condition: service_healthy
     mem_limit: 1536m
+    # 停止时留给 Spring Boot 优雅停机的时间：等在途请求最多 30 秒（spring.lifecycle.timeout-per-shutdown-phase 缺省值），再关闭连接池等，
+    # Docker 缺省的 10 秒不够；上传处理子进程在停机开始时即被结束，不占用这段时间（CR-T-010 问题 16）
+    stop_grace_period: 40s
     restart: unless-stopped
     logging: *default-logging
 

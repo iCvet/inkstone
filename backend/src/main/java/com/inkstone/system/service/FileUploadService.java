@@ -115,7 +115,9 @@ public class FileUploadService {
         }
     }
 
-    /** 结束处理中的子进程，等各上传请求以失败返回并清理完临时文件。 */
+    /**
+     * 等各上传请求以失败返回并清理完临时文件。子进程已在上下文关闭事件中结束（{@link MediaProcess#onApplicationEvent}），{@code stop} 可重复调用。
+     */
     @PreDestroy
     void shutdown() throws InterruptedException {
         mediaProcess.stop();
