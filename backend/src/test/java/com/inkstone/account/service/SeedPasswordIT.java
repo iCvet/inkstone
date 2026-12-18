@@ -47,21 +47,25 @@ class SeedPasswordIT extends IntegrationTestBase {
     @Autowired
     private SeedPasswordService seedPasswordService;
 
+    private static final String APPLICANT_PHONE = "13800000198";
+
     /** 数据库为全部集成测试共用：恢复种子账号「未设置密码」的状态（其他用例按需补写）。 */
     @AfterEach
     void cleanUp() {
         jdbc.update("UPDATE acc_ops SET password_hash = NULL WHERE username = 'ops02'");
+        jdbc.update("DELETE FROM acc_merchant WHERE phone = ?", APPLICANT_PHONE);
         jdbc.update("DELETE FROM acc_session");
         jdbc.update("DELETE FROM acc_login_guard");
     }
 
     @Test
-    @DisplayName("database.md 8.1 只给 password_hash 为空的账号写入 BCrypt（cost 12）哈希，已有密码不覆盖；日志不含密码")
+    @DisplayName("database.md 8.1 只给种子账号中 password_hash 为空的写入 BCrypt（cost 12）哈希，已有密码不覆盖；入驻注册的商家不写；日志不含密码")
     void writesOnlyMissingPasswords() {
         String existing = encoder.encode("kept-password");
         jdbc.update("UPDATE acc_ops SET password_hash = NULL");
         jdbc.update("UPDATE acc_ops SET password_hash = ? WHERE username = 'ops02'", existing);
         jdbc.update("UPDATE acc_merchant SET password_hash = NULL");
+        jdbc.update("INSERT INTO acc_merchant (phone) VALUES (?)", APPLICANT_PHONE);
 
         Logger logger = (Logger) LoggerFactory.getLogger(SeedPasswordService.class);
         ListAppender<ILoggingEvent> logs = new ListAppender<>();
@@ -78,7 +82,11 @@ class SeedPasswordIT extends IntegrationTestBase {
         assertThat(encoder.matches(SeedAccounts.OPS_PASSWORD, admin)).isTrue();
         assertThat(hash("SELECT password_hash FROM acc_ops WHERE username = 'ops02'"))
                 .isEqualTo(existing);
-        List<String> merchants = jdbc.queryForList("SELECT password_hash FROM acc_merchant ORDER BY id", String.class);
+        List<String> merchants = jdbc.queryForList(
+                "SELECT password_hash FROM acc_merchant WHERE phone IN (?, ?) ORDER BY id",
+                String.class,
+                SeedAccounts.MERCHANT_MOSHIZHAI,
+                SeedAccounts.MERCHANT_QINGSHIJU);
         assertThat(merchants).hasSize(2).doesNotHaveDuplicates();
         assertThat(merchants).allMatch(hash -> encoder.matches(SeedAccounts.MERCHANT_PASSWORD, hash));
 
@@ -88,6 +96,9 @@ class SeedPasswordIT extends IntegrationTestBase {
                 .asString()
                 .contains("ops written=1", "merchants written=2")
                 .doesNotContain(SeedAccounts.OPS_PASSWORD, SeedAccounts.MERCHANT_PASSWORD);
+        assertThat(hash("SELECT password_hash FROM acc_merchant WHERE phone = '" + APPLICANT_PHONE + "'"))
+                .as("非种子商家不写初始密码")
+                .isNull();
 
         seedPasswordService.writeMissing();
         assertThat(hash("SELECT password_hash FROM acc_ops WHERE username = 'admin'"))

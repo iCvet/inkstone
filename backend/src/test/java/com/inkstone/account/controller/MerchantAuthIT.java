@@ -38,6 +38,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -55,6 +56,7 @@ class MerchantAuthIT extends IntegrationTestBase {
     private static final String LOGOUT = "/api/v1/merchant/auth/logout";
     private static final String ME = "/api/v1/merchant/auth/me";
     private static final String APPLICANT_PHONE = "13800000199";
+    private static final String APPLICANT_PASSWORD = "it-applicant-Pass#1";
 
     private static final MutableClock CLOCK = MutableClock.at(START);
 
@@ -214,9 +216,12 @@ class MerchantAuthIT extends IntegrationTestBase {
     @Test
     @DisplayName("REQ-039 规则 4 没有店铺的账号以申请人身份登录：role=APPLICANT，shop 为 null")
     void applicantLogsIn() throws Exception {
-        jdbc.update("INSERT INTO acc_merchant (phone) VALUES (?)", APPLICANT_PHONE);
-        seedPasswordService.writeMissing();
-        mockMvc.perform(json(post(LOGIN), passwordLogin(APPLICANT_PHONE, SeedAccounts.MERCHANT_PASSWORD)))
+        // 初始密码只写种子商家；入驻账号的密码在注册时设置（API-320），此处直接写哈希
+        jdbc.update(
+                "INSERT INTO acc_merchant (phone, password_hash) VALUES (?, ?)",
+                APPLICANT_PHONE,
+                new BCryptPasswordEncoder(4).encode(APPLICANT_PASSWORD));
+        mockMvc.perform(json(post(LOGIN), passwordLogin(APPLICANT_PHONE, APPLICANT_PASSWORD)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.role").value("APPLICANT"))
                 .andExpect(jsonPath("$.data.phone_masked").value("138****0199"))
@@ -259,6 +264,15 @@ class MerchantAuthIT extends IntegrationTestBase {
         assertThat(code(json(post(LOGIN), passwordLogin(phone, SeedAccounts.MERCHANT_PASSWORD))))
                 .isZero();
         assertThat(failCount(phone)).isZero();
+    }
+
+    @Test
+    @DisplayName("architecture.md 13.26-4 密码在长度上限内但超过 72 字节（25 个汉字）→ 按不匹配返回 10009，计 1 次失败")
+    void passwordOverBcryptLimit() throws Exception {
+        String phone = SeedAccounts.MERCHANT_MOSHIZHAI;
+        assertThat(code(json(post(LOGIN), passwordLogin(phone, "砚".repeat(25)))))
+                .isEqualTo(10009);
+        assertThat(failCount(phone)).isEqualTo(1);
     }
 
     @Test

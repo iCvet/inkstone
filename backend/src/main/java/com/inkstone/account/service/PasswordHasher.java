@@ -20,8 +20,11 @@ class PasswordHasher {
 
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder(COST);
 
-    /** 账号不存在或未设置密码时用于比对的哈希，使这类失败与密码错误耗时相近，不能据响应时间判断账号是否存在。 */
-    private volatile String dummyHash;
+    /**
+     * 账号不存在或未设置密码时用于比对的哈希，使这类失败与密码错误耗时相近，不能据响应时间判断账号是否存在；构造时生成，首次比对不多付一次
+     * 哈希的耗时。
+     */
+    private final String dummyHash = encoder.encode(UUID.randomUUID().toString());
 
     /**
      * @throws IllegalArgumentException 密码超过 {@value #MAX_BYTES} 字节
@@ -41,22 +44,14 @@ class PasswordHasher {
             return false;
         }
         if (passwordHash == null) {
-            encoder.matches(password, dummyHash());
+            encoder.matches(password, dummyHash);
             return false;
         }
         return encoder.matches(password, passwordHash);
     }
 
-    private String dummyHash() {
-        String hash = dummyHash;
-        if (hash == null) {
-            hash = encoder.encode(UUID.randomUUID().toString());
-            dummyHash = hash;
-        }
-        return hash;
-    }
-
-    private static boolean fitsBcrypt(String password) {
+    /** 密码的 UTF-8 字节数不超过 BCrypt 上限。 */
+    static boolean fitsBcrypt(String password) {
         return password.getBytes(StandardCharsets.UTF_8).length <= MAX_BYTES;
     }
 }
