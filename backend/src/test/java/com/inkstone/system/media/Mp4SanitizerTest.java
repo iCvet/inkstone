@@ -31,6 +31,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** mp4 去除隐私信息（api/system.md 4.5 第 6、7 条，REQ-008-AC12）。 */
 class Mp4SanitizerTest {
@@ -99,6 +100,22 @@ class Mp4SanitizerTest {
     void keepsCleanVideo() throws IOException {
         byte[] upload = Mp4Builder.synthetic(640, 360, 3000).build();
         assertThat(sanitize(upload)).isEqualTo(upload);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"meta", "tmcd", "text", "sbtl", "subt"})
+    @DisplayName("视频、音频以外的轨道（定时元数据、时间码、字幕）整轨清除，样本数据清零")
+    void clearsOtherTracks(String handler) throws IOException {
+        byte[] upload = Mp4Builder.v3().build();
+        // 处理类型在 hdlr 内容的第 8～11 字节
+        int hdlr = Mp4Parts.offsetOf(upload, "moov/trak:3/mdia/hdlr");
+        System.arraycopy(ascii(handler), 0, upload, hdlr + 16, 4);
+
+        byte[] saved = sanitize(upload);
+        Mp4Parts.assertSanitized(saved);
+        Mp4Parts.assertSameMedia(saved, upload);
+        assertThat(Mp4Parts.tracks(saved)).extracting(Mp4Parts.Track::handler).containsExactly("vide", "soun");
+        assertThat(text(saved)).doesNotContain(Mp4Builder.GPS).doesNotContain(PrivacySamples.PLANT);
     }
 
     @Test
