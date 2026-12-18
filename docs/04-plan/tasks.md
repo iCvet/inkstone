@@ -128,7 +128,7 @@
 | T-011 | 买家验证码登录与会话 | 1A-1 | 后端 | REQ-001（AC1～3、5、6、8）、NFR-006 | acc_buyer、acc_session、acc_sms_code、acc_login_guard；API-001、002、006、007、008；SmsPort；`Origin` 校验（买家端，architecture 6.1 / api.md 1.3，设计澄清 V1.2） | T-006、T-009 | 2.2 | 已完成 | feature/T-011-buyer-sms-login | [CR-T-011](../05-dev/reviews/CR-T-011.md) |
 | T-012 | 商家 / 运营登录与三端会话隔离 | 1A-1 | 后端 | REQ-002（AC1～5）、NFR-006 | acc_merchant、acc_ops；API-017～024；shop（`MerchantShopReader` 实现、`Shop`、`ShopMapper`，V1.15）；`Origin` 校验（商家 / 运营端，设计澄清 V1.2）；重置参与方：种子账号密码哈希重写（api/system.md V1.7 API-397） | T-011 | 1.8 | 已完成 | feature/T-012-merchant-ops-login | [CR-T-012](../05-dev/reviews/CR-T-012.md) |
 | T-013 | 收货地址与行政区划 | 1A-1 | 后端 | REQ-003（AC1～4） | acc_address、sys_region；API-010～016 | T-011 | 1.5 | 待开发 | | |
-| T-014 | 孤品发布与管理（商家） | 1A-1 | 后端 | REQ-008（AC1～6） | prd_product、prd_media、prd_sku；API-070～077；ArchUnit 金额规则 (b)(d) 改造（coding-standards V1.5 6-8） | T-010、T-012 | 2.35 | 待开发 | | |
+| T-014 | 孤品发布与管理（商家） | 1A-1 | 后端 | REQ-008（AC1～6） | prd_product、prd_media、prd_sku；API-070～077；ArchUnit 金额规则 (b)(d) 改造（coding-standards V1.5 6-8） | T-010、T-012 | 2.35 | 开发中 | feature/T-014-unique-product-publish | |
 | T-015 | 商品实时状态与孤品锁定 / 释放 / 售出服务 | 1A-1 | 后端 | REQ-010（规则 2、5）、NFR-004 | prd_product；ProductLiveState | T-014 | 1 | 待开发 | | |
 | T-016 | 文化档案录入与版本（商家） | 1A-1 | 后端 | REQ-011（AC1～5） | cul_archive、cul_archive_version、cul_archive_pattern、cul_archive_reference；API-100～109 | T-014 | 2 | 待开发 | | |
 | T-017 | 文化档案审核（运营） | 1A-1 | 后端 | REQ-012（AC1、2、4） | cul_archive_version、sys_operation_log；API-110～114 | T-016 | 1.5 | 待开发 | | |
