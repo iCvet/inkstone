@@ -39,7 +39,7 @@ public enum OperationAction implements DictEnum {
     PRODUCT_LIST(OperationTargetType.PRODUCT, "上架"),
     PRODUCT_DELIST(OperationTargetType.PRODUCT, "下架"),
     PRODUCT_DELETE(OperationTargetType.PRODUCT, "删除"),
-    PRODUCT_PRICE_UPDATE(OperationTargetType.PRODUCT, "非草稿商品改价"),
+    PRODUCT_PRICE_UPDATE(OperationTargetType.PRODUCT, "改价"),
     SHOP_FREEZE(OperationTargetType.SHOP, "冻结"),
     SHOP_UNFREEZE(OperationTargetType.SHOP, "解除冻结"),
     SHOP_PROFILE_UPDATE(OperationTargetType.SHOP, "修改店铺信息"),
