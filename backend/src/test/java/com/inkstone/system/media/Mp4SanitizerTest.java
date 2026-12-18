@@ -23,6 +23,7 @@ import java.util.Collections;
 import java.util.Random;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.function.ToIntFunction;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -126,6 +127,103 @@ class Mp4SanitizerTest {
         Mp4Parts.assertSanitized(saved);
         Mp4Parts.assertSameMedia(saved, upload);
         assertThat(text(saved)).doesNotContain(Mp4Builder.GPS);
+    }
+
+    @Test
+    @DisplayName("无主数据跨多个 64KB 整块、起止不对齐，紧邻保留的视频样本与保留的 moov：区域全部为 0，边界之外逐字节不变")
+    void clearsOrphanDataAcrossWholeBlocks() throws IOException {
+        byte[] video = Mp4Builder.v1().movieLast().build();
+        int mdat = Mp4Parts.offsetOf(video, "mdat");
+        int moov = Mp4Parts.offsetOf(video, "moov");
+        // 先插在 moov 之前（mdat 末尾），再插在 mdat 盒头之后；后一次使前一块整体后移
+        int length = 200_003;
+        byte[] upload = withOrphan(withOrphan(video, moov, length), mdat + 8, length);
+        int[][] orphans = {{mdat + 8, mdat + 8 + length}, {moov + length, moov + 2 * length}};
+        assertThat(ByteBuffer.wrap(upload).getInt(chunkOffset(upload, VIDEO_STBL)))
+                .as("第一块无主数据之后紧接视频的第一个样本")
+                .isEqualTo(orphans[0][1]);
+        assertThat(Mp4Parts.offsetOf(upload, "moov")).isEqualTo(orphans[1][1]);
+
+        byte[] saved = sanitize(upload);
+
+        assertThat(saved).hasSameSizeAs(upload);
+        for (int[] orphan : orphans) {
+            // 起点不对齐，且至少覆盖 2 个对齐的 64KB 整块
+            assertThat(orphan[0] % 65_536).isNotZero();
+            assertThat(orphan[1] / 65_536 - (orphan[0] + 65_535) / 65_536).isGreaterThanOrEqualTo(2);
+            assertThat(Arrays.copyOfRange(saved, orphan[0], orphan[1])).containsOnly(0);
+        }
+        assertThat(Arrays.copyOfRange(saved, mdat, orphans[0][0]))
+                .as("mdat 盒头")
+                .isEqualTo(Arrays.copyOfRange(upload, mdat, orphans[0][0]));
+        assertThat(Arrays.copyOfRange(saved, orphans[0][1], orphans[0][1] + 64))
+                .as("视频的第一个样本开头")
+                .isEqualTo(Arrays.copyOfRange(upload, orphans[0][1], orphans[0][1] + 64));
+        assertThat(Arrays.copyOfRange(saved, orphans[1][1], orphans[1][1] + 8))
+                .as("moov 盒头")
+                .isEqualTo(Arrays.copyOfRange(upload, orphans[1][1], orphans[1][1] + 8));
+        Mp4Parts.assertSanitized(saved);
+        Mp4Parts.assertSameMedia(saved, upload);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("emptyTracks")
+    @DisplayName("非分片文件中的空轨道（没有块或没有样本）：接受，轨道保留，原来的样本数据不再属于任何音视频样本而被清零")
+    void acceptsEmptyTrack(String name, Consumer<byte[]> empty) throws IOException {
+        byte[] upload = Mp4Builder.v1().build();
+        empty.accept(upload);
+
+        byte[] saved = sanitize(upload);
+
+        assertThat(saved).hasSameSizeAs(upload);
+        Mp4Parts.assertSanitized(saved);
+        Mp4Parts.assertSameMedia(saved, upload);
+        assertThat(Mp4Parts.tracks(saved)).extracting(Mp4Parts.Track::handler).containsExactly("vide", "soun");
+        assertThat(Mp4Parts.tracks(saved).get(1).samples()).isEmpty();
+        assertThat(Mp4Parts.tracks(Mp4Builder.v1().build()).get(1).samples())
+                .allSatisfy(sample -> assertThat(text(saved)).doesNotContain(text(sample)));
+    }
+
+    static Stream<Arguments> emptyTracks() {
+        return Stream.of(
+                Arguments.of("没有块也没有样本", (Consumer<byte[]>) mp4 -> {
+                    clearCount(mp4, AUDIO_STBL + "/stco", 12);
+                    clearCount(mp4, AUDIO_STBL + "/stsc", 12);
+                    clearCount(mp4, AUDIO_STBL + "/stsz", 16);
+                }),
+                Arguments.of("有样本、没有块", (Consumer<byte[]>) mp4 -> {
+                    clearCount(mp4, AUDIO_STBL + "/stco", 12);
+                    clearCount(mp4, AUDIO_STBL + "/stsc", 12);
+                }),
+                Arguments.of("有块、没有样本", (Consumer<byte[]>) mp4 -> clearCount(mp4, AUDIO_STBL + "/stsz", 16)));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("zeroLengthChunkOffsets")
+    @DisplayName("长度为 0 的块忽略，偏移指向哪里都不检查（api/system.md 4.5 第 6 条 (d)）；其余样本不变")
+    void ignoresZeroLengthChunk(String name, ToIntFunction<byte[]> offset) throws IOException {
+        byte[] upload = Mp4Builder.v1().build();
+        // 视频每块 2 个样本：第 2 块（第 3、4 个样本）的样本大小改为 0
+        int stsz = Mp4Parts.offsetOf(upload, VIDEO_STBL + "/stsz");
+        putInt(upload, stsz + 20 + 8, 0);
+        putInt(upload, stsz + 20 + 12, 0);
+        putInt(upload, chunkOffset(upload, VIDEO_STBL) + 4, offset.applyAsInt(upload));
+
+        byte[] saved = sanitize(upload);
+
+        assertThat(saved).hasSameSizeAs(upload);
+        Mp4Parts.assertSanitized(saved);
+        Mp4Parts.assertSameMedia(saved, upload);
+        assertThat(Mp4Parts.tracks(saved).getFirst().samples())
+                .extracting(sample -> sample.length)
+                .endsWith(0, 0);
+    }
+
+    static Stream<Arguments> zeroLengthChunkOffsets() {
+        return Stream.of(
+                Arguments.of("偏移超出文件", (ToIntFunction<byte[]>) mp4 -> -16),
+                Arguments.of("偏移指向 moov", (ToIntFunction<byte[]>) mp4 -> Mp4Parts.offsetOf(mp4, "moov")),
+                Arguments.of("偏移落在 mdat 盒头内", (ToIntFunction<byte[]>) mp4 -> Mp4Parts.offsetOf(mp4, "mdat") + 4));
     }
 
     @Test
@@ -287,6 +385,14 @@ class Mp4SanitizerTest {
                         Mp4Builder.v1().movieLast(),
                         mp4 -> putInt(mp4, chunkOffset(mp4, AUDIO_STBL), Mp4Parts.offsetOf(mp4, "moov") - 10)),
                 corrupted("块偏移超出文件", Mp4Builder.v1(), mp4 -> putInt(mp4, chunkOffset(mp4, VIDEO_STBL), -1)),
+                corrupted(
+                        "块起点落在 mdat 盒头内",
+                        Mp4Builder.v1(),
+                        mp4 -> putInt(mp4, chunkOffset(mp4, VIDEO_STBL), Mp4Parts.offsetOf(mp4, "mdat") + 4)),
+                corrupted(
+                        "块起点落在 64 位 mdat 盒头内",
+                        Mp4Builder.v1().largeSizes(),
+                        mp4 -> putInt(mp4, chunkOffset(mp4, VIDEO_STBL), Mp4Parts.offsetOf(mp4, "mdat") + 12)),
                 corrupted(
                         "stsc 首项的起始块不为 1",
                         Mp4Builder.v1(),
@@ -474,6 +580,37 @@ class Mp4SanitizerTest {
     private static int chunkOffset(byte[] mp4, String stbl) {
         boolean isLarge = new String(mp4, StandardCharsets.ISO_8859_1).contains("co64");
         return Mp4Parts.offsetOf(mp4, stbl + (isLarge ? "/co64" : "/stco")) + 16;
+    }
+
+    /** 表项数（位于盒起点之后 {@code at} 字节）改为 0；表项的字节留在盒中。 */
+    private static void clearCount(byte[] mp4, String path, int at) {
+        putInt(mp4, Mp4Parts.offsetOf(mp4, path) + at, 0);
+    }
+
+    /**
+     * 在唯一的 mdat 中 {@code at} 处插入 {@code length} 字节不属于任何样本的数据（可识别的文字），mdat 长度与不小于 {@code at} 的块偏移相应增加。
+     */
+    private static byte[] withOrphan(byte[] mp4, int at, int length) {
+        byte[] result = mp4.clone();
+        // 位置都在未改动的原文件上查找
+        int mdat = Mp4Parts.offsetOf(mp4, "mdat");
+        putInt(result, mdat, ByteBuffer.wrap(result).getInt(mdat) + length);
+        for (int trak = 1; trak <= Mp4Parts.tracks(mp4).size(); trak++) {
+            int stco = Mp4Parts.offsetOf(mp4, "moov/trak:" + trak + "/mdia/minf/stbl/stco");
+            int count = ByteBuffer.wrap(result).getInt(stco + 12);
+            for (int entry = stco + 16; entry < stco + 16 + 4 * count; entry += 4) {
+                int offset = ByteBuffer.wrap(result).getInt(entry);
+                if (offset >= at) {
+                    putInt(result, entry, offset + length);
+                }
+            }
+        }
+        byte[] orphan = new byte[length];
+        byte[] text = ascii(PrivacySamples.PLANT + "-orphan ");
+        for (int i = 0; i < length; i++) {
+            orphan[i] = text[i % text.length];
+        }
+        return concat(Arrays.copyOf(result, at), orphan, Arrays.copyOfRange(result, at, result.length));
     }
 
     private static void rename(byte[] mp4, String path, String type) {

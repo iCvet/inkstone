@@ -322,7 +322,9 @@ public final class Mp4Parts {
                     : Integer.toUnsignedLong(in.getInt(offsets.contentStart() + 8 + 4 * (chunk - 1)));
             for (int i = 0; i < perChunk && sample < samples; i++, sample++) {
                 int size = uniform != 0 ? uniform : in.getInt(stsz.contentStart() + 12 + 4 * sample);
-                ranges.add(new int[] {(int) position, (int) position + size});
+                // 长度为 0 的样本不占字节，偏移可以指向任何位置
+                int start = size == 0 ? 0 : (int) position;
+                ranges.add(new int[] {start, start + size});
                 position += size;
             }
         }
