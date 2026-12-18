@@ -3,6 +3,10 @@ package com.inkstone.product.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.handlers.Jackson3TypeHandler;
+import com.inkstone.common.audit.OperationAction;
+import com.inkstone.common.audit.OperationLogEntry;
+import com.inkstone.common.audit.OperationLogWriter;
+import com.inkstone.common.audit.Operator;
 import com.inkstone.common.error.BizException;
 import com.inkstone.common.error.ErrorCode;
 import com.inkstone.common.error.FieldErrorItem;
@@ -39,9 +43,12 @@ import com.inkstone.product.port.ProductLifecycleListener;
 import com.inkstone.system.domain.FilePurpose;
 import com.inkstone.system.service.FileReferenceService;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.function.Supplier;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
@@ -70,6 +77,7 @@ public class MerchantProductService {
     private final SkuMapper skuMapper;
     private final FileReferenceService fileReferences;
     private final ObjectProvider<ProductLifecycleListener> lifecycleListeners;
+    private final OperationLogWriter operationLog;
     private final TransactionTemplate transaction;
     private final Clock clock;
 
@@ -81,6 +89,7 @@ public class MerchantProductService {
             SkuMapper skuMapper,
             FileReferenceService fileReferences,
             ObjectProvider<ProductLifecycleListener> lifecycleListeners,
+            OperationLogWriter operationLog,
             TransactionTemplate transaction,
             Clock clock) {
         this.store = store;
@@ -90,6 +99,7 @@ public class MerchantProductService {
         this.skuMapper = skuMapper;
         this.fileReferences = fileReferences;
         this.lifecycleListeners = lifecycleListeners;
+        this.operationLog = operationLog;
         this.transaction = transaction;
         this.clock = clock;
     }
@@ -119,6 +129,9 @@ public class MerchantProductService {
         if (content.price() != null) {
             insertUniqueSku(product.getId(), content.price(), now);
         }
+        operationLog.write(
+                OperationLogEntry.of(operator(merchant, shop), OperationAction.PRODUCT_CREATE, product.getId())
+                        .withValues(null, statusValue(ProductStatus.DRAFT)));
         return views.detail(productMapper.selectById(product.getId()), false, merchant);
     }
 
@@ -147,7 +160,13 @@ public class MerchantProductService {
         requireUpdated(productMapper.update(null, contentUpdate(product, content, now)), product);
         mediaMapper.delete(new LambdaQueryWrapper<ProductMedia>().eq(ProductMedia::getProductId, productId));
         insertMedia(productId, content, now);
-        syncUniqueSku(product, content.price(), now);
+        Optional<BigDecimal> previousPrice = syncUniqueSku(product, content.price(), now);
+        if (product.getStatus() != ProductStatus.DRAFT && previousPrice.isPresent()) {
+            // 非草稿商品价格实际变化时留痕（价格是交易条件，REQ-008-AC4；database.md 5.17）
+            operationLog.write(
+                    OperationLogEntry.of(operator(merchant, shop), OperationAction.PRODUCT_PRICE_UPDATE, productId)
+                            .withValues(priceValue(previousPrice.get()), priceValue(content.price())));
+        }
         return views.detail(productMapper.selectById(productId), false, merchant);
     }
 
@@ -177,10 +196,10 @@ public class MerchantProductService {
     /** API-075 上架：草稿、已下架 → 在售；逐项检查上架必填，一次返回全部问题（12001），不通过时保持原状态。 */
     public ProductListedResponse list(CurrentUser merchant, ShopAccess shop, long productId) {
         store.findOwned(shop.shopId(), productId);
-        return inTransaction(() -> listLocked(shop, productId));
+        return inTransaction(() -> listLocked(operator(merchant, shop), shop, productId));
     }
 
-    private ProductListedResponse listLocked(ShopAccess shop, long productId) {
+    private ProductListedResponse listLocked(Operator operator, ShopAccess shop, long productId) {
         Product product = lockForAction(shop, productId, MerchantProductAction.LIST);
         ProductContent content = store.contentOf(
                 product,
@@ -191,7 +210,13 @@ public class MerchantProductService {
             throw incomplete(problems);
         }
         LocalDateTime now = LocalDateTime.now(clock);
-        changeStatus(product, ProductStatus.ON_SALE, sameStatus(product).set(Product::getListedAt, now), now);
+        changeStatus(
+                operator,
+                OperationAction.PRODUCT_LIST,
+                product,
+                ProductStatus.ON_SALE,
+                sameStatus(product).set(Product::getListedAt, now),
+                now);
         return new ProductListedResponse(productId, ProductStatus.ON_SALE, ProductViews.offset(now));
     }
 
@@ -201,7 +226,13 @@ public class MerchantProductService {
         return inTransaction(() -> {
             Product product = lockForAction(shop, productId, MerchantProductAction.DELIST);
             LocalDateTime now = LocalDateTime.now(clock);
-            changeStatus(product, ProductStatus.OFF_SHELF, sameStatus(product), now);
+            changeStatus(
+                    operator(merchant, shop),
+                    OperationAction.PRODUCT_DELIST,
+                    product,
+                    ProductStatus.OFF_SHELF,
+                    sameStatus(product),
+                    now);
             return new ProductStatusResponse(productId, ProductStatus.OFF_SHELF);
         });
     }
@@ -212,9 +243,29 @@ public class MerchantProductService {
         return inTransaction(() -> {
             Product product = lockForAction(shop, productId, MerchantProductAction.DELETE);
             LocalDateTime now = LocalDateTime.now(clock);
-            changeStatus(product, ProductStatus.DELETED, sameStatus(product).eq(Product::getIsEverOrdered, false), now);
+            changeStatus(
+                    operator(merchant, shop),
+                    OperationAction.PRODUCT_DELETE,
+                    product,
+                    ProductStatus.DELETED,
+                    sameStatus(product).eq(Product::getIsEverOrdered, false),
+                    now);
             return new ProductStatusResponse(productId, ProductStatus.DELETED);
         });
+    }
+
+    /** 商家操作人：展示名为店铺名（ux-spec 6.17）。 */
+    private static Operator operator(CurrentUser merchant, ShopAccess shop) {
+        return Operator.merchant(merchant.accountId(), shop.shopName());
+    }
+
+    private static Map<String, Object> statusValue(ProductStatus status) {
+        return Map.of("status", status.code());
+    }
+
+    /** 孤品前后值 {@code {"price": "6800.00"}}（database.md 5.17，与接口金额同为 2 位小数字符串）。 */
+    private static Map<String, Object> priceValue(BigDecimal price) {
+        return Map.of("price", price.setScale(2, RoundingMode.UNNECESSARY).toPlainString());
     }
 
     /** 业务事务（默认传播与 REPEATABLE READ）：任何异常都回滚。 */
@@ -241,9 +292,16 @@ public class MerchantProductService {
         return product;
     }
 
-    /** 状态变更：按状态转换表复核后条件更新，再在同一事务内通知 {@link ProductLifecycleListener}。 */
+    /**
+     * 状态变更：按状态转换表复核后条件更新，写操作日志（前后值为状态），再在同一事务内通知 {@link ProductLifecycleListener}。
+     */
     private void changeStatus(
-            Product product, ProductStatus to, LambdaUpdateWrapper<Product> update, LocalDateTime now) {
+            Operator operator,
+            OperationAction action,
+            Product product,
+            ProductStatus to,
+            LambdaUpdateWrapper<Product> update,
+            LocalDateTime now) {
         ProductStatus from = product.getStatus();
         if (!ProductStatus.canTransit(from, to)) {
             throw new IllegalStateException("product status cannot transit: " + from + " -> " + to);
@@ -251,6 +309,8 @@ public class MerchantProductService {
         requireUpdated(
                 productMapper.update(null, update.set(Product::getStatus, to).set(Product::getUpdatedAt, now)),
                 product);
+        operationLog.write(
+                OperationLogEntry.of(operator, action, product.getId()).withValues(statusValue(from), statusValue(to)));
         lifecycleListeners.orderedStream().forEach(listener -> listener.onStatusChanged(product.getId(), from, to));
     }
 
@@ -411,20 +471,23 @@ public class MerchantProductService {
     /**
      * 孤品价格写到其唯一 SKU：已有则改价（立即生效，已提交订单使用快照，REQ-008-AC4）；没有则新建（库存 1）。清空价格只可能发生在草稿
      * （其他状态由 {@link ProductFormRules#saveProblems} 拦下），草稿从未产生订单，直接删除其 SKU。
+     *
+     * @return 已有 SKU 的价格实际变化时为原价格，否则为空
      */
-    private void syncUniqueSku(Product product, BigDecimal price, LocalDateTime now) {
+    private Optional<BigDecimal> syncUniqueSku(Product product, BigDecimal price, LocalDateTime now) {
         List<Sku> skus = skuMapper.selectList(new LambdaQueryWrapper<Sku>().eq(Sku::getProductId, product.getId()));
         if (price == null) {
             if (!skus.isEmpty() && product.getStatus() != ProductStatus.DRAFT) {
                 throw new IllegalStateException("price of a non-draft unique product cannot be cleared");
             }
             skus.forEach(sku -> skuMapper.deleteById(sku.getId()));
-            return;
+            return Optional.empty();
         }
         if (skus.isEmpty()) {
             insertUniqueSku(product.getId(), price, now);
-            return;
+            return Optional.empty();
         }
+        BigDecimal previous = skus.getFirst().getPrice();
         int rows = skuMapper.update(new LambdaUpdateWrapper<Sku>()
                 .set(Sku::getPrice, price)
                 .set(Sku::getUpdatedAt, now)
@@ -434,6 +497,7 @@ public class MerchantProductService {
             throw new IllegalStateException(
                     "price update of sku " + skus.getFirst().getId() + " affected " + rows);
         }
+        return previous.compareTo(price) == 0 ? Optional.empty() : Optional.of(previous);
     }
 
     private void insertUniqueSku(long productId, BigDecimal price, LocalDateTime now) {

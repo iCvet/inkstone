@@ -34,12 +34,14 @@ import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -56,6 +58,12 @@ class ProductViews {
     static final String RELIST_HINT = "请确认实物在手后再重新上架";
     static final String LOCKED_NOTICE = "商品已被拍下，无法修改：价格、图片、类目属性等不可编辑，「下架」不可用；只能修改商品描述。买家付款超时或取消后恢复「在售」。";
     static final String ON_SALE_NOTICE = "改价保存后立即生效；已提交的订单仍按下单时的价格";
+    static final String SOLD_NOTICE = "已售出：只能修改商品描述；订单中保存的是下单时的商品快照，修改不影响已有订单。";
+    static final String OFF_SHELF_NOTICE = "已下架：可以修改全部字段并重新上架。";
+    static final String VIOLATION_OFF_NOTICE = "可以修改内容并保存；违规下架的商品需平台解除后才能上架";
+
+    /** {@code disabled_reasons} 中按状态表给出原因的操作（{@code edit} 只在店铺冻结时出现）。 */
+    private static final Map<String, MerchantProductAction> REASON_KEYS = reasonKeys();
 
     private final ProductStore store;
     private final SpecMapper specMapper;
@@ -111,10 +119,8 @@ class ProductViews {
                 content.category(),
                 content.name(),
                 content.imageFileIds(),
-                content.imageFileIds().stream()
-                        .map(files::get)
-                        .filter(Objects::nonNull)
-                        .toList(),
+                // 与 image_file_ids 按下标对应：找不到的文件位置为 null，不缩短数组（API-071「同序」）
+                content.imageFileIds().stream().map(files::get).toList(),
                 content.videoFileId(),
                 content.videoFileId() == null ? null : files.get(content.videoFileId()),
                 ProductAttributesView.of(content.attributes()),
@@ -171,22 +177,27 @@ class ProductViews {
                 .toList();
     }
 
-    /** 可用操作（4.2 {@code actions}），规则见 {@link MerchantProductRules}。 */
+    /**
+     * 可用操作（4.2 {@code actions}），规则见 {@link MerchantProductRules}：只为该状态下存在、但被禁止的操作给原因（「—」的操作不给键）。
+     * 店铺冻结时全部写操作为 {@code false}：存在的操作有业务原因的用业务原因，其余为「店铺已冻结」，并增加 {@code edit} 键。
+     */
     static ProductActions actions(ProductStatus status, boolean everOrdered, boolean shopFrozen) {
         boolean descriptionOnly = MerchantProductRules.isDescriptionOnly(status);
         Map<String, String> reasons = new LinkedHashMap<>();
         if (shopFrozen) {
-            reasons.put("list", SHOP_FROZEN_REASON);
-            reasons.put("delete", SHOP_FROZEN_REASON);
-            reasons.put("delist", SHOP_FROZEN_REASON);
+            reasons.put("edit", SHOP_FROZEN_REASON);
+        }
+        for (Map.Entry<String, MerchantProductAction> key : REASON_KEYS.entrySet()) {
+            MerchantProductAction action = key.getValue();
+            MerchantProductRules.disabledReason(status, everOrdered, action)
+                    .or(() -> shopFrozen && MerchantProductRules.exists(status, everOrdered, action)
+                            ? Optional.of(SHOP_FROZEN_REASON)
+                            : Optional.empty())
+                    .ifPresent(reason -> reasons.put(key.getKey(), reason));
+        }
+        if (shopFrozen) {
             return new ProductActions(false, descriptionOnly, false, false, false, reasons);
         }
-        MerchantProductRules.disabledReason(status, everOrdered, MerchantProductAction.LIST)
-                .ifPresent(reason -> reasons.put("list", reason));
-        MerchantProductRules.disabledReason(status, everOrdered, MerchantProductAction.DELETE)
-                .ifPresent(reason -> reasons.put("delete", reason));
-        MerchantProductRules.disabledReason(status, everOrdered, MerchantProductAction.DELIST)
-                .ifPresent(reason -> reasons.put("delist", reason));
         return new ProductActions(
                 allowed(status, everOrdered, MerchantProductAction.EDIT_DESCRIPTION),
                 descriptionOnly,
@@ -194,6 +205,14 @@ class ProductViews {
                 allowed(status, everOrdered, MerchantProductAction.DELIST),
                 allowed(status, everOrdered, MerchantProductAction.DELETE),
                 reasons);
+    }
+
+    private static Map<String, MerchantProductAction> reasonKeys() {
+        Map<String, MerchantProductAction> keys = new LinkedHashMap<>();
+        keys.put("list", MerchantProductAction.LIST);
+        keys.put("delete", MerchantProductAction.DELETE);
+        keys.put("delist", MerchantProductAction.DELIST);
+        return Collections.unmodifiableMap(keys);
     }
 
     static OffsetDateTime offset(LocalDateTime time) {
@@ -232,12 +251,18 @@ class ProductViews {
                 offset(product.getUpdatedAt()));
     }
 
-    private static String topNotice(Product product) {
+    /** 按状态的顶部提示（API-071 {@code top_notice}，PG-111）；违规下架的原因行由前端按 {@code violation_reason} / {@code violation_at} 组装。 */
+    static String topNotice(Product product) {
         return switch (product.getStatus()) {
-            case LOCKED -> LOCKED_NOTICE;
             case ON_SALE -> ON_SALE_NOTICE;
-            case VIOLATION_OFF -> product.getViolationReason();
-            default -> null;
+            case LOCKED -> LOCKED_NOTICE;
+            case SOLD -> SOLD_NOTICE;
+            case OFF_SHELF ->
+                ProductStore.isUnique(product) && Boolean.TRUE.equals(product.getIsEverOrdered())
+                        ? OFF_SHELF_NOTICE + RELIST_HINT + "。"
+                        : OFF_SHELF_NOTICE;
+            case VIOLATION_OFF -> VIOLATION_OFF_NOTICE;
+            case DRAFT, DELETED -> null;
         };
     }
 

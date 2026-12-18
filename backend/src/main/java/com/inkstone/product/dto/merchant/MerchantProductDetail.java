@@ -13,7 +13,7 @@ import java.util.List;
  * 商品详情（API-071；API-072 / API-073 的响应同此结构）：4.1 {@code ProductForm} 的当前值，图片另返回文件对象，以及状态、可编辑范围、提示与
  * 可用操作。
  *
- * @param images 实物图文件对象，与 {@code image_file_ids} 同序
+ * @param images 实物图文件对象，与 {@code image_file_ids} 同序、等长（按下标对应）；文件已找不到的位置为 null
  * @param video 视频文件对象；没有视频为 null
  * @param price 孤品价格（其唯一 SKU 的价格）；未填或标准品为 null
  * @param stockFixedNote 孤品「孤品库存固定为 1」；标准品为 null

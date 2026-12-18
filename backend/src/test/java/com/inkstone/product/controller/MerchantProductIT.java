@@ -126,6 +126,7 @@ class MerchantProductIT extends IntegrationTestBase {
         jdbc.update("DELETE FROM prd_sku WHERE product_id > ?", productIdFloor);
         jdbc.update("DELETE FROM prd_media WHERE product_id > ?", productIdFloor);
         jdbc.update("DELETE FROM prd_product WHERE id > ?", productIdFloor);
+        jdbc.update("DELETE FROM sys_operation_log WHERE target_type = 'PRODUCT' AND target_id > ?", productIdFloor);
         jdbc.update("DELETE FROM sys_file WHERE storage_key LIKE ?", FILE_KEY_PREFIX + "%");
         jdbc.update("UPDATE shop SET status = 'OPEN', frozen_reason = NULL, frozen_at = NULL WHERE id = 1");
         jdbc.update("DELETE FROM acc_merchant WHERE phone = ?", APPLICANT_PHONE);
@@ -207,6 +208,19 @@ class MerchantProductIT extends IntegrationTestBase {
         assertThat(jdbc.queryForObject("SELECT stock FROM prd_sku WHERE product_id = ?", Integer.class, productId))
                 .isEqualTo(1);
         assertThat(lifecycle.events).containsExactly(productId + ":DRAFT->ON_SALE");
+        assertThat(logsOf(productId))
+                .containsExactly(
+                        "PRODUCT_CREATE - {\"status\": \"DRAFT\"}",
+                        "PRODUCT_LIST {\"status\": \"DRAFT\"} {\"status\": \"ON_SALE\"}");
+        assertThat(jdbc.queryForMap(
+                        "SELECT operator_type, operator_id, operator_name FROM sys_operation_log"
+                                + " WHERE target_type = 'PRODUCT' AND target_id = ? ORDER BY id LIMIT 1",
+                        productId))
+                .as("操作人为商家，展示名为店铺名")
+                .containsEntry("operator_type", "MERCHANT")
+                .containsEntry("operator_id", MERCHANT_MOSHIZHAI_ID)
+                .containsEntry(
+                        "operator_name", jdbc.queryForObject("SELECT name FROM shop WHERE id = 1", String.class));
 
         perform(get(PRODUCTS + "/" + productId))
                 .andExpect(status().isOk())
@@ -248,6 +262,7 @@ class MerchantProductIT extends IntegrationTestBase {
                 .andExpect(jsonPath("$.data.problems[0].message").value("孤品需上传至少 3 张实物图"));
         assertThat(statusOf(productId)).isEqualTo("DRAFT");
         assertThat(lifecycle.events).isEmpty();
+        assertThat(logsOf(productId)).as("失败的上架不写日志").containsExactly("PRODUCT_CREATE - {\"status\": \"DRAFT\"}");
     }
 
     @Test
@@ -267,14 +282,7 @@ class MerchantProductIT extends IntegrationTestBase {
         List<String> fields = JsonPath.read(body, "$.data.problems[*].field");
         assertThat(fields)
                 .containsExactly(
-                        "category",
-                        "name",
-                        "image_file_ids",
-                        "attributes.length_mm",
-                        "attributes.width_mm",
-                        "attributes.height_mm",
-                        "is_photo_pledged",
-                        "price");
+                        "category", "name", "image_file_ids", "attributes.length_mm", "is_photo_pledged", "price");
         assertThat(statusOf(productId)).isEqualTo("DRAFT");
     }
 
@@ -296,6 +304,7 @@ class MerchantProductIT extends IntegrationTestBase {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.skus").isEmpty());
         assertThat(skuCount(productId)).isZero();
+        assertThat(logsOf(productId)).as("草稿改价不写日志").containsExactly("PRODUCT_CREATE - {\"status\": \"DRAFT\"}");
     }
 
     // ---- 状态与可用操作（1 节状态表）----
@@ -330,8 +339,11 @@ class MerchantProductIT extends IntegrationTestBase {
                 .andExpect(jsonPath("$.data.actions.can_edit").value(true))
                 .andExpect(jsonPath("$.data.actions.is_description_only").value(true))
                 .andExpect(jsonPath("$.data.actions.can_delist").value(false))
-                .andExpect(jsonPath("$.data.actions.disabled_reasons.delist").value("商品已被拍下，无法修改"));
+                .andExpect(jsonPath("$.data.actions.disabled_reasons.delist").value("商品已被拍下，无法修改"))
+                .andExpect(jsonPath("$.data.actions.disabled_reasons.list").doesNotExist())
+                .andExpect(jsonPath("$.data.actions.disabled_reasons.edit").doesNotExist());
         assertThat(lifecycle.events).isEmpty();
+        assertThat(logsOf(productId)).as("被拒绝的请求与仅改描述都不写日志").isEmpty();
     }
 
     @Test
@@ -352,6 +364,11 @@ class MerchantProductIT extends IntegrationTestBase {
                 .containsEntry("id", skuId)
                 .containsEntry("price", new BigDecimal("6600.00"))
                 .containsEntry("stock", 1);
+        assertThat(logsOf(productId))
+                .containsExactly("PRODUCT_PRICE_UPDATE {\"price\": \"1000.00\"} {\"price\": \"6600.00\"}");
+        body.put("name", "端溪麻子坑 蝠寿双全随形砚（改名）");
+        perform(json(put(PRODUCTS + "/" + productId), body)).andExpect(status().isOk());
+        assertThat(logsOf(productId)).as("价格未变化（只改了其他字段）不写日志").hasSize(1);
 
         body.put("image_file_ids", images.subList(0, 2));
         body.put("price", "6500.00");
@@ -362,6 +379,7 @@ class MerchantProductIT extends IntegrationTestBase {
         assertThat(priceOf(productId)).isEqualByComparingTo("6600.00");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM prd_media WHERE product_id = ?", Integer.class, productId))
                 .isEqualTo(3);
+        assertThat(logsOf(productId)).as("失败的改价不写日志").hasSize(1);
     }
 
     @Test
@@ -394,6 +412,10 @@ class MerchantProductIT extends IntegrationTestBase {
             expectCode(get(PRODUCTS + "/" + productId), 12404);
         }
         assertThat(lifecycle.events).containsExactly(neverOrdered + ":OFF_SHELF->DELETED", draft + ":DRAFT->DELETED");
+        assertThat(logsOf(neverOrdered))
+                .containsExactly("PRODUCT_DELETE {\"status\": \"OFF_SHELF\"} {\"status\": \"DELETED\"}");
+        assertThat(logsOf(draft)).containsExactly("PRODUCT_DELETE {\"status\": \"DRAFT\"} {\"status\": \"DELETED\"}");
+        assertThat(logsOf(ordered)).as("被拒绝的删除不写日志").isEmpty();
         perform(get(PRODUCTS).param("page_size", "50"))
                 .andExpect(jsonPath("$.data.items[*].product_id").value(not(hasItem((int) neverOrdered))))
                 .andExpect(jsonPath("$.data.items[*].product_id").value(not(hasItem((int) draft))));
@@ -412,6 +434,8 @@ class MerchantProductIT extends IntegrationTestBase {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.description").isEmpty());
         assertThat(statusOf(productId)).isEqualTo("SOLD");
+        perform(get(PRODUCTS + "/" + productId))
+                .andExpect(jsonPath("$.data.top_notice").value("已售出：只能修改商品描述；订单中保存的是下单时的商品快照，修改不影响已有订单。"));
     }
 
     @Test
@@ -425,7 +449,7 @@ class MerchantProductIT extends IntegrationTestBase {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.data.current_status").value("VIOLATION_OFF"));
         perform(get(PRODUCTS + "/" + productId))
-                .andExpect(jsonPath("$.data.top_notice").value("商品描述含「宋代古砚」字样"))
+                .andExpect(jsonPath("$.data.top_notice").value("可以修改内容并保存；违规下架的商品需平台解除后才能上架"))
                 .andExpect(jsonPath("$.data.violation_reason").value("商品描述含「宋代古砚」字样"))
                 .andExpect(jsonPath("$.data.violation_at").value("2029-05-30T11:30:00+08:00"))
                 .andExpect(jsonPath("$.data.actions.disabled_reasons.list").value("违规下架的商品需平台解除后才能上架"))
@@ -470,6 +494,43 @@ class MerchantProductIT extends IntegrationTestBase {
                         productId + ":DRAFT->ON_SALE",
                         productId + ":ON_SALE->OFF_SHELF",
                         productId + ":OFF_SHELF->ON_SALE");
+        assertThat(logsOf(productId))
+                .as("重复点击被拒绝的请求不写日志")
+                .containsExactly(
+                        "PRODUCT_LIST {\"status\": \"DRAFT\"} {\"status\": \"ON_SALE\"}",
+                        "PRODUCT_DELIST {\"status\": \"ON_SALE\"} {\"status\": \"OFF_SHELF\"}",
+                        "PRODUCT_LIST {\"status\": \"OFF_SHELF\"} {\"status\": \"ON_SALE\"}");
+        assertThat(logsOf(draft)).isEmpty();
+        perform(get(PRODUCTS + "/" + productId))
+                .andExpect(jsonPath("$.data.top_notice").value(startsWith("改价保存后")));
+    }
+
+    @Test
+    @DisplayName("API-071 top_notice：草稿无；已下架提示可重新上架，孤品产生过订单时追加「请确认实物在手后再重新上架。」")
+    void topNoticeByStatus() throws Exception {
+        perform(get(PRODUCTS + "/" + insertProduct("DRAFT", false)))
+                .andExpect(jsonPath("$.data.top_notice").isEmpty());
+        perform(get(PRODUCTS + "/" + insertProduct("OFF_SHELF", false)))
+                .andExpect(jsonPath("$.data.top_notice").value("已下架：可以修改全部字段并重新上架。"));
+        perform(get(PRODUCTS + "/" + insertProduct("OFF_SHELF", true)))
+                .andExpect(jsonPath("$.data.top_notice").value("已下架：可以修改全部字段并重新上架。请确认实物在手后再重新上架。"));
+    }
+
+    @Test
+    @DisplayName("API-071 images 与 image_file_ids 按下标对应：文件已找不到的位置为 null，数组不缩短")
+    void imagesStayAlignedWithFileIds() throws Exception {
+        long productId = insertProduct("DRAFT", false);
+        List<Long> fileIds = jdbc.queryForList(
+                "SELECT file_id FROM prd_media WHERE product_id = ? ORDER BY sort_no", Long.class, productId);
+        jdbc.update("DELETE FROM sys_file WHERE id = ?", fileIds.get(1));
+
+        perform(get(PRODUCTS + "/" + productId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.image_file_ids.length()").value(3))
+                .andExpect(jsonPath("$.data.images.length()").value(3))
+                .andExpect(jsonPath("$.data.images[0].file_id").value(fileIds.get(0)))
+                .andExpect(jsonPath("$.data.images[1]").isEmpty())
+                .andExpect(jsonPath("$.data.images[2].file_id").value(fileIds.get(2)));
     }
 
     // ---- 归属、冻结与申请人 ----
@@ -516,10 +577,21 @@ class MerchantProductIT extends IntegrationTestBase {
                 .andExpect(jsonPath("$.data.items[0].actions.can_delist").value(false))
                 .andExpect(jsonPath("$.data.items[0].actions.disabled_reasons.delist")
                         .value("店铺已冻结"));
+        // 冻结时：只为该状态存在的操作给原因，业务原因优先，另加 edit 键（api/product.md 4.2）
         perform(get(path))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.actions.can_edit").value(false))
                 .andExpect(jsonPath("$.data.actions.can_list").value(false))
-                .andExpect(jsonPath("$.data.actions.disabled_reasons.list").value("店铺已冻结"));
+                .andExpect(jsonPath("$.data.actions.disabled_reasons.edit").value("店铺已冻结"))
+                .andExpect(jsonPath("$.data.actions.disabled_reasons.delist").value("店铺已冻结"))
+                .andExpect(jsonPath("$.data.actions.disabled_reasons.delete").value("在售商品不能删除，需先下架"))
+                .andExpect(jsonPath("$.data.actions.disabled_reasons.list").doesNotExist());
+        long ordered = insertProduct("OFF_SHELF", true);
+        perform(get(PRODUCTS + "/" + ordered))
+                .andExpect(jsonPath("$.data.actions.disabled_reasons.list").value("店铺已冻结"))
+                .andExpect(jsonPath("$.data.actions.disabled_reasons.delete").value("已产生订单的商品不能删除"))
+                .andExpect(jsonPath("$.data.actions.disabled_reasons.delist").doesNotExist());
+        assertThat(logsOf(productId)).isEmpty();
     }
 
     @Test
@@ -887,6 +959,7 @@ class MerchantProductIT extends IntegrationTestBase {
                 .isEqualTo(200);
         assertThat(skuCount(productId)).isEqualTo(1);
         assertThat(priceOf(productId)).isEqualByComparingTo("6800.00");
+        assertThat(logsOf(productId)).as("草稿改价不写日志").isEmpty();
     }
 
     @Test
@@ -908,6 +981,7 @@ class MerchantProductIT extends IntegrationTestBase {
         assertThat(fields).containsExactly("image_file_ids", "price");
         assertThat(statusOf(productId)).isEqualTo("DRAFT");
         assertThat(lifecycle.events).isEmpty();
+        assertThat(logsOf(productId)).isEmpty();
     }
 
     @Test
@@ -924,6 +998,7 @@ class MerchantProductIT extends IntegrationTestBase {
         assertThat((Integer) JsonPath.read(body, "$.code")).as(body).isEqualTo(12003);
         assertThat(statusOf(productId)).isEqualTo("LOCKED");
         assertThat(lifecycle.events).isEmpty();
+        assertThat(logsOf(productId)).isEmpty();
     }
 
     // ---- 工具 ----
@@ -1156,6 +1231,16 @@ class MerchantProductIT extends IntegrationTestBase {
         }
         jdbc.update("INSERT INTO prd_sku (product_id, price, stock) VALUES (?, 1000.00, 1)", productId);
         return productId;
+    }
+
+    /** 该商品的操作日志：「动作 前值 后值」（没有值时为 -），按写入顺序。 */
+    private List<String> logsOf(long productId) {
+        return jdbc.queryForList(
+                "SELECT CONCAT(action, ' ', COALESCE(CAST(before_value AS CHAR), '-'), ' ',"
+                        + " COALESCE(CAST(after_value AS CHAR), '-'))"
+                        + " FROM sys_operation_log WHERE target_type = 'PRODUCT' AND target_id = ? ORDER BY id",
+                String.class,
+                productId);
     }
 
     private String statusOf(long productId) {

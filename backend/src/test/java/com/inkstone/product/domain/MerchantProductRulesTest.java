@@ -146,4 +146,24 @@ class MerchantProductRulesTest {
             assertThat(EditableScope.of(status)).as("%s", status).isEqualTo(EditableScope.ALL);
         }
     }
+
+    @Test
+    @DisplayName("操作是否存在（状态表中不是「—」）：可执行或被业务规则禁止的为存在；12409 与已删除为不存在")
+    void existence() {
+        assertThat(MerchantProductRules.exists(ProductStatus.DRAFT, false, DELIST))
+                .isFalse();
+        assertThat(MerchantProductRules.exists(ProductStatus.LOCKED, true, LIST))
+                .isFalse();
+        assertThat(MerchantProductRules.exists(ProductStatus.VIOLATION_OFF, true, DELIST))
+                .isFalse();
+        assertThat(MerchantProductRules.exists(ProductStatus.DELETED, false, EDIT_DESCRIPTION))
+                .isFalse();
+        assertThat(MerchantProductRules.exists(ProductStatus.DRAFT, false, LIST))
+                .isTrue();
+        assertThat(MerchantProductRules.exists(ProductStatus.ON_SALE, false, DELETE))
+                .isTrue();
+        assertThat(MerchantProductRules.exists(ProductStatus.LOCKED, true, DELIST))
+                .isTrue();
+        assertThat(MerchantProductRules.exists(ProductStatus.SOLD, true, EDIT)).isTrue();
+    }
 }

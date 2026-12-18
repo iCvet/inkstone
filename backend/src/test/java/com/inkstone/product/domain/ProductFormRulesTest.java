@@ -37,7 +37,7 @@ class ProductFormRulesTest {
     }
 
     @Test
-    @DisplayName("全部缺失：一次列出全部问题，按 4.1 字段顺序；未选类目时不检查类目属性")
+    @DisplayName("全部缺失：一次列出全部问题，按 4.1 字段顺序（尺寸只列 1 条）；未选类目时不检查类目属性")
     void everythingMissing() {
         ProductContent empty =
                 new ProductContent(null, null, List.of(), null, ProductAttributes.EMPTY, List.of(), false, null);
@@ -48,10 +48,26 @@ class ProductFormRulesTest {
                         tuple("name", "REQUIRED", "请填写商品名称"),
                         tuple("image_file_ids", "MIN_COUNT", "孤品需上传至少 3 张实物图"),
                         tuple("attributes.length_mm", "REQUIRED", "请填写尺寸"),
-                        tuple("attributes.width_mm", "REQUIRED", "请填写尺寸"),
-                        tuple("attributes.height_mm", "REQUIRED", "请填写尺寸"),
                         tuple("is_photo_pledged", "REQUIRED", "请勾选「图片均为该件商品实物拍摄」承诺"),
                         tuple("price", "REQUIRED", "请填写价格"));
+    }
+
+    @Test
+    @DisplayName("尺寸是一个表单项：长宽高任一缺失只列 1 条「请填写尺寸」，field 为第一个缺失的维度（长、宽、高顺序）")
+    void missingDimensionsReportOnce() {
+        assertThat(dimensionProblems(210, null, null))
+                .containsExactly(new ListingProblem("attributes.width_mm", "REQUIRED", "请填写尺寸"));
+        assertThat(dimensionProblems(210, 150, null))
+                .containsExactly(new ListingProblem("attributes.height_mm", "REQUIRED", "请填写尺寸"));
+        assertThat(dimensionProblems(null, 150, null))
+                .containsExactly(new ListingProblem("attributes.length_mm", "REQUIRED", "请填写尺寸"));
+        assertThat(dimensionProblems(210, 150, 32)).isEmpty();
+    }
+
+    private static List<ListingProblem> dimensionProblems(Integer length, Integer width, Integer height) {
+        ProductAttributes attributes =
+                new ProductAttributes(StoneType.DUAN, null, null, length, width, height, null, null, null, null, null);
+        return ProductFormRules.listingProblems(ProductType.UNIQUE, with(ProductCategory.INKSTONE, attributes));
     }
 
     @Test

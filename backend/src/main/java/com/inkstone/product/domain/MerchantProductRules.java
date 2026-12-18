@@ -71,6 +71,16 @@ public final class MerchantProductRules {
                         : code.getMessageTemplate());
     }
 
+    /**
+     * 该状态下是否存在此操作（状态表中不是「—」）：可以执行，或被业务规则禁止（有禁用原因）。页面按「按钮可见 = 可用或有原因」显示，
+     * 店铺冻结时也只为存在的操作给原因（api/product.md 4.2）。
+     */
+    public static boolean exists(ProductStatus status, boolean everOrdered, MerchantProductAction action) {
+        return denial(status, everOrdered, action)
+                .filter(code -> code == ErrorCode.PRODUCT_STATUS_CHANGED || code == ErrorCode.PRODUCT_NOT_FOUND)
+                .isEmpty();
+    }
+
     /** 已锁定、已售出只能改描述（{@code editable_scope = DESCRIPTION_ONLY}）。 */
     public static boolean isDescriptionOnly(ProductStatus status) {
         return status == ProductStatus.LOCKED || status == ProductStatus.SOLD;

@@ -6,6 +6,7 @@ import com.inkstone.common.text.CodePoints;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -114,9 +115,7 @@ public final class ProductFormRules {
         if (category == ProductCategory.ORNAMENT && attributes.materialName() == null) {
             problems.add(ListingProblem.required("attributes.material_name", "请填写石材名称"));
         }
-        addIfMissing(problems, LENGTH_MM, attributes.lengthMm());
-        addIfMissing(problems, WIDTH_MM, attributes.widthMm());
-        addIfMissing(problems, HEIGHT_MM, attributes.heightMm());
+        firstMissingDimension(attributes).ifPresent(field -> problems.add(ListingProblem.required(field, "请填写尺寸")));
         if (type == ProductType.UNIQUE) {
             if (!content.isPhotoPledged()) {
                 problems.add(ListingProblem.required(IS_PHOTO_PLEDGED, "请勾选「图片均为该件商品实物拍摄」承诺"));
@@ -143,10 +142,18 @@ public final class ProductFormRules {
         };
     }
 
-    private static void addIfMissing(List<ListingProblem> problems, String field, Integer value) {
-        if (value == null) {
-            problems.add(ListingProblem.required(field, "请填写尺寸"));
+    /**
+     * 尺寸在表单中是一项（PG-111）：长、宽、高任一缺失时只列 1 条问题，{@code field} 为第一个缺失的维度（按长、宽、高顺序，api/product.md
+     * 4.1）。
+     */
+    private static Optional<String> firstMissingDimension(ProductAttributes attributes) {
+        if (attributes.lengthMm() == null) {
+            return Optional.of(LENGTH_MM);
         }
+        if (attributes.widthMm() == null) {
+            return Optional.of(WIDTH_MM);
+        }
+        return attributes.heightMm() == null ? Optional.of(HEIGHT_MM) : Optional.empty();
     }
 
     private static FieldErrorItem required(String field) {
