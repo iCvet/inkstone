@@ -6,6 +6,7 @@ import com.inkstone.common.error.BizException;
 import com.inkstone.common.error.ErrorCode;
 import com.inkstone.common.error.FieldErrorItem;
 import com.inkstone.common.security.CurrentUser;
+import com.inkstone.common.security.ShopAccess;
 import com.inkstone.common.text.CodePoints;
 import com.inkstone.product.domain.DescriptionBlock;
 import com.inkstone.product.domain.ListingProblem;
@@ -34,29 +35,31 @@ import com.inkstone.product.mapper.ProductMapper;
 import com.inkstone.product.mapper.ProductMediaMapper;
 import com.inkstone.product.mapper.SkuMapper;
 import com.inkstone.product.port.ProductLifecycleListener;
-import com.inkstone.shop.dto.OwnShop;
 import com.inkstone.system.domain.FilePurpose;
 import com.inkstone.system.service.FileReferenceService;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.function.Supplier;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 商家商品写操作（api/product.md API-072～077）：新建、保存编辑、仅改描述、上架、下架、删除。校验顺序按各接口「校验顺序」：冻结 / 申请人 →
- * 字段格式 → 归属（12404）→ 事务内锁商品行 → 状态（{@link MerchantProductRules}）→ 必填（12001）→ 文件（26007）→ 写入；任何一项失败整体回滚。
+ * 商家商品写操作（api/product.md API-072～077）：新建、保存编辑、仅改描述、上架、下架、删除。校验顺序按各接口「校验顺序」：冻结 / 申请人（店铺
+ * 拦截器，{@code @RequiresShop}）→ 字段格式 → 归属（12404，无锁）→ 事务内锁商品行 → 状态（{@link MerchantProductRules}）→ 必填（12001）→
+ * 文件（26007）→ 写入；任何一项失败整体回滚。
  *
- * <p>标准品的发布与编辑（规格、SKU、库存乐观校验）由 S2 实现，本类对标准品的新建与保存返回 40001；仅改描述、上下架、删除与商品类型无关。
+ * <p><b>事务从加锁读开始</b>（CR-T-014 问题 1）：格式校验与无锁归属在事务之外完成，事务内第一条语句是商品行 {@code SELECT … FOR UPDATE}。
+ * REPEATABLE READ 的读视图在事务内第一次普通读时建立，这样它晚于取得行锁，锁内读到的媒体与 SKU 是等锁期间其他事务提交后的最新数据。
+ *
+ * <p>标准品的发布与编辑（规格、SKU、库存乐观校验）由 S2 实现，本类对标准品的新建与保存返回 40401「功能未开放」（api/product.md 1 节）；
+ * 仅改描述、上下架、删除与商品类型无关。
  */
 @Service
 public class MerchantProductService {
 
-    static final String STANDARD_NOT_SUPPORTED = "暂不支持标准品";
-
-    private final MerchantShopGate shopGate;
     private final ProductStore store;
     private final ProductViews views;
     private final DescriptionCodec descriptionCodec;
@@ -65,10 +68,10 @@ public class MerchantProductService {
     private final SkuMapper skuMapper;
     private final FileReferenceService fileReferences;
     private final ObjectProvider<ProductLifecycleListener> lifecycleListeners;
+    private final TransactionTemplate transaction;
     private final Clock clock;
 
     MerchantProductService(
-            MerchantShopGate shopGate,
             ProductStore store,
             ProductViews views,
             DescriptionCodec descriptionCodec,
@@ -77,8 +80,8 @@ public class MerchantProductService {
             SkuMapper skuMapper,
             FileReferenceService fileReferences,
             ObjectProvider<ProductLifecycleListener> lifecycleListeners,
+            TransactionTemplate transaction,
             Clock clock) {
-        this.shopGate = shopGate;
         this.store = store;
         this.views = views;
         this.descriptionCodec = descriptionCodec;
@@ -87,6 +90,7 @@ public class MerchantProductService {
         this.skuMapper = skuMapper;
         this.fileReferences = fileReferences;
         this.lifecycleListeners = lifecycleListeners;
+        this.transaction = transaction;
         this.clock = clock;
     }
 
@@ -94,18 +98,18 @@ public class MerchantProductService {
      * API-072 新建商品，保存为草稿：只校验已填字段的格式，不校验必填。孤品有价格时建 1 条 SKU（库存 1）；未填价格的草稿暂无 SKU
      * （{@code prd_sku.price} 非空），填价格保存时再建。
      */
-    @Transactional(rollbackFor = Exception.class)
-    public MerchantProductDetail create(CurrentUser merchant, CreateProductRequest request) {
-        OwnShop shop = shopGate.requireWritableShop(merchant);
-        if (request.productType() != ProductType.UNIQUE) {
-            throw BizException.invalidField("product_type", FieldErrorItem.INVALID_ENUM, STANDARD_NOT_SUPPORTED);
-        }
+    public MerchantProductDetail create(CurrentUser merchant, ShopAccess shop, CreateProductRequest request) {
+        requireUnique(request.productType());
         ProductContent content = validContent(request);
+        return inTransaction(() -> insert(merchant, shop, content));
+    }
+
+    private MerchantProductDetail insert(CurrentUser merchant, ShopAccess shop, ProductContent content) {
         referenceFiles(merchant, content);
         LocalDateTime now = LocalDateTime.now(clock);
         Product product = new Product();
         product.setShopId(shop.shopId());
-        product.setProductType(request.productType());
+        product.setProductType(ProductType.UNIQUE);
         product.setStatus(ProductStatus.DRAFT);
         product.setIsEverOrdered(false);
         product.setCreatedAt(now);
@@ -122,14 +126,17 @@ public class MerchantProductService {
      * API-073 保存编辑（整体更新）：在售商品校验全部上架必填，改价立即生效；已下架、违规下架商品只校验格式，但不能清空非草稿商品必须具备
      * 的字段（名称、类目、尺寸、实物承诺、孤品价格，见 {@link ProductFormRules#saveProblems}）。
      */
-    @Transactional(rollbackFor = Exception.class)
-    public MerchantProductDetail save(CurrentUser merchant, long productId, SaveProductRequest request) {
-        OwnShop shop = shopGate.requireWritableShop(merchant);
+    public MerchantProductDetail save(
+            CurrentUser merchant, ShopAccess shop, long productId, SaveProductRequest request) {
         ProductContent content = validContent(request);
+        // 商品类型创建后不可改：无锁归属读到的类型即可判定，无需锁内复核（api/product.md 1 节「标准品分期」）
+        requireUnique(store.findOwned(shop.shopId(), productId).getProductType());
+        return inTransaction(() -> update(merchant, shop, productId, content));
+    }
+
+    private MerchantProductDetail update(
+            CurrentUser merchant, ShopAccess shop, long productId, ProductContent content) {
         Product product = lockForAction(shop, productId, MerchantProductAction.EDIT);
-        if (product.getProductType() != ProductType.UNIQUE) {
-            throw BizException.invalidField("product_type", FieldErrorItem.INVALID_ENUM, STANDARD_NOT_SUPPORTED);
-        }
         List<ListingProblem> problems =
                 ProductFormRules.saveProblems(product.getProductType(), product.getStatus(), content);
         if (!problems.isEmpty()) {
@@ -145,12 +152,16 @@ public class MerchantProductService {
     }
 
     /** API-074 仅修改商品描述：未删除的任何状态都可以（已锁定、已售出只能用本接口）。 */
-    @Transactional(rollbackFor = Exception.class)
     public ProductDescriptionResponse updateDescription(
-            CurrentUser merchant, long productId, UpdateDescriptionRequest request) {
-        OwnShop shop = shopGate.requireWritableShop(merchant);
+            CurrentUser merchant, ShopAccess shop, long productId, UpdateDescriptionRequest request) {
         List<DescriptionBlock> description = toBlocks(request.description());
         throwIfInvalid(ProductFormRules.descriptionErrors(description));
+        store.findOwned(shop.shopId(), productId);
+        return inTransaction(() -> updateDescription(merchant, shop, productId, description));
+    }
+
+    private ProductDescriptionResponse updateDescription(
+            CurrentUser merchant, ShopAccess shop, long productId, List<DescriptionBlock> description) {
         Product product = lockForAction(shop, productId, MerchantProductAction.EDIT_DESCRIPTION);
         fileReferences.reference(
                 merchant, FilePurpose.DESCRIPTION_IMAGE, ProductContent.descriptionImageFileIds(description));
@@ -167,9 +178,12 @@ public class MerchantProductService {
     }
 
     /** API-075 上架：草稿、已下架 → 在售；逐项检查上架必填，一次返回全部问题（12001），不通过时保持原状态。 */
-    @Transactional(rollbackFor = Exception.class)
-    public ProductListedResponse list(CurrentUser merchant, long productId) {
-        OwnShop shop = shopGate.requireWritableShop(merchant);
+    public ProductListedResponse list(CurrentUser merchant, ShopAccess shop, long productId) {
+        store.findOwned(shop.shopId(), productId);
+        return inTransaction(() -> listLocked(shop, productId));
+    }
+
+    private ProductListedResponse listLocked(ShopAccess shop, long productId) {
         Product product = lockForAction(shop, productId, MerchantProductAction.LIST);
         ProductContent content = store.contentOf(
                 product,
@@ -185,28 +199,41 @@ public class MerchantProductService {
     }
 
     /** API-076 下架：在售 → 已下架；买家已先拍下（已锁定）返回 12003。 */
-    @Transactional(rollbackFor = Exception.class)
-    public ProductStatusResponse delist(CurrentUser merchant, long productId) {
-        OwnShop shop = shopGate.requireWritableShop(merchant);
-        Product product = lockForAction(shop, productId, MerchantProductAction.DELIST);
-        LocalDateTime now = LocalDateTime.now(clock);
-        changeStatus(product, ProductStatus.OFF_SHELF, sameStatus(product), now);
-        return new ProductStatusResponse(productId, ProductStatus.OFF_SHELF);
+    public ProductStatusResponse delist(CurrentUser merchant, ShopAccess shop, long productId) {
+        store.findOwned(shop.shopId(), productId);
+        return inTransaction(() -> {
+            Product product = lockForAction(shop, productId, MerchantProductAction.DELIST);
+            LocalDateTime now = LocalDateTime.now(clock);
+            changeStatus(product, ProductStatus.OFF_SHELF, sameStatus(product), now);
+            return new ProductStatusResponse(productId, ProductStatus.OFF_SHELF);
+        });
     }
 
     /** API-077 删除：草稿、从未产生过订单的已下架 → 已删除（终态，记录保留）；再次删除返回 12404。 */
-    @Transactional(rollbackFor = Exception.class)
-    public ProductStatusResponse delete(CurrentUser merchant, long productId) {
-        OwnShop shop = shopGate.requireWritableShop(merchant);
-        Product product = lockForAction(shop, productId, MerchantProductAction.DELETE);
-        LocalDateTime now = LocalDateTime.now(clock);
-        changeStatus(product, ProductStatus.DELETED, sameStatus(product).eq(Product::getIsEverOrdered, false), now);
-        return new ProductStatusResponse(productId, ProductStatus.DELETED);
+    public ProductStatusResponse delete(CurrentUser merchant, ShopAccess shop, long productId) {
+        store.findOwned(shop.shopId(), productId);
+        return inTransaction(() -> {
+            Product product = lockForAction(shop, productId, MerchantProductAction.DELETE);
+            LocalDateTime now = LocalDateTime.now(clock);
+            changeStatus(product, ProductStatus.DELETED, sameStatus(product).eq(Product::getIsEverOrdered, false), now);
+            return new ProductStatusResponse(productId, ProductStatus.DELETED);
+        });
     }
 
-    /** 归属（不加锁）→ 事务内锁商品行复核 → 按状态表判定该操作。 */
-    private Product lockForAction(OwnShop shop, long productId, MerchantProductAction action) {
-        store.findOwned(shop.shopId(), productId);
+    /** 业务事务（默认传播与 REPEATABLE READ）：任何异常都回滚。 */
+    private <T> T inTransaction(Supplier<T> work) {
+        return transaction.execute(status -> work.get());
+    }
+
+    /** 1A 只实现孤品写入；标准品属于「功能未开放」→ 40401（无 data、无字段错误，api.md 2.1）。 */
+    private static void requireUnique(ProductType type) {
+        if (type != ProductType.UNIQUE) {
+            throw BizException.of(ErrorCode.NOT_FOUND);
+        }
+    }
+
+    /** 事务内第一条语句：锁商品行并复核归属（无锁归属已在事务外完成）→ 按状态表判定该操作。 */
+    private Product lockForAction(ShopAccess shop, long productId, MerchantProductAction action) {
         Product product = store.lockOwned(shop.shopId(), productId);
         MerchantProductRules.denial(product.getStatus(), Boolean.TRUE.equals(product.getIsEverOrdered()), action)
                 .ifPresent(code -> {
@@ -394,10 +421,15 @@ public class MerchantProductService {
             insertUniqueSku(product.getId(), price, now);
             return;
         }
-        skuMapper.update(new LambdaUpdateWrapper<Sku>()
+        int rows = skuMapper.update(new LambdaUpdateWrapper<Sku>()
                 .set(Sku::getPrice, price)
                 .set(Sku::getUpdatedAt, now)
                 .eq(Sku::getId, skus.getFirst().getId()));
+        if (rows != 1) {
+            // 商品行锁内读到的 SKU 不会被并发删除；影响行数不为 1 说明不变量被破坏，不能让改价静默丢失
+            throw new IllegalStateException(
+                    "price update of sku " + skus.getFirst().getId() + " affected " + rows);
+        }
     }
 
     private void insertUniqueSku(long productId, BigDecimal price, LocalDateTime now) {

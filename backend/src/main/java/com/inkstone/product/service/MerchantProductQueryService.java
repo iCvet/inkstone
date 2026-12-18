@@ -6,13 +6,14 @@ import com.inkstone.common.dict.DictEnums;
 import com.inkstone.common.error.BizException;
 import com.inkstone.common.error.FieldErrorItem;
 import com.inkstone.common.security.CurrentUser;
+import com.inkstone.common.security.ShopAccess;
 import com.inkstone.common.web.PageQuery;
 import com.inkstone.product.domain.Product;
 import com.inkstone.product.domain.ProductStatus;
 import com.inkstone.product.dto.merchant.MerchantProductDetail;
 import com.inkstone.product.dto.merchant.MerchantProductPage;
 import com.inkstone.product.mapper.ProductMapper;
-import com.inkstone.shop.dto.OwnShop;
+import com.inkstone.shop.domain.ShopStatus;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,14 +27,11 @@ public class MerchantProductQueryService {
     static final int DEFAULT_PAGE_SIZE = 20;
     static final String ALL = "ALL";
 
-    private final MerchantShopGate shopGate;
     private final ProductStore store;
     private final ProductViews views;
     private final ProductMapper productMapper;
 
-    MerchantProductQueryService(
-            MerchantShopGate shopGate, ProductStore store, ProductViews views, ProductMapper productMapper) {
-        this.shopGate = shopGate;
+    MerchantProductQueryService(ProductStore store, ProductViews views, ProductMapper productMapper) {
         this.store = store;
         this.views = views;
         this.productMapper = productMapper;
@@ -44,8 +42,8 @@ public class MerchantProductQueryService {
      * 类型筛选（S2）与按商品定位（S4）不在本迭代。
      */
     @Transactional(readOnly = true, rollbackFor = Exception.class)
-    public MerchantProductPage page(CurrentUser merchant, String status, Integer page, Integer pageSize) {
-        OwnShop shop = shopGate.requireShop(merchant);
+    public MerchantProductPage page(
+            CurrentUser merchant, ShopAccess shop, String status, Integer page, Integer pageSize) {
         ProductStatus statusFilter = statusFilter(status);
         PageQuery query = PageQuery.of(page, pageSize, DEFAULT_PAGE_SIZE);
         long total = productMapper.selectCount(filter(shop.shopId(), statusFilter));
@@ -56,19 +54,18 @@ public class MerchantProductQueryService {
                         .orderByDesc(Product::getUpdatedAt, Product::getId)
                         .last("LIMIT " + query.pageSize() + " OFFSET " + query.offset()));
         return new MerchantProductPage(
-                views.rows(products, shop.isFrozen(), merchant),
+                views.rows(products, shop.frozen(), merchant),
                 total,
                 query.page(),
                 query.pageSize(),
                 statusCounts(shop.shopId()),
-                shop.status());
+                shop.frozen() ? ShopStatus.FROZEN : ShopStatus.OPEN);
     }
 
     /** API-071：编辑回填。他店商品与已删除商品 → 12404。 */
     @Transactional(readOnly = true, rollbackFor = Exception.class)
-    public MerchantProductDetail detail(CurrentUser merchant, long productId) {
-        OwnShop shop = shopGate.requireShop(merchant);
-        return views.detail(store.findOwned(shop.shopId(), productId), shop.isFrozen(), merchant);
+    public MerchantProductDetail detail(CurrentUser merchant, ShopAccess shop, long productId) {
+        return views.detail(store.findOwned(shop.shopId(), productId), shop.frozen(), merchant);
     }
 
     /** 状态页签白名单：{@code DELETED} 不可查询（R1）。 */

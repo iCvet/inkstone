@@ -16,6 +16,7 @@ import com.inkstone.product.domain.ProductStatus;
 import com.inkstone.product.port.ProductLifecycleListener;
 import com.inkstone.support.IntegrationTestBase;
 import com.inkstone.support.MutableClock;
+import com.inkstone.support.Poll;
 import com.inkstone.support.SeedAccounts;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
@@ -31,6 +32,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -51,8 +57,10 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /** 商家孤品发布与管理 API-070～077（REQ-008 AC1～AC6，api/product.md G03）。 */
@@ -96,6 +104,9 @@ class MerchantProductIT extends IntegrationTestBase {
 
     @Autowired
     private RecordingLifecycleListener lifecycle;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
 
     private long productIdFloor;
     private Cookie session;
@@ -481,6 +492,9 @@ class MerchantProductIT extends IntegrationTestBase {
                 + " WHERE id = 1");
 
         String path = PRODUCTS + "/" + productId;
+        // 店铺拦截器先于请求体解析：格式错误的请求体同样得到 40303（coding-standards 6-15）
+        expectCode(post(PRODUCTS).contentType(MediaType.APPLICATION_JSON).content("{"), 40303);
+        expectCode(json(put(path), Map.of("product_type", "SPECIAL", "price", "1.234")), 40303);
         expectCode(json(post(PRODUCTS), createBody(files("PRODUCT_IMAGE", 3))), 40303);
         expectCode(json(put(path), saveBody(files("PRODUCT_IMAGE", 3))), 40303);
         expectCode(json(put(path + "/description"), Map.of("description", List.of())), 40303);
@@ -515,6 +529,9 @@ class MerchantProductIT extends IntegrationTestBase {
         expectCode(get(PRODUCTS), 40302);
         expectCode(get(PRODUCTS + "/101"), 40302);
         expectCode(json(post(PRODUCTS), createBody(List.of())), 40302);
+        // 先于请求体解析：格式错误的请求体同样得到 40302
+        expectCode(post(PRODUCTS).contentType(MediaType.APPLICATION_JSON).content("{"), 40302);
+        expectCode(json(post(PRODUCTS), Map.of("product_type", "SPECIAL")), 40302);
     }
 
     // ---- 字段格式与文件 ----
@@ -524,7 +541,6 @@ class MerchantProductIT extends IntegrationTestBase {
         return Stream.of(
                 Arguments.of("product_type", "SPECIAL", "product_type", "INVALID_ENUM", "格式不正确"),
                 Arguments.of("product_type", null, "product_type", "REQUIRED", "不能为空"),
-                Arguments.of("product_type", "STANDARD", "product_type", "INVALID_ENUM", "暂不支持标准品"),
                 Arguments.of("category", "DESK", "category", "INVALID_ENUM", "格式不正确"),
                 Arguments.of("name", "砚", "name", "LENGTH", "长度不符合要求"),
                 Arguments.of("name", rare.repeat(61), "name", "LENGTH", "长度不符合要求"),
@@ -755,7 +771,7 @@ class MerchantProductIT extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("标准品（种子 107）：详情只读回填规格与 SKU、七天无理由「支持」，列表为「¥最低价 起」与合计库存；新建与保存暂不支持（S2）")
+    @DisplayName("标准品（种子 107）：详情只读回填规格与 SKU、七天无理由「支持」，列表为「¥最低价 起」与合计库存；保存属于功能未开放（40401，S2）")
     void standardProductIsReadOnly() throws Exception {
         perform(get(PRODUCTS + "/107"))
                 .andExpect(status().isOk())
@@ -785,12 +801,114 @@ class MerchantProductIT extends IntegrationTestBase {
                 .andExpect(jsonPath("$.data.items[?(@.product_id == 107)].stock_summary.is_fixed")
                         .value(hasItem(false)));
 
-        perform(json(put(PRODUCTS + "/107"), saveBody(files("PRODUCT_IMAGE", 3))))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors[0].field").value("product_type"))
-                .andExpect(jsonPath("$.errors[0].message").value("暂不支持标准品"));
+        // 1A 标准品写入属于「功能未开放」→ 40401（api/product.md 1 节）：无 data、无字段错误
+        expectNotOpen(json(put(PRODUCTS + "/107"), saveBody(files("PRODUCT_IMAGE", 3))));
         assertThat(jdbc.queryForObject("SELECT name FROM prd_product WHERE id = 107", String.class))
                 .isEqualTo("端石 · 素面淌池砚（习字款）");
+        // API-073 先判归属：他店 / 不存在的商品仍是 12404
+        expectCode(json(put(PRODUCTS + "/999999999"), saveBody(List.of())), 12404);
+    }
+
+    @Test
+    @DisplayName("API-072 新建标准品 → 40401（无 data、无字段错误），先于 service 内的格式检查；不建商品、不引用文件")
+    void creatingStandardProductIsNotOpen() throws Exception {
+        Map<String, Object> body = createBody(files("PRODUCT_IMAGE", 3));
+        body.put("product_type", "STANDARD");
+        expectNotOpen(json(post(PRODUCTS), body));
+        body.put("image_file_ids", List.of(1, 2, 1));
+        expectNotOpen(json(post(PRODUCTS), body));
+
+        assertThat(createdProducts()).isZero();
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM sys_file WHERE storage_key LIKE ? AND referenced_at IS NOT NULL",
+                        Integer.class,
+                        FILE_KEY_PREFIX + "%"))
+                .isZero();
+    }
+
+    // ---- 枚举入参的严格性（coding-standards 6-2）----
+
+    static Stream<Arguments> nonCanonicalEnums() {
+        return Stream.of("unique", "inkstone", "duan", "text", 0, "")
+                .flatMap(value -> Stream.of("product_type", "category", "attributes.stone_type", "description[0].type")
+                        .map(field -> Arguments.of(field, value)));
+    }
+
+    @ParameterizedTest(name = "{0} = \"{1}\"")
+    @MethodSource("nonCanonicalEnums")
+    @DisplayName("枚举入参只接受编码原文：小写、数字下标、空串、未知值都是 40001 INVALID_ENUM，字段为 JSON 路径")
+    void enumsAreStrict(String field, Object value) throws Exception {
+        Map<String, Object> body = createBody(files("PRODUCT_IMAGE", 3));
+        if (field.startsWith("description")) {
+            body.put("description", List.of(Map.of("type", value, "text", "端石")));
+        } else {
+            setField(body, field, value);
+        }
+
+        perform(json(post(PRODUCTS), body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(40001))
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value(field))
+                .andExpect(jsonPath("$.errors[0].code").value("INVALID_ENUM"));
+        assertThat(createdProducts()).isZero();
+    }
+
+    // ---- 并发：先完成者为准，锁内按最新数据判定（api/product.md 1 节「并发」，CR-T-014 问题 1）----
+
+    @Test
+    @DisplayName("并发保存同一草稿：另一事务持锁期间建了 SKU 并提交，被阻塞的保存按最新数据改价，不再撞唯一键（50000）")
+    void concurrentDraftSaveSeesSkuCommittedWhileWaiting() throws Exception {
+        long productId = insertProduct("DRAFT", false);
+        jdbc.update("DELETE FROM prd_sku WHERE product_id = ?", productId);
+
+        MvcResult result = whileAnotherTransactionHoldsLock(
+                productId,
+                () -> jdbc.update("INSERT INTO prd_sku (product_id, price, stock) VALUES (?, 500.00, 1)", productId),
+                json(put(PRODUCTS + "/" + productId), saveBody(files("PRODUCT_IMAGE", 3))));
+
+        assertThat(result.getResponse().getStatus())
+                .as(result.getResponse().getContentAsString())
+                .isEqualTo(200);
+        assertThat(skuCount(productId)).isEqualTo(1);
+        assertThat(priceOf(productId)).isEqualByComparingTo("6800.00");
+    }
+
+    @Test
+    @DisplayName("并发上架：另一事务持锁期间删掉一张实物图与 SKU 并提交，被阻塞的上架按最新数据检查必填 → 12001，保持草稿")
+    void concurrentListingChecksLatestMediaAndSku() throws Exception {
+        long productId = insertProduct("DRAFT", false);
+
+        MvcResult result = whileAnotherTransactionHoldsLock(
+                productId,
+                () -> {
+                    jdbc.update("DELETE FROM prd_media WHERE product_id = ? AND sort_no = 3", productId);
+                    jdbc.update("DELETE FROM prd_sku WHERE product_id = ?", productId);
+                },
+                post(PRODUCTS + "/" + productId + "/list"));
+
+        String body = result.getResponse().getContentAsString();
+        assertThat((Integer) JsonPath.read(body, "$.code")).as(body).isEqualTo(12001);
+        List<String> fields = JsonPath.read(body, "$.data.problems[*].field");
+        assertThat(fields).containsExactly("image_file_ids", "price");
+        assertThat(statusOf(productId)).isEqualTo("DRAFT");
+        assertThat(lifecycle.events).isEmpty();
+    }
+
+    @Test
+    @DisplayName("REQ-008 异常 下架与下单并发：买家先锁定（持锁改为已锁定并提交），被阻塞的下架读到已锁定 → 12003，商品保持已锁定")
+    void delistRacingBuyerLockReturnsLocked() throws Exception {
+        long productId = insertProduct("ON_SALE", false);
+
+        MvcResult result = whileAnotherTransactionHoldsLock(
+                productId,
+                () -> jdbc.update("UPDATE prd_product SET status = 'LOCKED' WHERE id = ?", productId),
+                post(PRODUCTS + "/" + productId + "/delist"));
+
+        String body = result.getResponse().getContentAsString();
+        assertThat((Integer) JsonPath.read(body, "$.code")).as(body).isEqualTo(12003);
+        assertThat(statusOf(productId)).isEqualTo("LOCKED");
+        assertThat(lifecycle.events).isEmpty();
     }
 
     // ---- 工具 ----
@@ -826,6 +944,57 @@ class MerchantProductIT extends IntegrationTestBase {
     private void expectCode(MockHttpServletRequestBuilder request, int code) throws Exception {
         String body = perform(request).andReturn().getResponse().getContentAsString();
         assertThat((Integer) JsonPath.read(body, "$.code")).as(body).isEqualTo(code);
+    }
+
+    private void expectNotOpen(MockHttpServletRequestBuilder request) throws Exception {
+        perform(request)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value(40401))
+                .andExpect(jsonPath("$.message").value("请求的内容不存在"))
+                .andExpect(jsonPath("$.data").isEmpty())
+                .andExpect(jsonPath("$.errors").doesNotExist());
+    }
+
+    /**
+     * 另一事务先锁住商品行（{@code SELECT … FOR UPDATE}，相当于另一个写请求或买家下单），在锁内执行 {@code changes}；被测请求开始后在该行锁上
+     * 等待，确认等待后另一事务提交，返回被测请求的响应。
+     */
+    private MvcResult whileAnotherTransactionHoldsLock(
+            long productId, Runnable changes, MockHttpServletRequestBuilder request) throws Exception {
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            CountDownLatch locked = new CountDownLatch(1);
+            CountDownLatch release = new CountDownLatch(1);
+            Future<?> holder = executor.submit(() -> transactionTemplate.executeWithoutResult(status -> {
+                jdbc.queryForObject("SELECT id FROM prd_product WHERE id = ? FOR UPDATE", Long.class, productId);
+                changes.run();
+                locked.countDown();
+                try {
+                    assertThat(release.await(30, TimeUnit.SECONDS)).isTrue();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(e);
+                }
+            }));
+            assertThat(locked.await(30, TimeUnit.SECONDS)).isTrue();
+            Future<MvcResult> blocked = executor.submit(() -> perform(request).andReturn());
+            Poll.until(Duration.ofSeconds(30), "请求在商品行锁上等待", () -> blocked.isDone() || waitingForRowLock());
+            assertThat(blocked.isDone()).as("请求应在商品行锁上等待").isFalse();
+            release.countDown();
+            holder.get(30, TimeUnit.SECONDS);
+            return blocked.get(60, TimeUnit.SECONDS);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    /** 有其他连接正在执行商品行的加锁读（本账号的连接对自己可见，不需要 PROCESS 权限）。 */
+    private boolean waitingForRowLock() {
+        return jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE ID <> CONNECTION_ID()"
+                                + " AND INFO LIKE '%prd_product%FOR UPDATE%'",
+                        Integer.class)
+                > 0;
     }
 
     private void assertField(MockHttpServletRequestBuilder request, String field, String fieldCode) throws Exception {
