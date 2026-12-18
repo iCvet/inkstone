@@ -189,33 +189,14 @@ public final class MediaSamples {
         return chunk("VP8X", Arrays.copyOf(canvas.array(), 10));
     }
 
-    /** 只有一条轨的 mp4：头部盒齐全，mdat 为占位数据。 */
+    /** 只有一条轨的 mp4，采样表完整，见 {@link Mp4Builder#single}。 */
     public static byte[] mp4(String brand, String handler, int width, int height, long durationMillis) {
-        ByteBuffer mvhd = ByteBuffer.allocate(100);
-        mvhd.position(12);
-        mvhd.putInt(1000).putInt((int) durationMillis).putInt(0x00010000);
-        return concat(
-                box("ftyp", concat(ascii(brand), new byte[4], ascii("isom"))),
-                box("mdat", new byte[1024]),
-                box("moov", concat(box("mvhd", mvhd.array()), track(handler, width, height, durationMillis))));
+        return Mp4Builder.single(brand, handler, width, height, durationMillis).build();
     }
 
+    /** 视频轨与音频轨的 mp4，采样表完整、没有隐私信息，见 {@link Mp4Builder#synthetic}。 */
     public static byte[] mp4(int width, int height, long durationMillis) {
-        return mp4("isom", "vide", width, height, durationMillis);
-    }
-
-    private static byte[] track(String handler, int width, int height, long durationMillis) {
-        ByteBuffer tkhd = ByteBuffer.allocate(84);
-        tkhd.position(12);
-        tkhd.putInt(1).putInt(0).putInt((int) durationMillis);
-        tkhd.putInt(76, width << 16).putInt(80, height << 16);
-        ByteBuffer mdhd = ByteBuffer.allocate(24);
-        mdhd.position(12);
-        mdhd.putInt(1000).putInt((int) durationMillis).putShort((short) 0x55C4);
-        byte[] hdlr = concat(new byte[8], ascii(handler), new byte[13]);
-        return box(
-                "trak",
-                concat(box("tkhd", tkhd.array()), box("mdia", concat(box("mdhd", mdhd.array()), box("hdlr", hdlr)))));
+        return Mp4Builder.synthetic(width, height, durationMillis).build();
     }
 
     public static byte[] box(String type, byte[] content) {
