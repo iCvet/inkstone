@@ -10,7 +10,10 @@ import com.inkstone.architecture.fixture.violation.product.controller.ReachableM
 import com.inkstone.architecture.fixture.violation.product.controller.RequestBodyNotNamedRequestController;
 import com.inkstone.architecture.fixture.violation.product.dto.BigDecimalArrayAndMapRequest;
 import com.inkstone.architecture.fixture.violation.product.dto.BigDecimalListRequest;
+import com.inkstone.architecture.fixture.violation.product.dto.InheritedPriceRequest;
 import com.inkstone.architecture.fixture.violation.product.dto.MutuallyReferencingRequest;
+import com.inkstone.architecture.fixture.violation.product.dto.PolymorphicLineRequest;
+import com.inkstone.architecture.fixture.violation.product.dto.SkuLinesRequest;
 import com.inkstone.architecture.fixture.violation.product.dto.TwoLevelNestedWithoutMoneyInputRequest;
 import com.inkstone.architecture.fixture.violation.product.dto.UnmarkedSkuInput;
 import com.inkstone.architecture.fixture.violation.product.dto.UpdateSkuWithUnmarkedInputRequest;
@@ -103,6 +106,9 @@ class ArchitectureRulesSelfTest {
                 Arguments.of(MONEY_INPUT, BigDecimalListRequest.class),
                 Arguments.of(MONEY_INPUT, BigDecimalArrayAndMapRequest.class),
                 Arguments.of(MONEY_INPUT, MutuallyReferencingRequest.class),
+                Arguments.of(MONEY_INPUT, SkuLinesRequest.class),
+                Arguments.of(MONEY_INPUT, InheritedPriceRequest.class),
+                Arguments.of(MONEY_INPUT, PolymorphicLineRequest.class),
                 Arguments.of(MONEY_QUERY_PARAM, MoneyParamWithoutRequestParamController.class),
                 Arguments.of(MONEY_QUERY_PARAM, BigDecimalParamWithoutMoneyInputController.class),
                 Arguments.of(MONEY_BODY_ONLY, MoneyQueryObjectController.class),
@@ -176,6 +182,18 @@ class ArchitectureRulesSelfTest {
                         MutuallyReferencingRequest.class,
                         List.of("MutuallyReferencingRequest.node → MutuallyReferencingRequest.Node.links[] → "
                                 + "MutuallyReferencingRequest.Link.amount 是 BigDecimal")),
+                Arguments.of(
+                        MONEY_INPUT,
+                        SkuLinesRequest.class,
+                        List.of("SkuLinesRequest.lines[] → SkuLine.price 是 BigDecimal，缺少 @MoneyInput")),
+                Arguments.of(
+                        MONEY_INPUT,
+                        InheritedPriceRequest.class,
+                        List.of("InheritedPriceRequest（继承 BasePriceForm）.price 是 BigDecimal，缺少 @MoneyInput")),
+                Arguments.of(
+                        MONEY_INPUT,
+                        PolymorphicLineRequest.class,
+                        List.of("PolymorphicLineRequest.line 的类型 PriceLine 是接口或抽象类")),
                 Arguments.of(
                         MONEY_BODY_ONLY,
                         ReachableMoneyQueryController.class,

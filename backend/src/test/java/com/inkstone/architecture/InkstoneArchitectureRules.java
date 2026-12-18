@@ -187,8 +187,9 @@ final class InkstoneArchitectureRules {
 
     /**
      * 6-8 规则 (b)（V1.5 可达性规则）：以 {@code ..dto..} 中类名以 {@code Request} 或 {@code Input} 结尾的类为起点，沿字段类型递归展开（嵌套类、
-     * 泛型实参、数组元素；只展开 {@code com.inkstone} 下的非枚举类型，按类型去重），可达类型中的 {@code BigDecimal} 字段必须带 @MoneyInput，
-     * 且不得有元素类型为 {@code BigDecimal} 的容器或数组字段。违规信息写出完整可达路径。
+     * 泛型实参、数组元素；只展开 {@code com.inkstone} 下的非枚举类型，按类型去重；每个类型含沿父类链继承的字段），可达类型中的
+     * {@code BigDecimal} 字段必须带 @MoneyInput，且不得有元素类型为 {@code BigDecimal} 的容器或数组字段；字段类型不得为接口或抽象类（多态
+     * 子结构的实现类无法沿字段到达）。违规信息写出完整可达路径。
      */
     static ArchRule requestMoneyFieldsUseMoneyInput(String root) {
         return classes()
@@ -206,6 +207,14 @@ final class InkstoneArchitectureRules {
                                 events.add(SimpleConditionEvent.violated(
                                         start, path + " 的元素类型为 BigDecimal，金额须包成带 @MoneyInput 字段的子结构"));
                             }
+                            expandableTypes(field.getGenericType(), false, (target, isElement) -> {
+                                if (target.isInterface() || Modifier.isAbstract(target.getModifiers())) {
+                                    events.add(SimpleConditionEvent.violated(
+                                            start,
+                                            path + " 的类型 " + displayName(target)
+                                                    + " 是接口或抽象类，其实现无法沿字段展开，请求体子结构须为具体类型（record）"));
+                                }
+                            });
                             return false;
                         });
                     }
@@ -318,8 +327,9 @@ final class InkstoneArchitectureRules {
     }
 
     /**
-     * 从各起点沿实例字段的类型递归展开（嵌套类、泛型实参、数组元素；只展开 {@code com.inkstone} 下的非枚举类型），对每个可达类型的每个实例字段调用
-     * {@code visitor}，路径形如 {@code CreateSkuRequest.skus[] → SkuInput.price}。每个类型只展开一次，互相引用不会死循环。
+     * 从各起点沿实例字段的类型递归展开（嵌套类、泛型实参、数组元素；只展开 {@code com.inkstone} 下的非枚举类型），对每个可达类型的每个实例字段
+     * （含沿父类链继承的、父类在 {@code com.inkstone} 下的字段）调用 {@code visitor}，路径形如 {@code CreateSkuRequest.skus[] → SkuInput.price}，
+     * 继承的字段写作 {@code PriceRequest（继承 BasePriceForm）.price}。每个类型只展开一次，互相引用不会死循环。
      */
     private static void forEachReachableField(List<Class<?>> starts, ReachableFieldVisitor visitor) {
         Set<Class<?>> visited = new HashSet<>();
@@ -335,11 +345,11 @@ final class InkstoneArchitectureRules {
         if (!visited.add(type)) {
             return false;
         }
-        for (Field field : type.getDeclaredFields()) {
-            if (Modifier.isStatic(field.getModifiers()) || field.isSynthetic()) {
-                continue;
-            }
-            String path = prefix + displayName(type) + "." + field.getName();
+        for (Field field : instanceFields(type)) {
+            String owner = field.getDeclaringClass() == type
+                    ? displayName(type)
+                    : displayName(type) + "（继承 " + displayName(field.getDeclaringClass()) + "）";
+            String path = prefix + owner + "." + field.getName();
             if (visitor.visit(field, path)) {
                 return true;
             }
@@ -354,6 +364,21 @@ final class InkstoneArchitectureRules {
             }
         }
         return false;
+    }
+
+    /** 本类及沿父类链（只到 {@code com.inkstone} 下的父类）声明的实例字段，本类的在前。 */
+    private static List<Field> instanceFields(Class<?> type) {
+        List<Field> fields = new ArrayList<>();
+        for (Class<?> current = type;
+                current != null && current.getName().startsWith(EXPANDED_PACKAGE);
+                current = current.getSuperclass()) {
+            for (Field field : current.getDeclaredFields()) {
+                if (!Modifier.isStatic(field.getModifiers()) && !field.isSynthetic()) {
+                    fields.add(field);
+                }
+            }
+        }
+        return fields;
     }
 
     /** 列出 {@code type} 中要继续展开的类型；{@code isElement} 表示它是容器的泛型实参或数组元素。 */
