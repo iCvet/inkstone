@@ -18,7 +18,7 @@ final class ThumbnailRenderer {
 
     /**
      * @param decoded 解码结果，可以是取样后的；方向尚未应用
-     * @param orientation EXIF 方向 1～8
+     * @param orientation 方向 1～8
      * @param displayWidth 原图按显示方向的宽
      * @param displayHeight 原图按显示方向的高
      * @param maxWidth 缩略图宽度上限，原图更窄时按原宽输出

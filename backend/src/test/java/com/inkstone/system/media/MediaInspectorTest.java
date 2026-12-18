@@ -205,9 +205,13 @@ class MediaInspectorTest {
 
     private MediaInfo inspect(FileType type, byte[] content) throws IOException {
         Path file = Files.write(dir.resolve("sample"), content);
-        return type == FileType.MP4
-                ? Mp4Inspector.inspect(file)
-                : ImageProcessor.process(file, type).media();
+        if (type == FileType.MP4) {
+            return Mp4Inspector.inspect(file);
+        }
+        // 与子进程相同：先改写，再处理改写后的文件
+        Path sanitized = dir.resolve("sanitized");
+        int orientation = ImageSanitizer.sanitize(file, sanitized, type);
+        return ImageProcessor.process(sanitized, type, orientation).media();
     }
 
     private static void assertCorrupted(ThrowingCallable call) {

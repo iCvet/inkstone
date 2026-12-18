@@ -41,6 +41,9 @@ class MediaProcess {
     /** 最大的缩略图（800 × 20000）不压缩时的字节数。 */
     private static final long MAX_THUMBNAIL_BYTES = 800L * FileUploadRule.MAX_IMAGE_SIDE_PX * 3;
 
+    /** 改写后的图片允许比上传的大出的字节数：重建的方向信息可能比原来的长几个字节（api/system.md 4.5）。 */
+    private static final int MAX_IMAGE_GROWTH_BYTES = 64;
+
     private static final int MAX_OUTPUT_LINES = 20;
     private static final int MAX_OUTPUT_BYTES = 8 * 1024;
 
@@ -84,7 +87,7 @@ class MediaProcess {
     }
 
     /**
-     * 处理工作目录中的上传内容；成功时缩略图也在其中。
+     * 处理工作目录中的上传内容；成功时要保存的文件 {@link MediaFiles#sanitized()} 与缩略图在其中，且已通过检查。
      *
      * @param type 按文件头识别的格式
      * @param subject 上传者、用途、大小等，只用于日志
@@ -92,7 +95,9 @@ class MediaProcess {
      */
     MediaInfo run(MediaFiles files, FileType type, String subject) {
         Process process;
+        long uploadedBytes;
         try {
+            uploadedBytes = Files.size(files.content());
             process = start(files);
         } catch (IOException e) {
             log.error("media process not started: {}", subject, e);
@@ -117,7 +122,7 @@ class MediaProcess {
             throw exceeded("no result within " + timeout, subject);
         }
         return switch (process.exitValue()) {
-            case 0 -> readResult(files, type, subject);
+            case 0 -> readResult(files, type, uploadedBytes, subject);
             case MediaResult.EXIT_OUT_OF_MEMORY -> throw exceeded("heap exhausted", subject);
             case EXIT_KILLED -> throw exceeded("killed by the system, container out of memory", subject);
             default -> throw failed("exit code " + process.exitValue(), files, subject);
@@ -172,9 +177,12 @@ class MediaProcess {
         process.onExit().join();
     }
 
-    private static MediaInfo readResult(MediaFiles files, FileType type, String subject) {
+    private static MediaInfo readResult(MediaFiles files, FileType type, long uploadedBytes, String subject) {
         MediaResult result = parseResult(files, type).orElseThrow(() -> failed("no valid result", files, subject));
         if (result.status() == MediaResult.Status.OK) {
+            if (!isSanitized(files.sanitized(), type, uploadedBytes)) {
+                throw failed("no valid sanitized file", files, subject);
+            }
             return result.media();
         }
         log.debug("upload rejected: {}, {}, output:\n{}", subject, result, outputHead(files));
@@ -206,12 +214,28 @@ class MediaProcess {
     }
 
     private static boolean isThumbnail(Path file) throws IOException {
-        if (!isRegularFile(file, MAX_THUMBNAIL_BYTES)) {
+        return hasFormat(file, FileType.JPEG, MAX_THUMBNAIL_BYTES);
+    }
+
+    private static boolean isSanitized(Path file, FileType type, long uploadedBytes) {
+        try {
+            // 视频原地改写，长度不变
+            return type == FileType.MP4
+                    ? hasFormat(file, type, uploadedBytes) && Files.size(file) == uploadedBytes
+                    : hasFormat(file, type, uploadedBytes + MAX_IMAGE_GROWTH_BYTES);
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    /** 只看文件类型、长度与文件头，不解析内容。 */
+    private static boolean hasFormat(Path file, FileType type, long maxBytes) throws IOException {
+        if (!isRegularFile(file, maxBytes)) {
             return false;
         }
         try (InputStream in = Files.newInputStream(file)) {
             return FileType.detect(in.readNBytes(FileType.HEAD_LENGTH))
-                    .filter(FileType.JPEG::equals)
+                    .filter(type::equals)
                     .isPresent();
         }
     }

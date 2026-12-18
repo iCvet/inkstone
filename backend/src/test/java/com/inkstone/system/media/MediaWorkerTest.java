@@ -5,12 +5,14 @@ import static org.assertj.core.api.Assertions.assertThatIOException;
 
 import com.inkstone.support.MediaSamples;
 import com.inkstone.support.Poll;
+import com.inkstone.support.PrivacySamples;
 import com.inkstone.system.domain.FileType;
 import com.inkstone.system.domain.MediaFiles;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -31,20 +33,37 @@ class MediaWorkerTest {
     }
 
     @Test
-    @DisplayName("图片：写出结果与两张 JPEG 缩略图")
+    @DisplayName("图片：写出结果、改写后的文件与两张 JPEG 缩略图")
     void processesImage() throws IOException {
-        assertThat(process(MediaSamples.webp(1000, 500))).isEqualTo("OK 1000 500 0 0");
+        byte[] plain = MediaSamples.webp(1000, 500);
+        byte[] upload = MediaSamples.concat(plain, MediaSamples.ascii(PrivacySamples.PLANT));
+        assertThat(process(upload)).isEqualTo("OK 1000 500 0 0");
+        assertThat(files.sanitized()).hasBinaryContent(plain);
+        assertThat(files.sanitizing()).doesNotExist();
         for (Path thumbnail : new Path[] {files.largeThumbnail(), files.smallThumbnail()}) {
             assertThat(FileType.detect(Files.readAllBytes(thumbnail))).contains(FileType.JPEG);
         }
     }
 
     @Test
-    @DisplayName("视频：只写出结果；内容不可用时写出原因的类别")
-    void writesOnlyResultOtherwise() throws IOException {
-        assertThat(process(MediaSamples.mp4(640, 360, 61_000))).isEqualTo("OK 640 360 61 0");
+    @DisplayName("视频：写出结果与要保存的文件，没有缩略图")
+    void processesVideo() throws IOException {
+        byte[] video = MediaSamples.mp4(640, 360, 61_000);
+        assertThat(process(video)).isEqualTo("OK 640 360 61 0");
+        assertThat(files.sanitized()).hasBinaryContent(video);
+        assertThat(files.largeThumbnail()).doesNotExist();
+        assertThat(files.smallThumbnail()).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("内容不可用：只写出原因的类别，没有可保存的文件；同时截断且超过像素上限时为损坏")
+    void writesOnlyReasonWhenRejected() throws IOException {
         assertThat(process(MediaSamples.pngHeaderOnly(100, 100))).isEqualTo("CORRUPTED 0 0 0 0");
-        assertThat(process(MediaSamples.pngHeaderOnly(12_000, 9_000))).isEqualTo("TOO_LARGE 12000 9000 0 8200");
+        byte[] oversized = MediaSamples.pngHeaderOnly(12_000, 9_000);
+        assertThat(process(oversized)).isEqualTo("TOO_LARGE 12000 9000 0 8200");
+        assertThat(process(Arrays.copyOf(oversized, oversized.length - 1))).isEqualTo("CORRUPTED 0 0 0 0");
+        assertThat(process(MediaSamples.mp4("isom", "soun", 0, 0, 60_000))).isEqualTo("CORRUPTED 0 0 0 0");
+        assertThat(files.sanitized()).doesNotExist();
         assertThat(files.largeThumbnail()).doesNotExist();
         assertThat(files.smallThumbnail()).doesNotExist();
     }
@@ -56,6 +75,7 @@ class MediaWorkerTest {
         Files.createDirectory(files.smallThumbnail());
         assertThatIOException().isThrownBy(() -> MediaWorker.process(files));
         assertThat(files.result()).doesNotExist();
+        assertThat(files.sanitized()).doesNotExist();
     }
 
     @Test
@@ -128,6 +148,7 @@ class MediaWorkerTest {
     private String process(byte[] content) throws IOException {
         Files.write(files.content(), content);
         Files.deleteIfExists(files.result());
+        Files.deleteIfExists(files.sanitized());
         Files.deleteIfExists(files.largeThumbnail());
         Files.deleteIfExists(files.smallThumbnail());
         MediaWorker.process(files);

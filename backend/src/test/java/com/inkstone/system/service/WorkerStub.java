@@ -1,6 +1,7 @@
 package com.inkstone.system.service;
 
 import com.inkstone.support.MediaSamples;
+import com.inkstone.system.domain.FileType;
 import com.inkstone.system.domain.MediaFiles;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -10,24 +11,33 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-/** 代替 {@code MediaWorker} 的子进程入口：按上传内容中的指令行事，用来重现各种异常结局。上传内容的文件头是真实的 PNG 魔数。 */
+/** 代替 {@code MediaWorker} 的子进程入口：按上传内容中的指令行事，用来重现各种异常结局。上传内容的文件头是真实的魔数。 */
 final class WorkerStub {
 
-    private static final int HEAD_LENGTH = 8;
+    /** 指令 {@code sanitized} 写出的内容，与上传内容不同。 */
+    static final byte[] SANITIZED = MediaSamples.concat(head(FileType.PNG), MediaSamples.ascii("sanitized"));
 
     private WorkerStub() {}
 
+    private static byte[] head(FileType type) {
+        byte[] sample = type == FileType.MP4 ? MediaSamples.mp4(8, 8, 1000) : MediaSamples.pngHeaderOnly(1, 1);
+        return Arrays.copyOf(sample, FileType.HEAD_LENGTH);
+    }
+
     /** @param commands 依次执行的指令，见 {@link #execute} */
     static byte[] content(String... commands) {
-        return MediaSamples.concat(
-                Arrays.copyOf(MediaSamples.pngHeaderOnly(1, 1), HEAD_LENGTH),
-                String.join("\n", commands).getBytes(StandardCharsets.UTF_8));
+        return content(FileType.PNG, commands);
+    }
+
+    static byte[] content(FileType type, String... commands) {
+        return MediaSamples.concat(head(type), String.join("\n", commands).getBytes(StandardCharsets.UTF_8));
     }
 
     public static void main(String[] args) throws Exception {
         MediaFiles files = new MediaFiles(Path.of(args[0]));
         byte[] content = Files.readAllBytes(files.content());
-        String commands = new String(content, HEAD_LENGTH, content.length - HEAD_LENGTH, StandardCharsets.UTF_8);
+        String commands = new String(
+                content, FileType.HEAD_LENGTH, content.length - FileType.HEAD_LENGTH, StandardCharsets.UTF_8);
         for (String command : commands.split("\n")) {
             String[] parts = command.split(" ", 2);
             execute(files, parts[0], parts.length == 1 ? "" : parts[1]);
@@ -49,6 +59,16 @@ final class WorkerStub {
                 Files.write(files.smallThumbnail(), MediaSamples.jpeg(4, 4));
             }
             case "bad-thumbnail" -> Files.writeString(files.smallThumbnail(), argument);
+            case "sanitizing" -> Files.write(files.sanitizing(), SANITIZED);
+            case "sanitized" -> Files.write(files.sanitized(), SANITIZED);
+            case "sanitized-text" -> Files.writeString(files.sanitized(), argument, StandardCharsets.ISO_8859_1);
+            // 与上传内容相同，另加指定的字节数（可以为负）
+            case "sanitized-copy" -> {
+                byte[] content = Files.readAllBytes(files.content());
+                Files.write(files.sanitized(), Arrays.copyOf(content, content.length + Integer.parseInt(argument)));
+            }
+            case "sanitized-directory" -> Files.createDirectory(files.sanitized());
+            case "sanitized-link" -> Files.createSymbolicLink(files.sanitized(), files.content());
             case "result" -> Files.writeString(files.result(), argument);
             case "require-isolation" -> requireIsolation(files);
             case "exhaust-heap" -> exhaustHeap();

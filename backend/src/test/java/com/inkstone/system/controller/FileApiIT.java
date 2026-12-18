@@ -20,10 +20,17 @@ import com.inkstone.common.error.BizException;
 import com.inkstone.common.error.ErrorCode;
 import com.inkstone.common.redis.RedisKeys;
 import com.inkstone.common.security.CurrentUser;
+import com.inkstone.support.ImageParts;
+import com.inkstone.support.ImagePixels;
 import com.inkstone.support.IntegrationTestBase;
 import com.inkstone.support.MediaSamples;
 import com.inkstone.support.MutableClock;
+import com.inkstone.support.PrivacySamples;
 import com.inkstone.system.domain.FilePurpose;
+import com.inkstone.system.domain.FileType;
+import com.inkstone.system.domain.FileUploadRule;
+import com.inkstone.system.domain.FileVariant;
+import com.inkstone.system.domain.FileVisibility;
 import com.inkstone.system.domain.StoredFile;
 import com.inkstone.system.dto.FileRef;
 import com.inkstone.system.mapper.StoredFileMapper;
@@ -32,21 +39,26 @@ import com.inkstone.system.service.FileReferenceService;
 import jakarta.servlet.http.Cookie;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.stream.Stream;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -58,6 +70,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.util.FileSystemUtils;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -127,29 +140,31 @@ class FileApiIT extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("REQ-008 商家上传商品图：返回公开地址，元数据与文件内容落库落盘")
+    @DisplayName("REQ-008 商家上传商品图：返回公开地址，元数据与去除隐私信息后的文件落库落盘")
     void uploadsPublicImage() throws Exception {
-        byte[] image = MediaSamples.jpeg(1600, 1200);
-        long id = fileId(upload(MERCHANT, "PRODUCT_IMAGE", image)
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.purpose").value("PRODUCT_IMAGE"))
+        byte[] image = PrivacySamples.jpeg(MediaSamples.jpeg(1200, 1600), 6, ByteOrder.BIG_ENDIAN);
+        ResultActions uploaded = upload(MERCHANT, "PRODUCT_IMAGE", image);
+        long id = fileId(uploaded);
+        StoredFile file = mapper.selectById(id);
+        byte[] saved = Files.readAllBytes(stored(file));
+        ImageParts.assertOnlyWhitelisted(saved);
+        ImagePixels.assertSame(saved, image);
+        uploaded.andExpect(jsonPath("$.data.purpose").value("PRODUCT_IMAGE"))
                 .andExpect(jsonPath("$.data.visibility").value("PUBLIC"))
                 .andExpect(jsonPath("$.data.url", matchesPattern("/files/pub/2026/12/[0-9a-f]{32}\\.jpg")))
                 .andExpect(jsonPath("$.data.mime_type").value("image/jpeg"))
-                .andExpect(jsonPath("$.data.size_bytes").value(image.length))
+                .andExpect(jsonPath("$.data.size_bytes").value(saved.length))
                 .andExpect(jsonPath("$.data.width").value(1600))
                 .andExpect(jsonPath("$.data.height").value(1200))
-                .andExpect(jsonPath("$.data.duration_sec").isEmpty()));
+                .andExpect(jsonPath("$.data.duration_sec").isEmpty());
 
-        StoredFile file = mapper.selectById(id);
         assertThat(file.getStorageKey()).startsWith("public/2026/12/");
         assertThat(file.getSha256())
                 .isEqualTo(HexFormat.of()
-                        .formatHex(MessageDigest.getInstance("SHA-256").digest(image)));
+                        .formatHex(MessageDigest.getInstance("SHA-256").digest(saved)));
         assertThat(file.isUploadedBy(OperatorType.MERCHANT, 910_001)).isTrue();
         assertThat(file.getReferencedAt()).isNull();
         assertThat(file.getCreatedAt()).isEqualTo(LocalDateTime.parse(NOW));
-        assertThat(stored(file)).hasBinaryContent(image);
 
         FileRef ref = fileRefService.findAll(List.of(id), MERCHANT).get(id);
         String baseUrl = ref.url().replace(".jpg", "");
@@ -158,6 +173,93 @@ class FileApiIT extends IntegrationTestBase {
         Path base = FILE_ROOT.resolve(file.getThumbKey());
         assertThat(width(Files.readAllBytes(Path.of(base + "_800.jpg")))).isEqualTo(800);
         assertThat(width(Files.readAllBytes(Path.of(base + "_400.jpg")))).isEqualTo(400);
+    }
+
+    static Stream<FilePurpose> imagePurposes() {
+        return Stream.of(FilePurpose.values())
+                .filter(purpose -> !FileUploadRule.of(purpose).types().contains(FileType.MP4));
+    }
+
+    @ParameterizedTest
+    @MethodSource("imagePurposes")
+    @DisplayName("REQ-008-AC9 每个图片用途：下载的原图只剩白名单内容，像素与方向不变，两张缩略图不含元数据")
+    void sanitizesImagesOfEveryPurpose(FilePurpose purpose) throws Exception {
+        FileUploadRule rule = FileUploadRule.of(purpose);
+        CurrentUser user = Stream.of(BUYER, MERCHANT, OPS)
+                .filter(candidate -> rule.clients().contains(candidate.accountType()))
+                .findFirst()
+                .orElseThrow();
+        byte[] image = PrivacySamples.jpeg(MediaSamples.jpeg(900, 900), 6, ByteOrder.LITTLE_ENDIAN);
+
+        long id = fileId(upload(user, purpose.name(), image));
+        byte[] original = downloadVariant(user, id, FileVariant.ORIGINAL);
+        ImageParts.assertOnlyWhitelisted(original);
+        ImagePixels.assertSame(original, image);
+        assertThat(ImageParts.dataOf(original, "E1")).hasSize(1);
+        for (FileVariant thumbnail : List.of(FileVariant.THUMB_800, FileVariant.THUMB_400)) {
+            byte[] content = downloadVariant(user, id, thumbnail);
+            assertThat(ImageParts.of(content))
+                    .extracting(ImageParts.Part::type)
+                    .containsOnly("E0", "DB", "C0", "C4", "DA", "scan");
+        }
+    }
+
+    @Test
+    @DisplayName("REQ-008-AC8 带方向的 png：宽高按显示方向，方向仍在")
+    void uploadsRotatedPng() throws Exception {
+        byte[] image = PrivacySamples.png(MediaSamples.png(600, 400), PrivacySamples.pngExif(6));
+        long id = fileId(upload(MERCHANT, "DESCRIPTION_IMAGE", image)
+                .andExpect(jsonPath("$.data.mime_type").value("image/png"))
+                .andExpect(jsonPath("$.data.width").value(400))
+                .andExpect(jsonPath("$.data.height").value(600)));
+        byte[] original = downloadVariant(MERCHANT, id, FileVariant.ORIGINAL);
+        ImageParts.assertOnlyWhitelisted(original);
+        assertThat(ImageParts.dataOf(original, "eXIf")).hasSize(1);
+        assertThat(width(downloadVariant(MERCHANT, id, FileVariant.THUMB_800))).isEqualTo(400);
+    }
+
+    @Test
+    @DisplayName("REQ-008-AC11 大小上限按上传的文件判断：恰好 10MB 成功，size_bytes 为保存后的大小；多 1 字节 → 26002")
+    void limitsUploadedSize() throws Exception {
+        int limit = 10 * 1024 * 1024;
+        byte[] image = MediaSamples.jpeg(900, 900);
+        upload(MERCHANT, "PRODUCT_IMAGE", PrivacySamples.paddedTo(image, limit))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.size_bytes").value(image.length));
+        assertError(upload(MERCHANT, "PRODUCT_IMAGE", PrivacySamples.paddedTo(image, limit + 1)), 422, 26002);
+    }
+
+    @Test
+    @DisplayName("REQ-008-AC10 存储写入失败 → 26501，没有文件与记录；恢复后重新上传成功")
+    void leavesNothingWhenStorageFails() throws Exception {
+        CLOCK.setTo("2031-05-01T10:00:00");
+        byte[] image = PrivacySamples.jpeg(MediaSamples.jpeg(900, 900), 6, ByteOrder.BIG_ENDIAN);
+        // 当月目录的位置被一个普通文件占用，因此写不进去。存储目录在多次运行之间保留，先清掉上次留下的
+        Path month = FILE_ROOT.resolve("public/2031/05");
+        FileSystemUtils.deleteRecursively(month);
+        Files.createDirectories(month.getParent());
+        Files.createFile(month);
+        try {
+            assertError(upload(MERCHANT, "PRODUCT_IMAGE", image), 503, 26501);
+            assertThat(month).isEmptyFile();
+            assertNoRecord(MERCHANT);
+        } finally {
+            Files.delete(month);
+        }
+        try {
+            long id = fileId(upload(MERCHANT, "PRODUCT_IMAGE", image));
+            ImageParts.assertOnlyWhitelisted(downloadVariant(MERCHANT, id, FileVariant.ORIGINAL));
+        } finally {
+            FileSystemUtils.deleteRecursively(month);
+        }
+    }
+
+    @Test
+    @DisplayName("REQ-008-AC10 截断的 jpg → 26008，没有记录")
+    void rejectsTruncatedImage() throws Exception {
+        byte[] image = MediaSamples.jpeg(900, 900);
+        assertError(upload(MERCHANT, "PRODUCT_IMAGE", Arrays.copyOf(image, image.length - 2)), 422, 26008);
+        assertNoRecord(MERCHANT);
     }
 
     @Test
@@ -267,8 +369,8 @@ class FileApiIT extends IntegrationTestBase {
     @Test
     @DisplayName("NFR-007 私有文件：上传者本人可下载，响应头防嗅探且仅私有缓存")
     void uploaderDownloads() throws Exception {
-        byte[] image = MediaSamples.png(60, 40);
-        long id = fileId(upload(BUYER, "AFTERSALE_EVIDENCE", image));
+        long id = fileId(upload(BUYER, "AFTERSALE_EVIDENCE", MediaSamples.png(60, 40)));
+        byte[] image = Files.readAllBytes(stored(mapper.selectById(id)));
         download(BUYER, contentPath(BUYER, id))
                 .andExpect(status().isOk())
                 .andExpect(content().bytes(image))
@@ -281,8 +383,8 @@ class FileApiIT extends IntegrationTestBase {
     @Test
     @DisplayName("NFR-007 他人凭签给自己的地址可下载；签名过期、换账号、换端或没有签名 → 26404")
     void signedDownload() throws Exception {
-        byte[] image = MediaSamples.png(60, 40);
-        long id = fileId(upload(BUYER, "AFTERSALE_EVIDENCE", image));
+        long id = fileId(upload(BUYER, "AFTERSALE_EVIDENCE", MediaSamples.png(60, 40)));
+        byte[] image = Files.readAllBytes(stored(mapper.selectById(id)));
         String url = fileRefService.findAll(List.of(id), MERCHANT).get(id).url();
         assertThat(url).startsWith("/api/v1/merchant/files/" + id + "/content?exp=");
         String query = url.substring(url.indexOf('?'));
@@ -420,6 +522,25 @@ class FileApiIT extends IntegrationTestBase {
 
     private ResultActions download(CurrentUser user, String url) throws Exception {
         return mockMvc.perform(authenticated(get(url), user));
+    }
+
+    private void assertNoRecord(CurrentUser user) {
+        assertThat(mapper.selectCount(
+                        new LambdaQueryWrapper<StoredFile>().eq(StoredFile::getUploaderId, user.accountId())))
+                .isZero();
+    }
+
+    /** 公开文件读存储中的文件（下载由 Nginx 直出），私有文件经 API-394。 */
+    private byte[] downloadVariant(CurrentUser user, long id, FileVariant variant) throws Exception {
+        StoredFile file = mapper.selectById(id);
+        if (file.getVisibility() == FileVisibility.PUBLIC) {
+            return Files.readAllBytes(FILE_ROOT.resolve(file.keyOf(variant)));
+        }
+        return download(user, contentPath(user, id) + "?variant=" + variant.name())
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsByteArray();
     }
 
     /** 文件名与 Content-Type 固定写成 jpg：服务端不应使用它们。 */

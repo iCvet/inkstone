@@ -1,6 +1,7 @@
 package com.inkstone.system.media;
 
 import com.inkstone.system.domain.MediaResult;
+import java.io.IOException;
 
 /** 上传内容不可用：损坏、不接受的种类或尺寸过大，详见 {@link #result()}。 */
 final class MediaRejectedException extends RuntimeException {
@@ -16,6 +17,11 @@ final class MediaRejectedException extends RuntimeException {
 
     static MediaRejectedException corrupted(Throwable cause) {
         return new MediaRejectedException(MediaResult.corrupted(), cause);
+    }
+
+    /** @param reason 只用于子进程输出的诊断信息 */
+    static MediaRejectedException corrupted(String reason) {
+        return corrupted(new IOException(reason));
     }
 
     static MediaRejectedException tooLarge(int width, int height, int suggestedSidePx) {
