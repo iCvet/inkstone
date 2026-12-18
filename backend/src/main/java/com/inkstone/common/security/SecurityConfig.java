@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Set;
 import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springdoc.core.customizers.ParameterCustomizer;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
@@ -19,7 +20,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 会话与 CSRF 的装配：写操作 CSRF 过滤器（{@link WebFilterConfig} 各过滤器之后、全部拦截器之前，覆盖买家 / 商家 / 运营三端）与各端的会话
- * 拦截器（三端分 Cookie、分路径前缀，REQ-002 规则 2）。买家端另有游客键拦截器；商家 / 运营端按空闲计时。
+ * 拦截器（三端分 Cookie、分路径前缀，REQ-002 规则 2）。买家端另有游客键拦截器；商家 / 运营端按空闲计时；商家端另有店铺拦截器
+ * （{@link RequiresShop}）。
  */
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(SecurityProperties.class)
@@ -41,6 +43,28 @@ public class SecurityConfig {
                 new CsrfFilter(CSRF_CLIENTS, properties.canonicalAllowedOrigins(), apiResponses, jsonMapper));
         registration.setOrder(CSRF_ORDER);
         return registration;
+    }
+
+    /**
+     * 商家端店铺拦截器（coding-standards 6-15）：认证之后、查询金额校验与参数解析之前。店铺端口按请求取用——没有店铺端口的切片测试中，
+     * 只有标注了 {@link RequiresShop} 的接口才会用到它。
+     */
+    @Bean
+    public WebMvcConfigurer merchantShopWebMvcConfigurer(ObjectProvider<MerchantShopResolver> shopResolver) {
+        return new WebMvcConfigurer() {
+            @Override
+            public void addInterceptors(InterceptorRegistry registry) {
+                registry.addInterceptor(new MerchantShopInterceptor(
+                                accountId -> shopResolver.getObject().findByMerchant(accountId)))
+                        .addPathPatterns(MERCHANT_PATHS)
+                        .order(InterceptorOrders.MERCHANT_SHOP);
+            }
+
+            @Override
+            public void addArgumentResolvers(List<HandlerMethodArgumentResolver> resolvers) {
+                resolvers.add(new ShopAccessArgumentResolver());
+            }
+        };
     }
 
     @Bean
@@ -79,12 +103,17 @@ public class SecurityConfig {
     @Bean
     public ParameterCustomizer currentUserParameterHider() {
         CurrentUserArgumentResolver resolver = new CurrentUserArgumentResolver();
-        return (documented, parameter) -> resolver.supportsParameter(parameter) ? null : documented;
+        ShopAccessArgumentResolver shopResolver = new ShopAccessArgumentResolver();
+        return (documented, parameter) ->
+                resolver.supportsParameter(parameter) || shopResolver.supportsParameter(parameter) ? null : documented;
     }
 
-    /** 生成参数时已登记的 {@link CurrentUser} 结构一并去掉。 */
+    /** 生成参数时已登记的 {@link CurrentUser}、{@link ShopAccess} 结构一并去掉。 */
     @Bean
     public OpenApiCustomizer currentUserSchemaHider() {
-        return openApi -> openApi.getComponents().getSchemas().remove(CurrentUser.class.getSimpleName());
+        return openApi -> {
+            openApi.getComponents().getSchemas().remove(CurrentUser.class.getSimpleName());
+            openApi.getComponents().getSchemas().remove(ShopAccess.class.getSimpleName());
+        };
     }
 }

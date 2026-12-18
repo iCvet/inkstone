@@ -9,6 +9,12 @@ public final class InterceptorOrders {
     /** 鉴权与端（common/security，T-011 注册）：未登录先返回 40101。 */
     public static final int AUTH = 100;
 
+    /**
+     * 商家端店铺拦截器（common/security 的 {@code MerchantShopInterceptor}，coding-standards 6-15）：认证之后、查询参数与请求体解析之前判定
+     * 40302 / 40303。
+     */
+    public static final int MERCHANT_SHOP = 150;
+
     /** 查询参数金额校验（{@link MoneyInputQueryInterceptor}）：必须在鉴权之后。 */
     public static final int MONEY_INPUT_QUERY = 200;
 
